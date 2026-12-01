@@ -79,9 +79,11 @@ export function recordPath(named: string | null, fallback: string, assetCode: st
   return assetFile(resolve(process.cwd(), named ?? fallback), assetCode);
 }
 
-/** One transaction that the service submitted, as its reply described it. */
+/** One reply of the service to a submission, as a check reads it. */
 export interface Submission {
   readonly outcome: string | null;
+  /** Where the service stopped. `precheck` and `simulate` mean that it sent nothing to the network. */
+  readonly stage: string | null;
   readonly hash: string | null;
   /** The whole fee that the service bid, in stroops. */
   readonly declaredFeeStroops: string | null;
@@ -89,6 +91,8 @@ export interface Submission {
   readonly feeChargedStroops: string | null;
   /** The code of a refusal before the network, when the service refused. */
   readonly refusal: string | null;
+  /** Every field of the reply, so a record keeps what the service said. */
+  readonly reply: Record<string, unknown>;
 }
 
 /** A field that holds text, or nothing when it holds anything else. */
@@ -112,10 +116,12 @@ export async function readSubmission(response: HTTPResponse): Promise<Submission
     error !== null && typeof error === 'object' ? textField({ ...error }, 'code') : null;
   return {
     outcome: textField(fields, 'outcome'),
+    stage: textField(fields, 'stage'),
     hash: textField(fields, 'hash'),
     declaredFeeStroops: textField(fields, 'declaredFeeStroops'),
     feeChargedStroops: textField(fields, 'feeChargedStroops'),
     refusal,
+    reply: fields,
   };
 }
 

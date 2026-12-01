@@ -343,7 +343,7 @@ The run reads these variables:
   a USDC run reads it. The run sends 1 USDC from it to the new account through
   the USDC asset contract. It stops before any fee when the account holds less.
 - `WEBHOOK_URL` receives each message. The variable from the `.env` file
-  applies when the command line sets none.
+  applies when the command line sets none. A short balance run does not read it.
 
 The record keeps the screens and the service replies. It keeps the hash, the
 declared fee and the charged fee of the deployment and of the redemption. Each
@@ -354,6 +354,50 @@ no confirmation, or with a message that a receiver refused, exits with status 1.
 
 The listener of the run keeps its position in a temporary file. A deployed
 listener therefore keeps its own position.
+
+The run takes two pictures of the whole merchant screen, and it puts them
+next to the record:
+
+- `app-1-offer.png` shows the offer, with the amount, the asset and the button
+  that takes the payment.
+- `app-2-confirmed.png` shows the line that confirms the payment from the
+  event, with the asset that the event names.
+
+A USDC run puts the asset in the name of each picture, such as
+`app-1-offer-usdc.png`.
+
+### A voucher above the balance of the payer
+
+`--short-balance` shows how the merchant screen refuses a voucher that the
+payer cannot cover. The payer screen mints with no network, so it cannot know
+the balance when the merchant takes the voucher. The run produces that state
+as a person would:
+
+1. It funds the new account with 1 USDC.
+2. It mints two vouchers of 0.6 USDC. Each one fits the balance.
+3. It takes the first payment, which leaves 0.4 USDC.
+4. It offers the second voucher, and it takes the payment.
+
+```
+ENV_FILE=/path/to/.env CHROME_PATH=/path/to/chrome \
+  npm run app-check --workspace @senet/server -- --asset USDC --short-balance out/app-check.json
+```
+
+The run needs a classic asset, because only a distributor can give the payer
+an exact balance. The funding service sends far more XLM than the largest
+voucher.
+
+The second payment must end with `PAYER_INSUFFICIENT_BALANCE` at the stage
+`simulate`, with no hash. The merchant screen must show the sentence that
+names the asset. Otherwise the run exits with status 1.
+
+The record goes to `app-check-short-balance-usdc.json`, next to the named
+path. It keeps the hash of the transfer that funded the account, and the hash
+of the first payment. It also keeps the whole reply of the service to the
+second payment. The run takes two pictures:
+
+- `app-short-balance-1-offer-usdc.png` shows the offer of the second voucher.
+- `app-short-balance-2-refusal-usdc.png` shows the refusal.
 
 ## The payer check
 
