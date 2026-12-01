@@ -3,7 +3,9 @@
   "compilerOptions": {
     "rootDir": ".",
     "outDir": "dist",
-    "types": ["node"]
+    "types": ["node"],
+    "inlineSources": true,
+    "declarationMap": false
   },
   "include": ["src", "test"]
 }

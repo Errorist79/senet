@@ -1,20 +1,50 @@
 {
   "name": "senet",
   "version": "0.1.0",
-  "private": true,
   "type": "module",
-  "description": "Voucher construction, invariants and typed errors for Senet",
+  "description": "Build, sign and read offline QR payment vouchers for Soroban on Stellar",
   "license": "Apache-2.0",
+  "keywords": [
+    "stellar",
+    "soroban",
+    "voucher",
+    "payment",
+    "offline",
+    "qr-code",
+    "sep-7"
+  ],
+  "homepage": "https://github.com/Errorist79/senet/tree/main/packages/core#readme",
+  "bugs": {
+    "url": "https://github.com/Errorist79/senet/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Errorist79/senet.git",
+    "directory": "packages/core"
+  },
+  "engines": {
+    "node": ">=22.14.0"
+  },
   "exports": {
-    ".": "./dist/src/index.js"
+    ".": {
+      "types": "./dist/src/index.d.ts",
+      "import": "./dist/src/index.js"
+    }
   },
   "types": "./dist/src/index.d.ts",
+  "sideEffects": false,
   "files": [
-    "dist/src"
+    "dist/src",
+    "dist/test",
+    "test/fixtures"
   ],
   "scripts": {
-    "build": "tsc --build --force",
-    "test": "npm run build && node --test \"dist/test/**/*.test.js\""
+    "clean": "node -e \"require('node:fs').rmSync('dist', { recursive: true, force: true })\"",
+    "build": "npm run clean && tsc --build --force",
+    "test": "npm run build && npm run test:compiled",
+    "test:compiled": "node --test \"dist/test/**/*.test.js\"",
+    "prepack": "npm run build",
+    "prepublishOnly": "npm test"
   },
   "dependencies": {
     "@stellar/stellar-sdk": "16.4.1"

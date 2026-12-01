@@ -1,10 +1,40 @@
 # senet
 
-The voucher library. It builds, signs and reads the detached authorization
-entry that a payer produces offline.
+A TypeScript library for payment vouchers that a payer signs offline and shows
+as a QR code, on Stellar. The payer signs one Soroban authorization entry with
+no network connection. The party that scans the code chooses the recipient and
+submits the entry to a voucher contract.
 
-The library makes no network request. It knows nothing about the application
-that uses it. It depends only on `@stellar/stellar-sdk`.
+The library builds, signs, encodes and reads that entry. It also builds and
+verifies SEP-7 `pay` requests. It makes no network request, and it knows
+nothing about the application that uses it. Its one dependency is
+`@stellar/stellar-sdk`.
+
+## Install
+
+```
+npm install senet @stellar/stellar-sdk@16.4.1
+```
+
+The package is an ES module with TypeScript declarations. It needs Node 22.14
+or later.
+
+## The pinned SDK
+
+The library depends on `@stellar/stellar-sdk` at exactly 16.4.1, for three
+reasons:
+
+- Release 16.4 is the first 16.x release that decodes a ledger header of
+  protocol 30. Testnet and mainnet run protocol 30.
+- Release 17 uses `js-xdr` 5.0.0, which changes XDR struct attributes from
+  methods to properties. This library and `passkey-kit` call them as methods.
+- The library reads and writes XDR objects that the application also holds.
+  The application must therefore use the same release, so that npm installs
+  one copy.
+
+`assertSdkVersion(version)` raises `SdkVersionError` for a release that this
+code cannot read. Call it at start with the version that the application
+installed.
 
 ## The model
 
@@ -14,6 +44,58 @@ party that scans the code chooses the recipient and submits the transaction.
 
 A voucher is bytes first. The QR code is one presentation of those bytes. This
 library gives the bytes, and the application draws them.
+
+## Example: one voucher
+
+The payer side signs a voucher and encodes it. The merchant side decodes the
+bytes and gets the terms, after every check of the library.
+
+```ts
+import { Keypair } from '@stellar/stellar-sdk';
+import {
+  DEFAULT_LIFETIME_LEDGERS,
+  TESTNET_CONFIGS,
+  TESTNET_XLM_CONFIG,
+  decodeVoucher,
+  ed25519Signer,
+  encodeVoucher,
+  formatAmount,
+  offlineExpireAt,
+  parseAmount,
+  randomNonce,
+  randomVoucherId,
+  redeemArgs,
+  signVoucher,
+} from 'senet';
+
+// The payer side. The ledger and the seconds come from the last time that the
+// device was online.
+const payer = Keypair.random();
+const config = TESTNET_XLM_CONFIG;
+const lastSeenLedger = 1200000;
+const elapsedSeconds = 600;
+
+const entry = await signVoucher(
+  config,
+  {
+    payer: payer.publicKey(),
+    amount: parseAmount('2.5'),
+    voucherId: randomVoucherId(),
+    expireAt: offlineExpireAt(config, lastSeenLedger, elapsedSeconds, DEFAULT_LIFETIME_LEDGERS),
+  },
+  randomNonce(),
+  ed25519Signer(config, payer.secret()),
+);
+const payload = encodeVoucher(config, entry);
+
+// The merchant side. The payload is the bytes that the scanner read.
+const voucher = decodeVoucher(TESTNET_CONFIGS, payload);
+console.log(voucher.contractId, formatAmount(voucher.amount), voucher.expireAt);
+const args = redeemArgs(voucher, Keypair.random().publicKey());
+```
+
+A passkey smart account does not hold an ed25519 secret. Its application gives
+`signVoucher` a signer of the type `SignEntry` instead.
 
 ## Configuration
 
@@ -26,20 +108,91 @@ A `VoucherConfig` describes one voucher contract and the asset that it moves:
   issuer for the native asset;
 - `maxAmount` and `maxTtlLedgers`, the limits that the contract stores.
 
+### The accepted-contract rule
+
 A function that builds or signs one voucher takes one configuration. A function
 that reads a code takes the list of accepted configurations. The contract
-address inside the signed entry selects the configuration, and a contract that
-is not on the list raises `UnknownContractError`.
+address inside the signed entry selects the configuration. A contract that is
+not on the list raises `UnknownContractError`, before any check of the terms.
 
 `TESTNET_CONFIGS` holds the two testnet contracts, `TESTNET_XLM_CONFIG` and
 `TESTNET_USDC_CONFIG`. `TESTNET_XLM_CONTRACT_ID` and `TESTNET_USDC_CONTRACT_ID`
 are the one place that names each deployed contract. `nativeTokenId(network)`
-derives the native asset's contract address for any network.
+gives the contract address of the native asset for any network.
 
 - `configForContract(configs, contractId)` returns one accepted configuration,
   or raises `UnknownContractError`.
 - `configForAsset(configs, assetCode)` returns the configuration for one asset.
 - `networkOf(configs)` returns the one network of the list.
+
+## SEP-7 pay requests
+
+A payee can also present a code. The code holds a SEP-7 `pay` request, which
+the payee signs with the request signing key of its domain.
+
+```ts
+import { Keypair } from '@stellar/stellar-sdk';
+import {
+  TESTNET_CONFIGS,
+  TESTNET_USDC_CONFIG,
+  UnknownAssetError,
+  buildPayRequest,
+  parseAmount,
+  readPayRequest,
+  readUriSigningKey,
+  signUri,
+  verifyUri,
+} from 'senet';
+
+// The payee side. The request names the code and the issuer of USDC.
+const domainKey = Keypair.random();
+const uri = signUri(
+  buildPayRequest({
+    destination: Keypair.random().publicKey(),
+    asset: TESTNET_USDC_CONFIG,
+    amount: parseAmount('10'),
+    originDomain: 'shop.example',
+  }),
+  domainKey.secret(),
+);
+
+// The wallet side. The text comes from the Stellar information file of the
+// origin domain, at the path STELLAR_TOML_PATH.
+const tomlText = `URI_REQUEST_SIGNING_KEY = "${domainKey.publicKey()}"`;
+const result = verifyUri(uri, readUriSigningKey(tomlText));
+if (result.verified) {
+  try {
+    const request = readPayRequest(TESTNET_CONFIGS, result.signedText);
+    console.log(request.asset.tokenId, request.amount);
+  } catch (caught) {
+    // Another issuer under the code USDC lands here.
+    if (caught instanceof UnknownAssetError) console.log(caught.asked);
+  }
+}
+```
+
+- `buildPayRequest(fields)` returns an unsigned request for one accepted
+  asset. The fields are `destination`, `asset` (a `VoucherConfig`), `amount`
+  in smallest units, and an optional `msg` and `originDomain`. XLM gets no
+  asset parameters, because SEP-7 reads a request without them as XLM. A
+  classic asset gets `asset_code` and `asset_issuer`. The request names the
+  network of the asset.
+- `readPayRequest(configs, uri)` returns a `PayRequest`: the `destination`,
+  the accepted `asset`, and the `amount` in smallest units, or `null` when the
+  payer chooses it. It raises `UnknownAssetError` when no configuration on the
+  network of the request has the same code and issuer. It raises
+  `AmountFormatError` for an amount that is not decimal text, and
+  `UriFormatError` for another operation, a missing destination or a zero
+  amount. It does not verify the signature.
+- `buildPayUri(fields)` returns an unsigned request from text fields. It needs
+  the destination and the network passphrase.
+- `signUri(uri, signerSecret)` appends the signature as the last parameter.
+- `verifyUri(uri, signingKeyPublic)` returns the signed text, or the reason
+  for the refusal.
+- `parseUri(uri)` returns the operation and the parameters.
+- `requestNetwork(request)` returns the network that a request names.
+- `readUriSigningKey(tomlText)` reads `URI_REQUEST_SIGNING_KEY` from a Stellar
+  information file.
 
 ## Types
 
@@ -50,6 +203,9 @@ derives the native asset's contract address for any network.
 | `VoucherConfig` | `network`, `contractId`, `tokenId`, `assetCode`, `assetIssuer`, `maxAmount`, `maxTtlLedgers` |
 | `SignEntry` | `(entry, validUntilLedgerSeq) => Promise<entry>` |
 | `LifetimeName` | one key of `LIFETIMES` |
+| `PayUriFields` | the fields of a SEP-7 `pay` request |
+| `ParsedUri` | the operation and the parameters of a request |
+| `UriVerification` | the signed text, or the reason for a refusal |
 
 ## Functions
 
@@ -73,15 +229,16 @@ derives the native asset's contract address for any network.
 - `randomNonce()` and `randomVoucherId()` draw from the platform random number
   generator.
 
-**Reading**
+**Encoding and reading**
 
+- `encodeVoucher(config, entry)` returns the bytes of a code.
+- `decodeVoucher(configs, payload)` reads the bytes of a code. It checks the
+  version, the network and the contract before the terms.
 - `readVoucher(config, entry)` returns a `DecodedVoucher`. It checks the shape
   of the entry, and it runs both invariants. No caller can read an entry and
   skip them.
 - `readAcceptedVoucher(configs, entry)` selects the configuration by the
   contract in the entry, and then calls `readVoucher`.
-- `decodeVoucher(configs, payload)` reads the bytes of a code. It checks the
-  version, the network and the contract before the terms.
 
 **Ledger estimation**
 
@@ -93,6 +250,8 @@ derives the native asset's contract address for any network.
   contract will not accept.
 - `assertAmount(config, amount)` refuses an amount that the contract will not
   accept.
+- `assertRemainingLife(expireAt, currentLedger)` refuses a voucher with too
+  little life left to survive the payment.
 - `LIFETIMES` holds the lifetimes that an application offers, in ledgers.
 
 **Amounts**
@@ -131,6 +290,7 @@ A consumer branches on a class, never on a message. Every class extends
 | `RemainingLifeError` | the voucher has too little life left to survive the payment |
 | `RecipientAddressError` | the recipient is not an account or a contract address |
 | `UriFormatError` | a SEP-7 request does not hold the shape that the standard names |
+| `UnknownAssetError` | a SEP-7 request asks for a code and an issuer that no accepted configuration on its network has |
 | `SdkVersionError` | the installed `@stellar/stellar-sdk` is the wrong release |
 | `AmountFormatError` | a text is not a decimal amount with at most seven places |
 
@@ -189,16 +349,39 @@ The prefix wraps the entry and never changes it. The bytes of the signed entry
 stay identical to the bytes that simulation produces, because that identity is
 recorded evidence.
 
-`encodeVoucher` and `decodeVoucher` arrive with the scanner.
+## Tests
 
-## Build and test
+The package carries its own test suite. The tarball holds the compiled tests
+in `dist/test` and their recorded inputs in `test/fixtures`. The tests import
+the compiled library through a relative path, so they test the installed code.
+
+In a checkout of the repository, these commands build and test the library:
 
 ```
 npm run build --workspace senet
 npm test --workspace senet
 ```
 
-The test suite includes a reference test. It reads
+This command packs the library, installs the tarball into an empty folder, and
+runs the tests of the tarball there:
+
+```
+npm run check-package
+```
+
+In a project that installed the package, these commands run the same tests.
+The tests also need the development dependencies of the package:
+
+```
+npm install --no-save qrcode-generator@1.5.2 zxing-wasm@3.1.3
+cd node_modules/senet && npm run test:compiled
+```
+
+The suite includes a reference test. It reads
 `test/fixtures/reference-entry.json`, which records the entry that an earlier
 voucher module built for one fixed input. The test builds the same entry with
 this library and compares the XDR bytes. The two must be equal.
+
+## License
+
+Apache License 2.0. The `LICENSE` file holds the text.

@@ -13,6 +13,7 @@
   "scripts": {
     "build": "npm run build --workspaces --if-present",
     "check-language": "node scripts/check-language.mjs",
+    "check-package": "node scripts/check-package.mjs",
     "test": "npm run check-language && npm run build --workspace senet --workspace @senet/evidence && node --test scripts/evidence-cli.test.mjs scripts/evidence-request.test.mjs && npm run test --workspaces --if-present"
   },
   "devDependencies": {
