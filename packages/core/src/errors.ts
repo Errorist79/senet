@@ -225,8 +225,8 @@ export interface AssetName {
   readonly assetIssuer: string | null;
 }
 
-/** How a refusal names one asset. */
-function assetLabel(asset: AssetName): string {
+/** How a sentence names one asset. */
+export function assetLabel(asset: AssetName): string {
   return asset.assetIssuer === null
     ? asset.assetCode
     : `${asset.assetCode} issued by ${asset.assetIssuer}`;

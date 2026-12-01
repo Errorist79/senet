@@ -5,10 +5,10 @@ as a QR code, on Stellar. The payer signs one Soroban authorization entry with
 no network connection. The party that scans the code chooses the recipient and
 submits the entry to a voucher contract.
 
-The library builds, signs, encodes and reads that entry. It also builds and
-verifies SEP-7 `pay` requests. It makes no network request, and it knows
-nothing about the application that uses it. Its one dependency is
-`@stellar/stellar-sdk`.
+The library builds, signs, encodes and reads that entry. It also signs a direct
+payment from an account, and it builds and verifies SEP-7 `pay` requests. It
+makes no network request, and it knows nothing about the application that uses
+it. Its one dependency is `@stellar/stellar-sdk`.
 
 ## Install
 
@@ -120,6 +120,11 @@ not on the list raises `UnknownContractError`, before any check of the terms.
 are the one place that names each deployed contract. `nativeTokenId(network)`
 gives the contract address of the native asset for any network.
 
+`XLM_CODE` and `USDC_CODE` are the asset codes that a screen shows.
+`TESTNET_USDC_ISSUER` is the issuer of testnet USDC. `DEPLOYED_MAX_AMOUNT` and
+`DEPLOYED_MAX_TTL_LEDGERS` are the limits that both testnet contracts store,
+and both testnet configurations carry them.
+
 - `configForContract(configs, contractId)` returns one accepted configuration,
   or raises `UnknownContractError`.
 - `configForAsset(configs, assetCode)` returns the configuration for one asset.
@@ -184,6 +189,10 @@ if (result.verified) {
   `AmountFormatError` for an amount that is not decimal text, and
   `UriFormatError` for another operation, a missing destination or a zero
   amount. It does not verify the signature.
+- `readPayRequest` also raises `UriFormatError`, with the name of the
+  parameter, for a request with `memo`, `memo_type` or `callback`. A voucher
+  payment carries no memo, and the service submits it. A reader that ignored
+  those parameters would pay in a way that the payee did not ask for.
 - `buildPayUri(fields)` returns an unsigned request from text fields. It needs
   the destination and the network passphrase.
 - `signUri(uri, signerSecret)` appends the signature as the last parameter.
@@ -193,6 +202,10 @@ if (result.verified) {
 - `requestNetwork(request)` returns the network that a request names.
 - `readUriSigningKey(tomlText)` reads `URI_REQUEST_SIGNING_KEY` from a Stellar
   information file.
+- `splitSignature(uri)` returns a `SignedParts`: the signed text and the
+  signature. It returns `null` for a request without a signature.
+- `SEP7_SCHEME` is the scheme of a request, `web+stellar:`.
+- `STELLAR_TOML_PATH` is the path of the Stellar information file on a domain.
 
 ## Types
 
@@ -206,6 +219,11 @@ if (result.verified) {
 | `PayUriFields` | the fields of a SEP-7 `pay` request |
 | `ParsedUri` | the operation and the parameters of a request |
 | `UriVerification` | the signed text, or the reason for a refusal |
+| `PayRequestFields` | `destination`, `asset` (a `VoucherConfig`), `amount`, and an optional `msg` and `originDomain` |
+| `PayRequest` | `destination`, `asset` (a `VoucherConfig`), and `amount`, or `null` when the payer chooses it |
+| `SignedParts` | the text that a signature covers, and the signature |
+| `Payment` | `from`, `to`, `amount`, `expireAt` |
+| `AssetName` | `assetCode`, and `assetIssuer`, which is `null` for the native asset |
 
 ## Functions
 
@@ -226,6 +244,7 @@ if (result.verified) {
   because the host refuses them as a recipient.
 - `redeemInvocation(config, voucher)` returns the invocation tree that the
   signature covers.
+- `contractFn(contractId, name, args)` returns one authorized contract call.
 - `randomNonce()` and `randomVoucherId()` draw from the platform random number
   generator.
 
@@ -239,6 +258,22 @@ if (result.verified) {
   skip them.
 - `readAcceptedVoucher(configs, entry)` selects the configuration by the
   contract in the entry, and then calls `readVoucher`.
+- `entryContractId(entry)` returns the contract that an entry authorizes a
+  call on. It judges nothing else, so `readVoucher` still runs every check.
+
+**Direct payments**
+
+A payee presents a request, and the account of the payer pays it directly.
+The transfer is a call on the asset contract of the configuration.
+
+- `transferInvocation(config, payment)` returns the invocation that one
+  `Payment` authorizes.
+- `buildPaymentEntry(config, payment, nonce)` returns an unsigned entry with
+  `ADDRESS_V2` credentials. It refuses an amount of zero or less.
+- `signPayment(config, payment, nonce, signEntry)` builds one entry and signs
+  it to the ledger `payment.expireAt`.
+- `TRANSFER_FUNCTION` is the function of an asset contract that moves a
+  balance, `transfer`.
 
 **Ledger estimation**
 
@@ -250,9 +285,18 @@ if (result.verified) {
   contract will not accept.
 - `assertAmount(config, amount)` refuses an amount that the contract will not
   accept.
-- `assertRemainingLife(expireAt, currentLedger)` refuses a voucher with too
-  little life left to survive the payment.
+- `assertRemainingLife(expireAt, currentLedger)` refuses a voucher with fewer
+  than `MIN_REMAINING_LEDGERS` of life left, which is too little to survive
+  the payment.
+- `remainingLedgers(expireAt, currentLedger)` returns the ledgers of life that
+  remain. The result is negative after the deadline.
 - `LIFETIMES` holds the lifetimes that an application offers, in ledgers.
+  `DEFAULT_LIFETIME_LEDGERS` is the lifetime of 15 minutes.
+- `LEDGER_MEAN_CLOSE_SECONDS` is the measured mean close time on testnet, and
+  the estimate divides by it. `LEDGER_ESTIMATE_MARGIN_LEDGERS` is the margin
+  that the estimate adds, and it is zero. `LEDGER_TARGET_CLOSE_MS` is the
+  target close time of the protocol.
+- `TX_TIMEOUT_SECONDS` bounds a submitted transaction, and not the voucher.
 
 **Amounts**
 
@@ -271,11 +315,18 @@ if (result.verified) {
 - `credentialDiscriminant(entry)`, `addressCredentials(entry)` and
   `authEnvelopeType(entry, network)` read the fields that the two assertions
   judge.
+- `CREDENTIAL_TYPE_ADDRESS_V2` and `AUTH_ENVELOPE_TYPE_WITH_ADDRESS` are the
+  credential arm and the envelope type that `assertAddressV2` demands.
+- `EXPECTED_SDK_MAJOR` and `EXPECTED_SDK_MINOR_MIN` are the major release and
+  the lowest minor release that `assertSdkVersion` accepts.
 
 ## Errors
 
 A consumer branches on a class, never on a message. Every class extends
 `VoucherError`, and every class carries the values that produced the failure.
+`VOUCHER_ERROR_NAMES` holds the name of every class in the table below. A build
+reads it to check that a bundler kept each name. `assetLabel(asset)` gives the
+text with which an error names an `AssetName`.
 
 | Class | When the library raises it |
 |---|---|
@@ -319,11 +370,12 @@ A voucher payload carries a prefix, then the entry:
 | 1 | 4 bytes | the network identifier |
 | 5 | rest | the signed entry, as XDR |
 
-The network identifier is the first four bytes of the network id. The network
-id is the SHA-256 hash of the network passphrase. A transaction signature
-preimage carries the same value. `networkId(network)` returns the
+The network identifier is the first `NETWORK_ID_BYTES` bytes of the network id.
+The network id is the SHA-256 hash of the network passphrase. A transaction
+signature preimage carries the same value. `networkId(network)` returns the
 whole hash and `networkTag(network)` returns the identifier as hex. On testnet
-the identifier is `cee0302d`.
+the identifier is `cee0302d`. `PAYLOAD_PREFIX_BYTES` is the width of the whole
+prefix.
 
 The prefix exists for two reasons:
 

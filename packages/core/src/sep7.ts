@@ -37,6 +37,17 @@ const AMOUNT_PARAM = 'amount';
 const ASSET_CODE_PARAM = 'asset_code';
 const ASSET_ISSUER_PARAM = 'asset_issuer';
 
+/**
+ * The `pay` parameters that a voucher payment cannot obey.
+ *
+ * SEP-7 asks the wallet to put `memo` of type `memo_type` on the transaction,
+ * and to send the signed transaction to `callback` instead of the network. The
+ * voucher contract moves funds with no memo, and the service submits the
+ * transaction itself. A reader that dropped these parameters would pay a
+ * request in a way that the payee did not ask for.
+ */
+const UNSUPPORTED_PAY_PARAMS = ['memo', 'memo_type', 'callback'] as const;
+
 /** The refusal of a `pay` request without a destination. */
 const NO_DESTINATION = 'a pay request needs a destination';
 
@@ -244,7 +255,8 @@ function present(request: ParsedUri, name: string): string | null {
  * contract that moves the funds. SEP-7 reads a request without an asset code
  * as a request for XLM. The reader refuses a code and an issuer that no
  * configuration on the network of the request holds. That includes the known
- * code with another issuer. This judges no signature.
+ * code with another issuer. It also refuses a request with `memo`,
+ * `memo_type` or `callback`. This judges no signature.
  */
 export function readPayRequest(configs: readonly VoucherConfig[], uri: string): PayRequest {
   const request = parseUri(uri);
@@ -255,6 +267,13 @@ export function readPayRequest(configs: readonly VoucherConfig[], uri: string): 
   }
   const destination = present(request, DESTINATION_PARAM);
   if (destination === null) throw new UriFormatError(NO_DESTINATION);
+  for (const name of UNSUPPORTED_PAY_PARAMS) {
+    if (present(request, name) !== null) {
+      throw new UriFormatError(
+        `the request carries the ${name} parameter, and a voucher payment cannot do what it asks`,
+      );
+    }
+  }
   const asked = {
     assetCode: present(request, ASSET_CODE_PARAM) ?? XLM_CODE,
     assetIssuer: present(request, ASSET_ISSUER_PARAM),

@@ -278,3 +278,19 @@ test('the typed builder and reader refuse what is not a payment', () => {
     UriFormatError,
   );
 });
+
+for (const name of ['memo', 'memo_type', 'callback']) {
+  test(`the reader refuses a request with ${name} with UriFormatError`, () => {
+    // A voucher payment carries no memo, and the service submits it itself.
+    const uri = `${assetRequest()}&${name}=${encodeURIComponent('url:https://example.test/x')}`;
+    assert.throws(
+      () => readPayRequest(TESTNET_CONFIGS, uri),
+      (caught: unknown) =>
+        caught instanceof UriFormatError && caught.message.includes(`the ${name} parameter`),
+    );
+  });
+}
+
+test('the reader reads an empty memo as no memo', () => {
+  assert.equal(readPayRequest(TESTNET_CONFIGS, `${assetRequest()}&memo=`).asset, TESTNET_USDC_CONFIG);
+});

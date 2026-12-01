@@ -3,13 +3,14 @@ import {
   SEP7_SCHEME,
   TESTNET_CONFIGS,
   UnknownAssetError,
+  assetLabel,
   assertRecipient,
   decodeVoucher,
   randomNonce,
   readPayRequest,
   signPayment,
 } from 'senet';
-import type { AssetName, PayRequest, VoucherConfig } from 'senet';
+import type { PayRequest, VoucherConfig } from 'senet';
 import { fetchBalance, requestPayment, submitPayment } from './api.js';
 import { wireScanButton } from './camera.js';
 import { CODE_SIZE } from './config.js';
@@ -34,8 +35,12 @@ import { judgeRequest, judgementText, mayPay, readRequest } from './verify.js';
  * person who reads the amount and pays has already acted.
  */
 
-/** The request parameters that the screen shows, in the order of SEP-7. */
-const SHOWN_FIELDS = ['destination', 'amount', 'asset_code', 'asset_issuer', 'memo', 'msg'] as const;
+/**
+ * The request parameters that the screen shows, in the order of SEP-7.
+ *
+ * The library refuses a request with a memo, so the screen shows no memo.
+ */
+const SHOWN_FIELDS = ['destination', 'amount', 'asset_code', 'asset_issuer', 'msg'] as const;
 
 /** Draw one failure, in the shape that every screen uses. */
 function showProblem(panel: HTMLElement, message: string): void {
@@ -64,11 +69,6 @@ function isVoucher(bytes: Uint8Array): boolean {
   }
 }
 
-/** Where an asset comes from, in words. */
-function issuerText(asset: AssetName): string {
-  return asset.assetIssuer === null ? 'with no issuer' : `from the issuer ${asset.assetIssuer}`;
-}
-
 /**
  * The sentence for a request in an asset that this application does not pay.
  *
@@ -86,8 +86,8 @@ function assetRefusal(refused: UnknownAssetError): string {
     );
   }
   return (
-    `This request asks for ${asked.assetCode} ${issuerText(asked)}. This application pays only ` +
-    `the ${asked.assetCode} ${issuerText(listed)}, and any account can issue an asset ` +
+    `This request asks for ${assetLabel(asked)}. This application pays only ` +
+    `${assetLabel(listed)}, and any account can issue an asset ` +
     `with that code. Do not pay this request.`
   );
 }
@@ -232,7 +232,9 @@ export function startPayeeScreen(): ScreenHooks {
    *
    * The asset check and the destination check run here, before the button
    * exists. A request in an asset that this application does not pay, or to a
-   * muxed address, can only fail. A button for it would fail after the
+   * muxed address, can only fail. So can a request with a memo or a callback,
+ * because the voucher payment carries no memo and the service submits it. A
+ * button for it would fail after the
    * passkey prompt.
    */
   function addPayButton(box: HTMLElement, uri: string): void {

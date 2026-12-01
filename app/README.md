@@ -20,7 +20,9 @@ lives in the service.
   voucher's contract moves. The confirmation names the asset of the event that
   the contract published.
 - The payee screen, which makes a payment request. It also reads a request
-  from the camera or from pasted text, judges it, and pays it in XLM.
+  from the camera or from pasted text, judges it, and pays it in XLM or USDC.
+  It refuses a request with `memo`, `memo_type` or `callback` before the
+  passkey prompt, because a voucher payment cannot carry them.
 
 ## The accepted contracts
 
@@ -48,10 +50,10 @@ every call into the kit.
   that hold the passkey. It checks each one on the network and connects only
   when exactly one passes. This needs a network. `docs/security.md` lists the
   checks.
-- Restore: a later visit reads the account from local storage, under the key
-  `senet.account.v2`, with no network call. An account that an earlier version
-  stored under `senet.account` runs older wallet code, and the application
-  does not read it.
+- Restore: a later visit reads the account from local storage, with no network
+  call. The private package `@senet/storage` in `packages/storage` names every
+  key of local storage. An account that an earlier version stored under an
+  older key runs older wallet code, and the application does not read it.
 - Sign: the payer screen gives the kit an explicit expiration ledger, so the
   kit reads no ledger and the signature needs no network.
 
@@ -77,9 +79,9 @@ network, and the mint does not.
 Each stored voucher records its amount, the contract that it authorizes and
 the code of its asset. A void reads the payload against that one contract, and
 it submits the entry to that contract. The device keeps the vouchers under the
-key `senet.vouchers.v2`. An earlier version of the application wrote a voucher
-under `senet.vouchers` with another field for the amount, and could omit the
-contract. The application does not read such a voucher.
+key that `@senet/storage` names. An earlier version of the application wrote a
+voucher under an older key with another field for the amount, and could omit
+the contract. The application does not read such a voucher.
 
 The voucher list shows only the vouchers that the current account signed. The
 screen reads the payer from the signed entry of each payload. The device keeps

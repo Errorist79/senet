@@ -285,6 +285,11 @@ SEP-7 reads a request without `asset_code` and `asset_issuer` as a request for X
 A classic asset needs both parameters, because any account can issue an asset under the code `USDC`.
 The pair of code and issuer selects the voucher configuration, and with it the asset contract that moves the funds.
 
+The service writes no `memo`, `memo_type` or `callback`.
+SEP-7 asks a wallet to put the memo on the transaction, and to send the signed transaction to the callback.
+The voucher contract moves funds with no memo, and the service submits the transaction itself.
+The reader therefore refuses a request with one of these parameters, and the payee screen shows that refusal before the passkey prompt.
+
 [SEP-7](https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0007.md) makes `network_passphrase` optional.
 A request without it is for the public network.
 The [library builder](../packages/core/src/sep7.ts) therefore refuses to build a request without a network.
@@ -301,7 +306,7 @@ The application reads a request in this order:
 3. Refuse a request for a network other than the network of the application.
 4. Fetch the request signing key that the `origin_domain` publishes in its `stellar.toml`.
 5. Verify the signature against that key. A signature that fails verification ends the procedure with a refusal.
-6. Read the asset. Refuse a code and an issuer that no accepted configuration has. A refusal of a known code names both issuers.
+6. Refuse a request with `memo`, `memo_type` or `callback`. Read the asset. Refuse a code and an issuer that no accepted configuration has. A refusal of a known code names both issuers.
 7. Offer a payment when the request names a destination and an amount.
 8. Read the balance of the payer in the asset of the request. Refuse a payment above that balance before the passkey prompt.
 
