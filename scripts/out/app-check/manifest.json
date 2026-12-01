@@ -1,7 +1,7 @@
 {
   "network": "Test SDF Network ; September 2015",
   "contractId": "CADGZVNCAFRHJ44P33RODTVXGXCX5EMVCYFHYFMGWNFYVILC556XGWBY",
-  "producedAt": "2026-12-01T21:25:11.383Z",
+  "producedAt": "2026-12-01T22:19:42.570Z",
   "rows": [
     {
       "name": "app-account-36e30977d043",
@@ -16,6 +16,23 @@
           "Address": "CCRHXBOUUPKHBBEHABZN4EQ43MPWS3QSAGTJX76SCUAQXU6LT7GWIBIG",
           "Created by": "36e30977d04362f0d11772851880ef25f3e1d87bed7187861adb099386e77739",
           "Balance": "10000.0000000 XLM"
+        }
+      }
+    },
+    {
+      "name": "app-merchant-15942688188649364855",
+      "hash": "c5523da970225debd8563ceafcd4c201ba5c9e171f1071afe0de5908fda8dbcf",
+      "note": "The app-check tool built the transaction in a browser and submitted it through the fee-payer service on the host channel accounts. A virtual authenticator signed it, for a local origin. The merchant screen then confirmed the payment from the event, and the listener delivered the webhook.",
+      "producer": "browser",
+      "screen": "merchant",
+      "contractId": "CA4DG62YVXYBUMBVGX4D3VTDHLEIPXWA4TLWYKLOVWGTBGO53NPEMLXE",
+      "shown": {
+        "title": "Paid",
+        "advice": "The ledger holds the payment. Give the goods to the payer.",
+        "values": {
+          "Amount": "0.1000000 USDC",
+          "Fee charged": "0.0016240 XLM",
+          "Recipient": "GA5TP2EJO2KNX4IU3ETPZP7QCAGRFS62DNDYKV7IUNWJNCKQ5G4HHZVI"
         }
       }
     },
@@ -73,6 +90,22 @@
           "Transaction": "d205263f…6c5a5ecf",
           "Ledger": "4494766",
           "Fee charged": "0.0027364 XLM"
+        }
+      }
+    },
+    {
+      "name": "app-payer-2898190381653375681",
+      "hash": "2758d560f952ff1319469f2ebebf3a8598934f04dbe93b782a6058553148b926",
+      "note": "The payer-check tool built the transaction in a browser and submitted it through the fee-payer service on the host channel accounts. A virtual authenticator signed it, for a local origin. The payer voided a USDC voucher to their own address.",
+      "producer": "browser",
+      "screen": "payer",
+      "contractId": "CA4DG62YVXYBUMBVGX4D3VTDHLEIPXWA4TLWYKLOVWGTBGO53NPEMLXE",
+      "shown": {
+        "title": "Voided",
+        "advice": "Nobody else can use this voucher now. The funds stayed with you.",
+        "values": {
+          "Amount": "0.1000000 USDC",
+          "Fee charged": "0.0013924 XLM"
         }
       }
     }

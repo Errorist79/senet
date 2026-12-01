@@ -1,0 +1,61 @@
+{
+  "ranAt": "2026-12-01T22:13:16.990Z",
+  "origin": "http://localhost:39179",
+  "network": "Test SDF Network ; September 2015",
+  "asset": "USDC",
+  "contractId": "CA4DG62YVXYBUMBVGX4D3VTDHLEIPXWA4TLWYKLOVWGTBGO53NPEMLXE",
+  "amount": "1000000",
+  "account": "CC4DGYKQU2Z75XSBB6AM4GI3L2B4V7BFRZOUTV456KIDPILC4GQCS6RX",
+  "funding": {
+    "hash": "6e0f8d65231a52c9c54ac7eb48efbdc5a0a080100bcd65c2fbbcc1bf25dcd576",
+    "amount": "10000000"
+  },
+  "minted": {
+    "title": "0.1000000 USDC",
+    "advice": "Show this to the merchant. It works with no network.",
+    "values": {
+      "Voucher": "2898190381653375681"
+    }
+  },
+  "layout": {
+    "heightPx": 293,
+    "widestPx": 331,
+    "viewportHeightPx": 844,
+    "viewportWidthPx": 390,
+    "scrollsSideways": false
+  },
+  "voided": {
+    "title": "Voided",
+    "advice": "Nobody else can use this voucher now. The funds stayed with you.",
+    "values": {
+      "Outcome": "SUCCESS",
+      "Amount": "0.1000000 USDC",
+      "Contract": "CA4DG62YVXYBUMBVGX4D3VTDHLEIPXWA4TLWYKLOVWGTBGO53NPEMLXE",
+      "Voucher": "2898190381653375681",
+      "Payer": "CC4DGYKQU2Z75XSBB6AM4GI3L2B4V7BFRZOUTV456KIDPILC4GQCS6RX",
+      "Recipient": "CC4DGYKQU2Z75XSBB6AM4GI3L2B4V7BFRZOUTV456KIDPILC4GQCS6RX",
+      "Transaction": "2758d560f952ff1319469f2ebebf3a8598934f04dbe93b782a6058553148b926",
+      "Ledger": "6027910",
+      "Fee charged": "0.0013924 XLM"
+    }
+  },
+  "voidSubmission": {
+    "outcome": "SUCCESS",
+    "hash": "2758d560f952ff1319469f2ebebf3a8598934f04dbe93b782a6058553148b926",
+    "declaredFeeStroops": "29102",
+    "feeChargedStroops": "13924",
+    "refusal": null
+  },
+  "merchantDestination": {
+    "showsDestination": true,
+    "asksForOne": false,
+    "address": "CC4DGYKQU2Z75XSBB6AM4GI3L2B4V7BFRZOUTV456KIDPILC4GQCS6RX"
+  },
+  "transactionHash": "2758d560f952ff1319469f2ebebf3a8598934f04dbe93b782a6058553148b926",
+  "screenshots": [
+    "payer-1-balances-usdc.png",
+    "payer-2-account-usdc.png",
+    "payer-3-code-usdc.png",
+    "payer-4-void-usdc.png"
+  ]
+}
