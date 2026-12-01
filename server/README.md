@@ -113,12 +113,14 @@ careless retry could send one voucher twice.
 - The service refuses to submit above the ceiling of the request's kind. The
   whole fee may reach 1,400,000 stroops for a request that a key authorizes,
   18,000,000 for a passkey wallet, and 14,000,000 for a deployment. Any other
-  contract gets the ceiling of a key, and the deploy route accepts only a
-  deployment of the wallet code. A hostile
-  entry with a large footprint would otherwise turn one request into a large
-  charge against a channel. `src/constants.ts` derives each value from
-  measurements. A USDC request gets the same ceiling as an XLM request of its
-  kind, and `src/constants.ts` says why.
+  contract gets the ceiling of a key. A hostile entry with a large footprint
+  would otherwise turn one request into a large charge against a channel.
+- The deploy route accepts only a deployment of the current passkey wallet
+  code, the code of `passkey-kit` 0.20.1, and it refuses older wallet code.
+- `src/constants.ts` derives the ceilings of key and passkey requests from
+  measurements. It says why the deployment ceiling has no measurement of the
+  current wallet code yet. A USDC request gets the same ceiling as an XLM
+  request of its kind, and `src/constants.ts` says why.
 - A channel that falls under 50,000,000 stroops counts as spent. The service
   answers `FEE_PAYER_UNDERFUNDED` when every channel falls under that floor.
   The network would otherwise refuse the transaction for a reason that the
@@ -192,6 +194,7 @@ the web server in front of it terminates TLS and proxies that prefix.
 | `GET /api/status` | the channel balances, the ones under the floor, and the limits of each contract |
 | `POST /api/redeem` | one redeem, with `entryXdr` and `recipient` |
 | `POST /api/pay` | one payment that a passkey authorized |
+| `POST /api/deploy` | one passkey account deployment, with `hostFunction` and `auth` from the carrier transaction of the kit. It answers the address that the deployment creates. |
 | `GET /api/redemption?voucherId=&txHash=` | the stored redemption of one voucher in one transaction |
 | `POST /api/redemption` | a pointer to one event, which the service reads from the chain and stores |
 

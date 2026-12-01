@@ -206,9 +206,13 @@ export async function fetchConfig(): Promise<ChainConfig> {
   };
 }
 
-/** Submit an account deployment that the registration already authorized. */
+/**
+ * Submit an account deployment that the registration already authorized.
+ *
+ * The service answers with the address that the deployment creates. It derives
+ * that address from the host function, so the request names none.
+ */
 export async function submitDeploy(request: {
-  contractId: string;
   hostFunction: string;
   auth: readonly string[];
 }): Promise<DeployReply> {

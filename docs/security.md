@@ -26,7 +26,7 @@ The Rust tests below reside in [the contract suite](../contracts/senet-voucher/s
 | A caller sends hostile HTTP input. | The service checks JSON shape, required fields and entry XDR. It runs `readVoucher` before network work. HTTP is a separate input boundary from the camera. | [Route tests](../server/test/routes.test.ts): `the service refuses a body that is a JSON array`; `the service refuses an entry that is not base64 XDR`; `the service names deadlines that disagree DeadlineMismatchError`. |
 | A person presents a code for a contract that is not on the list. Such a contract can move another asset, or nothing, under the name of Senet. | The contract address inside the signed entry selects the asset. The library accepts only the listed contracts, and it refuses any other with `UnknownContractError` before any network request. The service applies the same list on `POST /api/redeem` and answers 400 with that code, before it simulates. A listed contract still trusts the token contract that its initializer named. | [Payload tests](../packages/core/test/payload.test.ts): `a code for a contract that is not on the list raises UnknownContractError`. [Configuration tests](../packages/core/test/config.test.ts): `the list refuses a contract that it does not hold, and names the list`. [Route tests](../server/test/routes.test.ts): `the service names an entry for a contract that it does not accept UnknownContractError`. |
 | A merchant names a classic recipient (`G`) that holds no authorized USDC trustline. The simulation then fails, and the refusal does not say why. | For a classic asset and a `G` recipient, the service reads the trustline from Horizon before it simulates. No trustline gives 400 `RECIPIENT_NO_TRUSTLINE`. A trustline that the issuer did not authorize gives 400 `RECIPIENT_TRUSTLINE_NOT_AUTHORIZED`. `POST /api/pay` applies the same rule. XLM and a contract recipient (`C`) need no trustline, so the rule does not apply to them. When Horizon does not answer, the check refuses nothing and the simulation judges the transfer. A missing trustline in the simulation gives the outcome `RECIPIENT_NO_TRUSTLINE` at the stage `simulate`. A trustline without authorization stays `UNKNOWN` there, because the token contract raises the same error for the payer and for the recipient and names neither. In both cases the service submits nothing, so it pays no fee for a failed transfer. The issuer can still revoke a trustline between the check and the submission. | [Trustline tests](../server/test/trustline.test.ts): `the check refuses a G recipient with no USDC trustline as RECIPIENT_NO_TRUSTLINE`; `the check refuses a trustline without the issuer authorization, with its own code`; `a contract recipient skips the check and the read`; `the native asset skips the check and the read`; `a reader that fails refuses nothing, and the simulation judges the transfer`. [Outcome tests](../server/test/outcomes.test.ts): `a missing trustline of the recipient is RECIPIENT_NO_TRUSTLINE`; `a missing trustline of the payer is not a refusal of the recipient`; `a deauthorized balance stays UNKNOWN, because its event names neither side`; `the reader takes the account out of the data of a trustline error event`. [Route tests](../server/test/routes.test.ts): `a signed USDC voucher passes every check before the network, up to the trustline`; `the payment route refuses USDC to an account with no trustline, before the network`. The USDC evidence run checks the same trustlines before its first submission. |
-| A caller drains fee-payer funds through requests. | The service compares the whole assembled fee with a ceiling before it signs. Request budgets limit bursts per client address. These controls do not impose a global spend budget. | [Fee-payer tests](../server/test/feepayer.test.ts): `the redeem ceiling sits above a redeem and below the channel floor`; `a redeem never spends what a deployment costs`. These compare constants. [Route tests](../server/test/routes.test.ts): `the budget on a paying route refuses a burst`. |
+| A caller drains fee-payer funds through requests. | The service compares the whole assembled fee with a ceiling before it signs. Request budgets limit bursts per client address. The deploy route pays only for a deployment of the current wallet code. These controls do not impose a global spend budget. | [Fee-payer tests](../server/test/feepayer.test.ts): `every ceiling covers its measured request at the highest rent rate, below the channel floor`; `a key never spends what a passkey account or a deployment may spend`. These compare constants. `the deploy route pays only for a deployment of the wallet code`. [Route tests](../server/test/routes.test.ts): `the budget on a paying route refuses a burst`; `the deploy route refuses the wallet code that accounts ran before, before the network`. |
 | A caller fabricates a payment confirmation. | The service reads the referenced event from RPC and uses the event's fields. It does not accept payment terms from the webhook caller. The RPC and service remain trusted. | [Redemption tests](../server/test/redemptions.test.ts): `the chain decides what a redemption says, and not the caller`; `a pointer to an event that the chain does not hold gives nothing`. |
 
 ## Decoder scope
@@ -48,7 +48,67 @@ Isolation does not prevent the decoder from returning wrong bytes or consuming e
 The format checks do not prove that an arbitrary wrong output lacks a valid structure.
 Enforcing simulation and execution on chain check the payer's authorization after decode.
 
-## Nine remaining limits
+## Passkey accounts
+
+The application uses `passkey-kit` 0.20.1.
+A new account runs the wallet code `97ce047884106b1c6c3bb40b8973cc48db1c4dad95c9e20462bf2c701daa764e`.
+The [passkey-kit deployment manifest](https://github.com/stellar/passkey-kit/blob/v0.20.1/docs/deployments-2026-09-01.md) names this code.
+
+An account comes into existence in these steps:
+
+1. The authenticator registers a passkey.
+2. The passkey signs a GENESIS proof. The proof commits to the network, the account address, the purpose and the complete first signer.
+3. The kit builds the deployment. The shared deployer key of the kit signs the authorization of the deployment. That key is public, and it controls no account.
+4. The service submits the deployment through a channel account and pays the fee. It names the address that the deployment creates.
+5. The wallet constructor verifies the proof. It refuses a passkey signer that has no proof.
+6. The kit reads the deployment transaction from the network. It checks that the transaction succeeded and that it created the address from the accepted code.
+7. The kit connects to the account, as it does on sign-in. This step asks the authenticator for one more assertion.
+
+A person therefore confirms the passkey three times when they create an account.
+
+A device with no stored account finds its account through sign-in.
+The kit asks the authenticator for a passkey.
+It then asks the [Mercury passkey index](https://docs.mercurydata.app/smart-wallet-indexers/introduction-1) for every account that holds that passkey.
+On testnet the kit uses `https://testnet.mercurydata.app/rest/passkey-indexer`, which needs no key. Senet runs no index of its own.
+
+The kit does not trust the index.
+It refuses an answer that is not complete, and an answer that the index built before the latest ledger.
+For each account in the answer, the kit checks these on the network:
+
+- The account runs none of the pre-1.0 wallet codes that the kit lists.
+- The transaction that created the account succeeded, and it created the account from the accepted code.
+- The account runs the accepted code now.
+- The passkey is a live signer of the account, and it has not expired.
+- The account holds a proof that the passkey signed for that address on this network.
+- The assertion that the authenticator just returned verifies against the public key of that signer.
+
+The kit connects only when exactly one account passes every check.
+It does not derive an account address from the passkey.
+It reads a creation transaction from Stellar RPC. When RPC no longer holds that transaction, it reads it from `https://horizon-testnet.stellar.org`.
+The kit requires the User Present flag. It does not require User Verification.
+
+After a verified creation or sign-in, the application stores the account address and the passkey identifier on the device.
+A later visit attaches that record to the kit with no network call, and it does not check the account again.
+
+The payer signs a voucher with no network.
+The application gives the kit the expiration ledger that the library computed.
+In `passkey-kit` 0.20.1 the kit reads the latest ledger only when the caller gives no expiration and the entry carries none (`dist/kit/tx-ops.js`, `signAuthEntry`).
+The other steps of that signature hash the entry, ask the local authenticator, and encode the result.
+
+### Accounts from before `passkey-kit` 0.20.1
+
+Senet created its earlier accounts with older wallet code, and those accounts keep that code.
+Senet offers no upgrade for them, and it no longer accepts them:
+
+- The application does not read an account record that an earlier version stored.
+- Sign-in refuses them, because the code that created them is not the accepted code.
+- The service gives them the fee ceiling of a key, because they do not run the current wallet code.
+- The deploy route refuses a deployment of their code.
+
+The voucher contract does not check the code of a payer. An entry that such an account signed can therefore still redeem.
+Their funds stay on chain, under the passkey that created them.
+
+## Eleven remaining limits
 
 1. A code is a bearer instrument. A copier can redeem a copy taken inside its lifetime. The cap and void limit this risk but do not remove it.
 2. Consistency between the two expiration values is the client's responsibility. The contract cannot see the signature expiration ledger.
@@ -59,6 +119,8 @@ Enforcing simulation and execution on chain check the payer's authorization afte
 7. A payment request names its network, and Senet cannot make another wallet obey that field. LOBSTR did not obey it in one scan on 2026-10-04.
 8. Rent depends on the total state size of testnet, which Senet does not control.
 9. The testnet USDC issuer has `auth_revocable` set. The issuer can therefore freeze the trustline of any holder, payer or recipient, and Senet cannot prevent that.
+10. Sign-in on a new device needs the Mercury passkey index. When the index does not answer, or does not reach the latest ledger, sign-in fails. The account and its funds stay on chain.
+11. The shared deployer key is public. Another party can deploy a wallet at the address of a new passkey first. The deployment of that passkey then fails. That party gets no control of an account that the kit accepts.
 
 The third limit describes the service path. A caller that bypasses simulation can submit a failing transaction and pay its fee.
 The fourth limit uses the application's approximate twelve-hour maximum. Actual expiry depends on ledger progress.
@@ -88,13 +150,17 @@ These are per-transaction ceilings, not an aggregate guarantee.
 
 The passkey ceiling applies only to a payer that runs the passkey wallet code, which the service reads from the network.
 Any other contract runs code that its owner chose, so it gets the ceiling of a key.
-The deploy route accepts only a deployment of the passkey wallet code. It refuses any other host function before it simulates.
+The deploy route accepts only a deployment of the current passkey wallet code. It refuses any other host function, and a deployment of older wallet code, before it simulates.
 
-Each ceiling starts from the most that a legitimate request of its kind cost on 4 October 2026.
-It scales that cost to the highest rent rate below the target state size, and it adds 10 percent.
+The ceilings of key and passkey requests start from the most that a legitimate request of their kind cost on the day of a measurement.
+Each one scales that cost to the highest rent rate below the target state size, and it adds 10 percent.
 The rent rate grows with the live state size of testnet.
-On 4 October 2026 it was 5,403 stroops per KB. The network setting `rentFee1KbSorobanStateSizeHigh` is 10,000.
-On that day a deployment cost 6,644,266 stroops, above the ceiling of 5,000,000 that applied then, so the service refused every new passkey account.
+On 4 October 2026 it was 5,403 stroops per KB. On 1 December 2026 it was 2,068. The network setting `rentFee1KbSorobanStateSizeHigh` is 10,000.
+
+The deployment ceiling has no measurement of the current wallet code yet.
+The `passkey-kit` 0.20.1 release notes give about 0.51 XLM for one deployment on testnet, and they name no rent rate.
+The ceiling of 14,000,000 stays until a deployment measured at a known rate sets it by the same derivation.
+`deploy/verify.mjs` simulates a deployment with a valid GENESIS proof, and it prints the fee and the rent rate.
 
 The ceiling of a key request is the larger of two derivations:
 
@@ -108,8 +174,11 @@ The ceiling stays far below the channel floor of 50,000,000 stroops.
 
 The passkey ceiling covers a wallet that sat idle for as long as the network keeps it.
 Such a wallet extends its own instance and signer to the maximum TTL in its next request.
+The current wallet code also extends the proof record of that signer in the same request.
 A lower ceiling would refuse that request. The extension would then stay undone, and every later request of that wallet would fail the same way.
-The ceiling covers one account's own instance and signer. It never covers the shared wallet code.
+
+The ceiling covers one account's own instance, signer and proof record. It never covers the shared wallet code.
+The measurement of 4 October 2026 ran on the earlier wallet code, which stores no proof record. The passkey ceiling therefore needs a new measurement on the current code.
 
 No ceiling covers an extension of shared contract code. Each such extension costs more than 100 million stroops.
 A timer extends the instance of each voucher contract, the shared voucher code and the shared wallet code before a user request has to.
@@ -180,6 +249,8 @@ The requests below ran on 4 October 2026, at 5,403 stroops per KB:
 The ed25519 row ran through the evidence script, which bids 200,000 stroops for inclusion. Its declared fee here is its resource fee plus the service bid of 10,000, as in the table above.
 The other rows ran through a copy of the service with raised ceilings, against the live network.
 The passkey requests ran in Chrome with a virtual authenticator, which signs a smaller assertion than a phone.
+
+Every passkey row in this section ran on accounts with the earlier wallet code, before Senet moved to `passkey-kit` 0.20.1. The rows record those transactions. They do not measure the current wallet code.
 
 The USDC requests below ran on 1 December 2026, on protocol 30, at 2,068 stroops per KB.
 Both ran through the evidence script with an ed25519 payer and a `G` recipient that holds a USDC trustline.

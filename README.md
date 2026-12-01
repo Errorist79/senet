@@ -69,6 +69,8 @@ calculation:
 | Rust | 1.96.0, target `wasm32v1-none` |
 | `soroban-sdk` | 27.0.6 |
 | `stellar-cli` | 28.0.0 |
+| `passkey-kit` | 0.20.1 |
+| Passkey wallet Wasm | `97ce047884106b1c6c3bb40b8973cc48db1c4dad95c9e20462bf2c701daa764e` ([manifest](https://github.com/stellar/passkey-kit/blob/v0.20.1/docs/deployments-2026-09-01.md)) |
 | Node | 22 |
 
 ## Reproduce the whole path
@@ -275,7 +277,7 @@ account. Set these values in `.env`:
 | Variable | Role |
 |---|---|
 | `USDC_DISTRIBUTOR_SECRET` | A funded classic account that holds USDC and sends it to the others. |
-| `PASSKEY_WALLET_ADDRESS` | A passkey wallet, as its contract address. Optional. |
+| `PASSKEY_WALLET_ADDRESS` | A passkey wallet on the current wallet code, as its contract address. Optional. |
 
 The merchant secrets come from step 3. The setup uses them only to add each
 merchant trustline.
@@ -371,8 +373,9 @@ extend shared entries during a user request:
   uses for longer than its remaining TTL therefore archives. The two voucher
   contracts run the same Wasm, so they share one code entry.
 - Every passkey wallet extends the shared wallet code to the maximum TTL during
-  an authentication. It does so once that code sits more than 120,960 ledgers
-  below the maximum.
+  an authentication and during each change of a signer. It does so once that
+  code sits more than 120,960 ledgers below the maximum. Source: passkey-kit
+  0.20.1, `contracts/smart-wallet/src/storage.rs`, `extend_instance`.
 
 Each of these extensions costs more than the service pays for one request. The
 service refuses that fee with `FEE_ABOVE_CEILING`, so the request fails. On 4
@@ -405,7 +408,7 @@ If the timer stops:
 xlm=CADGZVNCAFRHJ44P33RODTVXGXCX5EMVCYFHYFMGWNFYVILC556XGWBY
 usdc=CA4DG62YVXYBUMBVGX4D3VTDHLEIPXWA4TLWYKLOVWGTBGO53NPEMLXE
 voucher=c93a39a97541555caf3136dfa13dc33e1592ce492a07ad2f00d050352f98bf55
-wallet=502ea4e7bdb3ea99880941f1d35ceb67fb598692c0bb40f842ef9c9f17d58b58
+wallet=97ce047884106b1c6c3bb40b8973cc48db1c4dad95c9e20462bf2c701daa764e
 stellar contract extend --id "$xlm" --ledgers-to-extend 3110399 --source-account ACCOUNT --network testnet
 stellar contract extend --id "$usdc" --ledgers-to-extend 3110399 --source-account ACCOUNT --network testnet
 stellar contract extend --wasm-hash "$voucher" --ledgers-to-extend 3110399 --source-account ACCOUNT --network testnet

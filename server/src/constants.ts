@@ -108,10 +108,16 @@ export const MAX_PASSKEY_REQUEST_FEE_STROOPS = 18_000_000n;
 /**
  * The largest whole fee that the service pays for one account deployment.
  *
- * A deployment writes a wallet instance and its first signer, and it pays rent
- * for both up to the maximum TTL. Four deployment simulations on 4 October 2026
- * declared at most 6,644,266 stroops. The derivation above turns that into
- * 13,517,742.
+ * A deployment writes a wallet instance, its first signer, and a record that
+ * holds the passkey proof of that signer. It pays rent for each of
+ * them up to the maximum TTL. The constructor also verifies that proof.
+ *
+ * The passkey-kit 0.20.1 release notes give about 0.51 XLM, or 5,100,000
+ * stroops, for one such deployment on testnet. They name no rent rate, so the
+ * derivation above cannot use that figure. This value stays until a
+ * deployment measured at a known rent rate sets it by that derivation.
+ * `deploy/verify.mjs` simulates the deployment against the live network, and
+ * it fails when the fee passes three quarters of this ceiling.
  *
  * The deploy route has this ceiling to itself. A payment and a redemption go
  * through routes with their own ceilings, which follow from their own costs.

@@ -30,6 +30,7 @@ import {
   addRedemption,
   redemptionStore,
 } from '../src/index.js';
+import { OLD_WALLET_WASM_HASH, deployment } from './fixtures.js';
 import type { ServerConfig, TrustlineReader } from '../src/index.js';
 
 /**
@@ -400,6 +401,19 @@ test('a signed USDC voucher passes every check before the network, up to the tru
   });
   assert.equal(status, 400);
   assert.equal(errorCode(json), 'RECIPIENT_NO_TRUSTLINE');
+});
+
+test('the deploy route refuses the wallet code that accounts ran before, before the network', async () => {
+  // This code takes no passkey proof in its constructor. The service pays for
+  // a deployment of the current wallet code and of nothing else.
+  const hostFunction = deployment(OLD_WALLET_WASM_HASH, Keypair.random().publicKey(), Buffer.alloc(32));
+  const { status, json } = await post(
+    '/deploy',
+    { hostFunction: hostFunction.toXDR('base64'), auth: [] },
+    '192.0.2.8',
+  );
+  assert.equal(status, 400);
+  assert.equal(errorCode(json), 'NOT_A_WALLET_DEPLOYMENT');
 });
 
 test('the budget on a paying route refuses a burst', async () => {

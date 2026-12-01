@@ -19,7 +19,7 @@
 
 import { launch } from 'puppeteer-core';
 import {
-  Address, Asset, Keypair, Operation, TransactionBuilder, contract, rpc, xdr,
+  Address, Asset, Keypair, Operation, StrKey, TransactionBuilder, contract, hash, rpc, xdr,
 } from '@stellar/stellar-sdk';
 // The name that the deployed release declares. A commit is the only thing that
 // changes it, and that is why a check against the origin is worth having.
@@ -35,7 +35,7 @@ import * as core from '@senet/core';
 import { ALARM_LEAD_LEDGERS, LEDGERS_PER_DAY, readSharedEntries } from './ttl-policy.mjs';
 import { voucherConfigs } from './service-config.mjs';
 import { buyOperation, sendClassic, trustOperation } from '../scripts/classic-asset.mjs';
-import { generateKeyPairSync, randomBytes } from 'node:crypto';
+import { generateKeyPairSync, randomBytes, sign } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
@@ -81,6 +81,54 @@ const LISTENER_AGE_MAX_MS = 10 * 60 * 1000;
  * reaches it fails here while its requests still pass.
  */
 const FEE_SHARE_MAX = 0.75;
+
+/**
+ * The order of the P-256 curve. The host accepts only the low form of the `s`
+ * half of a signature, so a signature with a larger `s` becomes order minus `s`.
+ */
+const P256_ORDER = 0xffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551n;
+
+/** The WebAuthn flags byte with only User Present set, which the wallet requires. */
+const FLAG_USER_PRESENT = 0x01;
+
+/**
+ * A GENESIS proof for one Secp256r1 signer at one wallet address.
+ *
+ * The challenge is the hash of the `Secp256r1BindingPayload` in the form that
+ * the wallet hashes it. The spec encodes the payload as a map in declaration
+ * order. The host stores a struct as a map in the order of its field names, so
+ * this function sorts the fields. The payload holds no other map. Source:
+ * passkey-kit 0.20.1, `contracts/smart-wallet-interface/src/binding.rs`.
+ */
+function genesisProof(spec, walletAddress, signer, privateKey) {
+  const payload = spec.nativeToScVal({
+    domain: 'secp256r1_genesis_v1',
+    network_id: hash(Buffer.from(config.network)),
+    contract: walletAddress,
+    purpose: { tag: 'Genesis', values: undefined },
+    signer,
+  }, xdr.ScSpecTypeDef.scSpecTypeUdt(new xdr.ScSpecTypeUdt({ name: 'Secp256r1BindingPayload' })));
+  const fields = [...(payload.map() ?? [])].sort((a, b) =>
+    Buffer.compare(Buffer.from(a.key().sym().toString()), Buffer.from(b.key().sym().toString())));
+  const challenge = hash(xdr.ScVal.scvMap(fields).toXDR());
+  const authenticatorData = Buffer.concat([hash(Buffer.from(RP_ID)), Buffer.from([FLAG_USER_PRESENT]), Buffer.alloc(4)]);
+  const clientDataJson = Buffer.from(JSON.stringify({
+    type: 'webauthn.get',
+    challenge: challenge.toString('base64url'),
+    origin: `https://${RP_ID}`,
+  }));
+  const signed = sign('sha256', Buffer.concat([authenticatorData, hash(clientDataJson)]), {
+    key: privateKey,
+    dsaEncoding: 'ieee-p1363',
+  });
+  const s = BigInt(`0x${signed.subarray(32).toString('hex')}`);
+  const low = s > P256_ORDER / 2n ? P256_ORDER - s : s;
+  return {
+    authenticator_data: authenticatorData,
+    client_data_json: clientDataJson,
+    signature: Buffer.concat([signed.subarray(0, 32), Buffer.from(low.toString(16).padStart(64, '0'), 'hex')]),
+  };
+}
 
 /** A common phone viewport. The session runs on phones, not on a desktop. */
 const PHONE = Object.freeze({ width: 390, height: 844 });
@@ -459,26 +507,46 @@ async function readFees() {
     });
   }
 
-  // The constructor arguments come from the wallet's own contract spec, with
-  // the one Secp256r1 signer that the application registers.
+  // The constructor arguments come from the wallet's own contract spec: the one
+  // Secp256r1 signer that the application registers, and the GENESIS proof of
+  // that signer. The wallet verifies the proof and stores it, so a deployment
+  // without a valid proof fails, and the proof adds to the cost.
+  //
+  // This run holds no passkey. A fresh P-256 key therefore produces a WebAuthn
+  // assertion of the same shape. The wallet checks the challenge, the User
+  // Present flag and the signature. It checks no relying party and no origin.
+  // Source: passkey-kit 0.20.1, `contracts/smart-wallet/src/verify.rs` and
+  // `contracts/smart-wallet/src/binding.rs`.
   const walletKey = xdr.LedgerKey.contractCode(new xdr.LedgerKeyContractCode({
     hash: Buffer.from(config.walletWasmHash, 'hex'),
   }));
   const [walletCode] = (await chain.getLedgerEntries(walletKey)).entries;
   if (walletCode === undefined) throw new Error('the RPC holds no wallet code');
   const spec = contract.Spec.fromWasm(Buffer.from(walletCode.val.contractCode().code()));
-  const { publicKey } = generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
+  const { publicKey, privateKey } = generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
   const point = publicKey.export({ format: 'jwk' });
   const signerKey = Buffer.concat([Buffer.from([4]), Buffer.from(point.x, 'base64url'), Buffer.from(point.y, 'base64url')]);
+  const signer = {
+    tag: 'Secp256r1',
+    values: [randomBytes(16), signerKey, [undefined], [undefined], { tag: 'Persistent', values: undefined }],
+  };
+  const salt = randomBytes(32);
+  const walletAddress = StrKey.encodeContract(hash(xdr.HashIdPreimage.envelopeTypeContractId(
+    new xdr.HashIdPreimageContractId({
+      networkId: hash(Buffer.from(config.network)),
+      contractIdPreimage: xdr.ContractIdPreimage.contractIdPreimageFromAddress(new xdr.ContractIdPreimageFromAddress({
+        address: Address.fromString(merchant.publicKey()).toScAddress(),
+        salt,
+      })),
+    }),
+  ).toXDR()));
   const deploy = await simulate(Operation.createCustomContract({
     address: Address.fromString(merchant.publicKey()),
     wasmHash: Buffer.from(config.walletWasmHash, 'hex'),
-    salt: randomBytes(32),
+    salt,
     constructorArgs: spec.funcArgsToScVals('__constructor', {
-      signer: {
-        tag: 'Secp256r1',
-        values: [randomBytes(16), signerKey, [undefined], [undefined], { tag: 'Persistent', values: undefined }],
-      },
+      signer,
+      proof: genesisProof(spec, walletAddress, signer, privateKey),
     }),
   }));
   return [

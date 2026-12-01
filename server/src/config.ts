@@ -22,13 +22,14 @@ export const TESTNET_FRIENDBOT_URL = 'https://friendbot.stellar.org';
 /**
  * The smart account code that a new passkey account runs.
  *
- * This is the fixed 2026-08-19 security release of the passkey wallet. A
- * passkey binds to the code that its account runs, so a change here strands
- * every account that people already created.
- * https://github.com/stellar/passkey-kit/blob/main/docs/deployments-2026-08-19.md
+ * This is the canonical wallet code of passkey-kit 0.20.1, first published
+ * with 0.17.0. Its constructor requires a passkey proof for this address on
+ * this network. A passkey binds to the code that created its account, so a
+ * change here strands every account that people already created.
+ * https://github.com/stellar/passkey-kit/blob/v0.20.1/docs/deployments-2026-09-01.md
  */
 export const TESTNET_WALLET_WASM_HASH =
-  '502ea4e7bdb3ea99880941f1d35ceb67fb598692c0bb40f842ef9c9f17d58b58';
+  '97ce047884106b1c6c3bb40b8973cc48db1c4dad95c9e20462bf2c701daa764e';
 
 /**
  * The name that this deployment serves under.

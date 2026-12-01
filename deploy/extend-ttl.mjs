@@ -13,9 +13,10 @@
 // `contracts/senet-voucher/src/lib.rs`, `INSTANCE_TTL_THRESHOLD_LEDGERS` and
 // `INSTANCE_TTL_EXTEND_TO_LEDGERS`. The passkey-kit wallet extends its instance
 // and its shared code to the maximum TTL during an authentication. It does so
-// when the entry sits more than 120,960 ledgers below the maximum. Source: passkey-kit
-// `contracts/smart-wallet/src/storage.rs`. `deploy/ttl-policy.mjs` turns both
-// rules into numbers, and `deploy/verify.mjs` reads the same numbers.
+// when the entry sits more than 120,960 ledgers below the maximum. Source:
+// passkey-kit 0.20.1, `contracts/smart-wallet/src/storage.rs`, `extend_instance`.
+// `deploy/ttl-policy.mjs` turns both rules into numbers, and `deploy/verify.mjs`
+// reads the same numbers.
 //
 // An operator account pays. It is a testnet account that friendbot funds, and
 // its secret lives only on the host, in `OPERATOR_SECRET`. This script prints

@@ -8,10 +8,14 @@
 //   `INSTANCE_TTL_EXTEND_TO_LEDGERS`, applied in `redeem`. The XLM contract and
 //   the USDC contract run the same Wasm, so they share one code entry.
 // - The passkey-kit wallet extends its instance and its code to the maximum TTL
-//   during an authentication. It does so when the entry sits more than 120,960
-//   ledgers below that maximum. Source: passkey-kit
-//   `contracts/smart-wallet/src/storage.rs`, `extend_instance`. Every wallet
-//   runs the same code entry.
+//   during an authentication and during each change of a signer. It does so
+//   when the entry sits more than 120,960 ledgers below that maximum. Source:
+//   passkey-kit 0.20.1, `contracts/smart-wallet/src/storage.rs`: the constant
+//   `WEEK_OF_LEDGERS` (60 * 60 * 24 / 5 * 7), `extend_threshold`, and
+//   `extend_instance`. `__check_auth` and every signer change in
+//   `contracts/smart-wallet/src/lib.rs` call `extend_instance`. Passkey-kit
+//   built the canonical wallet Wasm from tag v0.17.0, and these two files are
+//   the same at v0.20.1. Every wallet runs the same code entry.
 //
 // `instance().extend_ttl` extends the instance and the code of a contract.
 // Source: soroban-sdk 27.0.6, `src/storage.rs`, `Instance::extend_ttl`.
@@ -29,7 +33,10 @@ export const LEDGERS_PER_DAY = 17_280;
 /** The voucher contract extends itself when fewer ledgers than this remain. */
 const VOUCHER_EXTEND_THRESHOLD_LEDGERS = LEDGERS_PER_DAY;
 
-/** The wallet extends itself when it sits this far below the maximum TTL. */
+/**
+ * The wallet extends itself when it sits this far below the maximum TTL: one
+ * week of ledgers at five seconds each.
+ */
 const WALLET_EXTEND_LAG_LEDGERS = 120_960;
 
 /**

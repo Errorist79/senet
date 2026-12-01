@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { Address, Keypair, Networks, xdr } from '@stellar/stellar-sdk';
+import { Address, Keypair, Networks, StrKey, xdr } from '@stellar/stellar-sdk';
 import {
   INCLUSION_FEE_STROOPS,
   MAX_ATTEMPTS,
@@ -8,10 +8,11 @@ import {
   MAX_PASSKEY_REQUEST_FEE_STROOPS,
   MAX_REDEEM_FEE_STROOPS,
   MIN_CHANNEL_BALANCE_STROOPS,
-  isWalletDeployment,
+  TESTNET_WALLET_WASM_HASH,
   payerCeilingFor,
   readConfig,
   retryable,
+  walletDeploymentAddress,
 } from '../src/index.js';
 import type { SubmitResult, Stage } from '../src/index.js';
 import {
@@ -22,6 +23,7 @@ import {
   XLM_CODE,
   nativeTokenId,
 } from '@senet/core';
+import { deployment } from './fixtures.js';
 
 /**
  * The whole fees that requests declared on testnet on 4 October 2026, in
@@ -30,7 +32,6 @@ import {
 const MEASURED_REDEEM_BID_STROOPS = 49_334n;
 const MEASURED_PASSKEY_REDEEM_BID_STROOPS = 52_035n;
 const MEASURED_PAY_BID_STROOPS = 45_411n;
-const MEASURED_DEPLOY_BID_STROOPS = 6_644_266n;
 const RENT_RATE_4_OCTOBER_2026 = 5_403;
 
 /**
@@ -132,11 +133,13 @@ test('every ceiling covers its measured request at the highest rent rate, below 
     [MAX_REDEEM_FEE_STROOPS, MEASURED_USDC_REDEEM_NEW_BALANCE_BID_STROOPS, RENT_RATE_1_DECEMBER_2026],
     [MAX_PASSKEY_REQUEST_FEE_STROOPS, MEASURED_PASSKEY_REDEEM_BID_STROOPS, RENT_RATE_4_OCTOBER_2026],
     [MAX_PASSKEY_REQUEST_FEE_STROOPS, MEASURED_PAY_BID_STROOPS, RENT_RATE_4_OCTOBER_2026],
-    [MAX_DEPLOY_FEE_STROOPS, MEASURED_DEPLOY_BID_STROOPS, RENT_RATE_4_OCTOBER_2026],
   ] as const) {
     assert.ok(Number(ceiling) > derived(bid, rate), `${ceiling} does not cover ${bid} at ${rate}`);
     assert.ok(ceiling < MIN_CHANNEL_BALANCE_STROOPS);
   }
+  // The deployment has no measured request yet, and its ceiling still must not
+  // let one deployment empty a channel account.
+  assert.ok(MAX_DEPLOY_FEE_STROOPS < MIN_CHANNEL_BALANCE_STROOPS);
 });
 
 test('a key never spends what a passkey account or a deployment may spend', () => {
@@ -151,7 +154,7 @@ function wasm(hash: string): xdr.ContractExecutable {
   return xdr.ContractExecutable.contractExecutableWasm(Buffer.from(hash, 'hex'));
 }
 
-const WALLET_WASM = '502ea4e7bdb3ea99880941f1d35ceb67fb598692c0bb40f842ef9c9f17d58b58';
+const WALLET_WASM = TESTNET_WALLET_WASM_HASH;
 const OTHER_WASM = 'c93a39a97541555caf3136dfa13dc33e1592ce492a07ad2f00d050352f98bf55';
 
 test('only a passkey wallet gets the passkey ceiling', () => {
@@ -164,21 +167,10 @@ test('only a passkey wallet gets the passkey ceiling', () => {
 });
 
 test('the deploy route pays only for a deployment of the wallet code', () => {
-  const deploy = (hash: string): xdr.HostFunction =>
-    xdr.HostFunction.hostFunctionTypeCreateContractV2(
-      new xdr.CreateContractArgsV2({
-        contractIdPreimage: xdr.ContractIdPreimage.contractIdPreimageFromAddress(
-          new xdr.ContractIdPreimageFromAddress({
-            address: Address.fromString(Keypair.random().publicKey()).toScAddress(),
-            salt: Buffer.alloc(32),
-          }),
-        ),
-        executable: wasm(hash),
-        constructorArgs: [],
-      }),
-    );
-  assert.equal(isWalletDeployment(deploy(WALLET_WASM), WALLET_WASM), true);
-  assert.equal(isWalletDeployment(deploy(OTHER_WASM), WALLET_WASM), false);
+  const deployer = Keypair.random().publicKey();
+  const created = walletDeploymentAddress(deployment(WALLET_WASM, deployer, Buffer.alloc(32)), WALLET_WASM, Networks.TESTNET);
+  assert.ok(created !== null && StrKey.isValidContract(created));
+  assert.equal(walletDeploymentAddress(deployment(OTHER_WASM, deployer, Buffer.alloc(32)), WALLET_WASM, Networks.TESTNET), null);
   // A call into any contract is not a deployment, whatever it does.
   const call = xdr.HostFunction.hostFunctionTypeInvokeContract(
     new xdr.InvokeContractArgs({
@@ -187,7 +179,19 @@ test('the deploy route pays only for a deployment of the wallet code', () => {
       args: [],
     }),
   );
-  assert.equal(isWalletDeployment(call, WALLET_WASM), false);
+  assert.equal(walletDeploymentAddress(call, WALLET_WASM, Networks.TESTNET), null);
+});
+
+test('the deploy route names the address that the deployment creates', () => {
+  // The reply names the account that the caller stores. It follows from the
+  // deployer, the salt and the network, and from nothing that the caller says.
+  const deployer = Keypair.random().publicKey();
+  const address = (salt: Buffer, network: string): string | null =>
+    walletDeploymentAddress(deployment(WALLET_WASM, deployer, salt), WALLET_WASM, network);
+  const first = address(Buffer.alloc(32), Networks.TESTNET);
+  assert.equal(address(Buffer.alloc(32), Networks.TESTNET), first);
+  assert.notEqual(address(Buffer.alloc(32, 1), Networks.TESTNET), first);
+  assert.notEqual(address(Buffer.alloc(32), Networks.PUBLIC), first);
 });
 
 test('the inclusion fee is a part of the measured bid', () => {
