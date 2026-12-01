@@ -49,7 +49,7 @@ import {
   randomVoucherId,
   requestNetwork,
   signVoucher,
-} from '@senet/core';
+} from 'senet';
 import { launch } from 'puppeteer-core';
 import qrcode from 'qrcode-generator';
 import { voucherConfigs } from './service-config.mjs';

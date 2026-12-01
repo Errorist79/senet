@@ -1,4 +1,4 @@
-import { AmountFormatError, parseAmount } from '@senet/core';
+import { AmountFormatError, parseAmount } from 'senet';
 
 /** One balance entry that Horizon reports for an account. */
 interface Balance {

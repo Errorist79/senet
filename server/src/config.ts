@@ -7,8 +7,8 @@ import {
   TESTNET_XLM_CONFIG,
   USDC_CODE,
   nativeTokenId,
-} from '@senet/core';
-import type { VoucherConfig } from '@senet/core';
+} from 'senet';
+import type { VoucherConfig } from 'senet';
 
 /** The Soroban RPC that the service reads and submits through. */
 export const TESTNET_RPC_URL = 'https://soroban-testnet.stellar.org';

@@ -24,7 +24,7 @@
 import { Keypair, rpc } from '@stellar/stellar-sdk';
 import {
   LIFETIMES, configForAsset, ed25519Signer, randomNonce, randomVoucherId, signVoucher,
-} from '@senet/core';
+} from 'senet';
 import { FeePayer, readConfig } from '@senet/server';
 import {
   ENDPOINTS, LOAD_CHECK_DIR, archiveManifest, deriveLoadClaims, loadEnv, requireEnv, writeManifest,

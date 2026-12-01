@@ -1,5 +1,5 @@
 import { xdr } from '@stellar/stellar-sdk';
-import { VoucherError } from '@senet/core';
+import { VoucherError } from 'senet';
 import type { SubmitResult } from '../feepayer.js';
 import { TrustlineError } from '../trustline.js';
 import type { RouteContext } from './router.js';

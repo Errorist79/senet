@@ -34,7 +34,7 @@
 // about 3.98 XLM through an empty path.
 
 import { Address, Asset, Keypair, Operation, TransactionBuilder, nativeToScVal, rpc, StrKey } from '@stellar/stellar-sdk';
-import { TX_TIMEOUT_SECONDS, USDC_CODE, formatAmount, parseAmount } from '@senet/core';
+import { TX_TIMEOUT_SECONDS, USDC_CODE, formatAmount, parseAmount } from 'senet';
 import { INCLUSION_FEE_STROOPS, accountTrustline, readBalance } from '@senet/server';
 import { HORIZON_URL, RPC_URL, loadEnv, requireEnv, voucherConfigFor } from './evidence-set.mjs';
 import {

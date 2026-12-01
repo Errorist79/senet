@@ -29,7 +29,7 @@
  * of status 78 stops the merchant feed until a person acts.
  */
 import { rpc } from '@stellar/stellar-sdk';
-import { assertSdkVersion } from '@senet/core';
+import { assertSdkVersion } from 'senet';
 import {
   EXIT_CURSOR_AGED_OUT,
   findAgedOut,

@@ -5,7 +5,7 @@ import { strict as assert } from 'node:assert';
 import { after, test } from 'node:test';
 import { Contract, nativeToScVal, xdr } from '@stellar/stellar-sdk';
 import type { rpc } from '@stellar/stellar-sdk';
-import { TESTNET_CONFIGS, TESTNET_USDC_CONFIG, TESTNET_XLM_CONFIG, UnknownContractError } from '@senet/core';
+import { TESTNET_CONFIGS, TESTNET_USDC_CONFIG, TESTNET_XLM_CONFIG, UnknownContractError } from 'senet';
 import {
   REDEEMED_TOPIC,
   findAgedOut,

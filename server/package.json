@@ -30,7 +30,7 @@
     "pay-check": "npm run build && node dist/tools/pay-check.js"
   },
   "dependencies": {
-    "@senet/core": "0.1.0",
+    "senet": "0.1.0",
     "@stellar/stellar-sdk": "16.4.1"
   },
   "devDependencies": {

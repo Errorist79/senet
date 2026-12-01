@@ -18,7 +18,7 @@ import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { rpc } from '@stellar/stellar-sdk';
-import { XLM_CODE, configForAsset } from '@senet/core';
+import { XLM_CODE, configForAsset } from 'senet';
 import { launch } from 'puppeteer-core';
 import {
   FeePayer,

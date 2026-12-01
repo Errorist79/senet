@@ -1,4 +1,4 @@
-import { buildPayUri, networkOf, signUri } from '@senet/core';
+import { buildPayUri, networkOf, signUri } from 'senet';
 import type { ServerConfig } from '../config.js';
 import { badRequest, requireString } from './transport.js';
 

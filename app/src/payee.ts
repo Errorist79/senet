@@ -8,7 +8,7 @@ import {
   parseAmount,
   randomNonce,
   signPayment,
-} from '@senet/core';
+} from 'senet';
 import { requestPayment, submitPayment } from './api.js';
 import { wireScanButton } from './camera.js';
 import { CODE_SIZE } from './config.js';

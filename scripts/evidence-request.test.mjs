@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Keypair, Networks } from '@stellar/stellar-sdk';
-import { buildPayUri, signUri } from '@senet/core';
+import { buildPayUri, signUri } from 'senet';
 import {
   EVIDENCE_DIR,
   compareRequestToChain,

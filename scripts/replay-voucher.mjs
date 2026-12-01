@@ -17,7 +17,7 @@ if (fs.existsSync(outputDirectory)) throw new Error('Choose a new output directo
 const { ENDPOINTS, acceptedConfigs, loadEnv, requireEnv, archiveRow, refusalReasons, writeManifest } =
   await import('./evidence-set.mjs');
 const { Address, Keypair, Networks, TransactionBuilder, rpc, xdr } = await import('@stellar/stellar-sdk');
-const { TX_TIMEOUT_SECONDS, readAcceptedVoucher } = await import('@senet/core');
+const { TX_TIMEOUT_SECONDS, readAcceptedVoucher } = await import('senet');
 const { POLL_ATTEMPTS, POLL_INTERVAL_MS } = await import('@senet/server');
 loadEnv();
 const original = JSON.parse(fs.readFileSync(sourceFile, 'utf8'));

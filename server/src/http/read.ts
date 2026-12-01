@@ -1,5 +1,5 @@
-import { networkOf, networkTag } from '@senet/core';
-import type { VoucherConfig } from '@senet/core';
+import { networkOf, networkTag } from 'senet';
+import type { VoucherConfig } from 'senet';
 import { MIN_CHANNEL_BALANCE_STROOPS } from '../constants.js';
 import { readBalance } from '../balance.js';
 import { readListenerState } from '../events.js';

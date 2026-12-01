@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Keypair } from '@stellar/stellar-sdk';
-import { TESTNET_USDC_CONFIG, TESTNET_USDC_ISSUER, TESTNET_XLM_CONFIG, USDC_CODE } from '@senet/core';
+import { TESTNET_USDC_CONFIG, TESTNET_USDC_ISSUER, TESTNET_XLM_CONFIG, USDC_CODE } from 'senet';
 import { TrustlineError, assertTrustline, readTrustline, trustlineRefusal } from '../src/index.js';
 import type { Trustline, TrustlineReader } from '../src/index.js';
 

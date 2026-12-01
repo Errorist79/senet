@@ -1,4 +1,4 @@
-import { TESTNET_CONFIGS } from '@senet/core';
+import { TESTNET_CONFIGS } from 'senet';
 import { BUILD_ID_LENGTH } from './config.js';
 import { element, short } from './dom.js';
 import { getAccount, getLedger } from './store.js';

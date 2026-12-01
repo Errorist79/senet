@@ -33,8 +33,8 @@ import {
   nativeToScVal,
   rpc,
 } from '@stellar/stellar-sdk';
-import { TX_TIMEOUT_SECONDS, XLM_CODE, configForAsset, parseAmount } from '@senet/core';
-import type { VoucherConfig } from '@senet/core';
+import { TX_TIMEOUT_SECONDS, XLM_CODE, configForAsset, parseAmount } from 'senet';
+import type { VoucherConfig } from 'senet';
 import { launch } from 'puppeteer-core';
 import type { HTTPResponse, Page } from 'puppeteer-core';
 import {

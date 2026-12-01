@@ -1,7 +1,7 @@
 import { strict as assert } from 'node:assert';
 import { test } from 'node:test';
 import { Keypair, Networks } from '@stellar/stellar-sdk';
-import { TESTNET_CONFIGS, parseUri, requestNetwork, verifyUri } from '@senet/core';
+import { TESTNET_CONFIGS, parseUri, requestNetwork, verifyUri } from 'senet';
 import { payeeRoute } from '../src/http/payee.js';
 
 /**

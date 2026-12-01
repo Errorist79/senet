@@ -16,8 +16,8 @@ import {
   networkOf,
   readVoucher,
   redeemArgs,
-} from '@senet/core';
-import type { DecodedVoucher, VoucherConfig } from '@senet/core';
+} from 'senet';
+import type { DecodedVoucher, VoucherConfig } from 'senet';
 import { Channel, ChannelPool } from './channels.js';
 import type { ServerConfig } from './config.js';
 import {

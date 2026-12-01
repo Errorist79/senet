@@ -1,7 +1,7 @@
 import { readFileSync, renameSync, writeFileSync } from 'node:fs';
 import type { rpc } from '@stellar/stellar-sdk';
-import { XLM_CODE, configForAsset } from '@senet/core';
-import type { VoucherConfig } from '@senet/core';
+import { XLM_CODE, configForAsset } from 'senet';
+import type { VoucherConfig } from 'senet';
 import type { ServerConfig } from './config.js';
 import { EVENT_PAGE_LIMIT } from './constants.js';
 import { readRedemption } from './events.js';

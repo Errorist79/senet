@@ -5,7 +5,7 @@
 // operations and wait for them the same way.
 
 import { Asset, Operation, TransactionBuilder } from '@stellar/stellar-sdk';
-import { TX_TIMEOUT_SECONDS, formatAmount } from '@senet/core';
+import { TX_TIMEOUT_SECONDS, formatAmount } from 'senet';
 import { INCLUSION_FEE_STROOPS, POLL_ATTEMPTS, POLL_INTERVAL_MS } from '@senet/server';
 
 /**

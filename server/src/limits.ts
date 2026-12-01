@@ -1,6 +1,6 @@
 import { Account, Contract, Keypair, TransactionBuilder, rpc, scValToNative } from '@stellar/stellar-sdk';
-import { TX_TIMEOUT_SECONDS } from '@senet/core';
-import type { VoucherConfig } from '@senet/core';
+import { TX_TIMEOUT_SECONDS } from 'senet';
+import type { VoucherConfig } from 'senet';
 import { errorText } from './outcomes.js';
 
 /** The function that reports the contract's stored limits. */

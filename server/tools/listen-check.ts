@@ -25,8 +25,8 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { nativeToScVal } from '@stellar/stellar-sdk';
-import { TESTNET_USDC_CONFIG, TESTNET_XLM_CONFIG } from '@senet/core';
-import type { VoucherConfig } from '@senet/core';
+import { TESTNET_USDC_CONFIG, TESTNET_XLM_CONFIG } from 'senet';
+import type { VoucherConfig } from 'senet';
 import { REDEEMED_TOPIC, readPosition } from '../src/index.js';
 
 const HERE = dirname(fileURLToPath(import.meta.url));

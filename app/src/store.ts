@@ -1,4 +1,4 @@
-import { TESTNET_XLM_CONFIG } from '@senet/core';
+import { TESTNET_XLM_CONFIG } from 'senet';
 import { STORAGE } from './config.js';
 import { isUnits } from './dom.js';
 

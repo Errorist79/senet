@@ -1,4 +1,4 @@
-import { XLM_CODE } from '@senet/core';
+import { XLM_CODE } from 'senet';
 import { assetAmount, detail, make, short } from './dom.js';
 import type { RedeemReply } from './api.js';
 

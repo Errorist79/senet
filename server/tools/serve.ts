@@ -8,7 +8,7 @@
  */
 import { createServer } from 'node:http';
 import { rpc } from '@stellar/stellar-sdk';
-import { assertSdkVersion } from '@senet/core';
+import { assertSdkVersion } from 'senet';
 import {
   FeePayer,
   MIN_CHANNEL_BALANCE_STROOPS,

@@ -16,7 +16,7 @@ import { fileURLToPath } from 'node:url';
 import { Address, Networks, StrKey, scValToNative, xdr } from '@stellar/stellar-sdk';
 import {
   TESTNET_CONFIGS, configForAsset, parseUri, requestNetwork, verifyUri,
-} from '@senet/core';
+} from 'senet';
 import {
   TESTNET_HORIZON_URL, TESTNET_RPC_URL, archiveRow, readArchivedRow, readManifest, writeManifest,
 } from '@senet/evidence';

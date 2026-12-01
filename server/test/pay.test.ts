@@ -1,8 +1,8 @@
 import { strict as assert } from 'node:assert';
 import { test } from 'node:test';
 import { Keypair, xdr } from '@stellar/stellar-sdk';
-import { TESTNET_USDC_CONFIG, TESTNET_XLM_CONFIG, buildPaymentEntry, transferInvocation } from '@senet/core';
-import type { VoucherConfig } from '@senet/core';
+import { TESTNET_USDC_CONFIG, TESTNET_XLM_CONFIG, buildPaymentEntry, transferInvocation } from 'senet';
+import type { VoucherConfig } from 'senet';
 
 /**
  * What a payment authorizes, and what it must not.

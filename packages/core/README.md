@@ -1,4 +1,4 @@
-# @senet/core
+# senet
 
 The voucher library. It builds, signs and reads the detached authorization
 entry that a payer produces offline.
@@ -194,8 +194,8 @@ recorded evidence.
 ## Build and test
 
 ```
-npm run build --workspace @senet/core
-npm test --workspace @senet/core
+npm run build --workspace senet
+npm test --workspace senet
 ```
 
 The test suite includes a reference test. It reads

@@ -9,7 +9,7 @@ import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
-import { VOUCHER_ERROR_NAMES, assertSdkVersion } from '@senet/core';
+import { VOUCHER_ERROR_NAMES, assertSdkVersion } from 'senet';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const SOURCE = join(HERE, 'src');

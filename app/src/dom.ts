@@ -1,4 +1,4 @@
-import { formatAmount } from '@senet/core';
+import { formatAmount } from 'senet';
 
 /**
  * The document helpers.

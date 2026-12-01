@@ -31,7 +31,7 @@ import {
   randomNonce,
   randomVoucherId,
   signVoucher,
-} from '@senet/core';
+} from 'senet';
 import { contractReply } from '../src/index.js';
 import { serveBuiltApplication } from './serve-build.js';
 

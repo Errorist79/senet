@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Address, Keypair, Networks, xdr } from '@stellar/stellar-sdk';
-import { TESTNET_USDC_CONFIG, nativeTokenId } from '@senet/core';
+import { TESTNET_USDC_CONFIG, nativeTokenId } from 'senet';
 import {
   OUTCOMES,
   classify,
