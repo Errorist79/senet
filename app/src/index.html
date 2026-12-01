@@ -64,9 +64,20 @@
           device signs it and counts the ledger itself.
         </p>
 
+        <div id="payer-balances"></div>
+        <p class="screen-note">
+          A passkey account keeps each asset inside the contract of that asset,
+          so it needs no trustline.
+        </p>
+
         <form class="form" id="payer-form">
           <label class="field">
-            <span class="field-label">Amount in XLM</span>
+            <span class="field-label">Asset</span>
+            <select class="field-input" id="payer-asset"></select>
+          </label>
+
+          <label class="field">
+            <span class="field-label" id="payer-amount-label">Amount</span>
             <input
               class="field-input"
               id="payer-amount"

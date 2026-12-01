@@ -1,4 +1,4 @@
-import { XLM_CODE } from '@senet/core';
+import { TESTNET_CONFIGS, XLM_CODE } from '@senet/core';
 import { ServiceError, fetchBalance, fundAddress } from './api.js';
 import { showDeviceFact } from './banner.js';
 import { assetAmount, detail, element, fill, make, short } from './dom.js';
@@ -25,26 +25,94 @@ function reason(caught: unknown): string {
 /**
  * Why a sign in did not find an account, in words a person can act on.
  *
- * The kit's own messages describe a credential and a derivation. A person who
- * reinstalled the application needs to know whether to try another passkey,
- * create an account, or come back with a network.
+ * The kit's own messages describe a credential, an index and a contract code.
+ * A person who reinstalled the application needs to know whether to try
+ * another passkey, create an account, or try again later.
  */
 function signInReason(caught: unknown): string {
-  if (caught instanceof PasskeyKitError) {
-    if (caught.code === PasskeyKitErrorCode.WALLET_NOT_FOUND) {
+  if (!(caught instanceof PasskeyKitError)) return reason(caught);
+  switch (caught.code) {
+    case PasskeyKitErrorCode.WALLET_NOT_FOUND:
       return (
         'That passkey holds no account on this name. Create an account, or ' +
         'try the passkey that you made here.'
       );
-    }
-    if (caught.code === PasskeyKitErrorCode.WALLET_OWNERSHIP_MISMATCH) {
-      return 'That passkey is not a signer on the account that it points to.';
-    }
-    if (caught.code === PasskeyKitErrorCode.WEBAUTHN_CANCELLED) {
+    case PasskeyKitErrorCode.WALLET_OWNERSHIP_MISMATCH:
+      // The kit also raises this code for a stale or incomplete index answer.
+      // It raises it for an account on wallet code that this build does not
+      // accept, too. An earlier version of this application made such accounts.
+      return (
+        'The network could not prove that this passkey controls the account. ' +
+        'The account index can be behind, so try again in a minute. An account ' +
+        'that an earlier version of this application made cannot sign in here. ' +
+        'Create a new account.'
+      );
+    case PasskeyKitErrorCode.WALLET_AMBIGUOUS:
+      return (
+        'That passkey controls more than one account, so the application cannot ' +
+        'choose one. Create a new account with a new passkey.'
+      );
+    case PasskeyKitErrorCode.WALLET_LEGACY_CODE:
+      return (
+        'That account runs old wallet code, and this application cannot use it. ' +
+        'Create a new account.'
+      );
+    case PasskeyKitErrorCode.INDEXER_REQUEST_FAILED:
+      return 'The account index did not answer. Try again when you have a network.';
+    case PasskeyKitErrorCode.WEBAUTHN_CANCELLED:
       return 'Your device did not confirm the passkey.';
-    }
+    default:
+      return reason(caught);
   }
-  return reason(caught);
+}
+
+/** One balance row on a screen, and the asset that it shows. */
+export interface BalanceRow {
+  readonly assetCode: string;
+  readonly row: HTMLElement;
+}
+
+/**
+ * One balance row for each accepted asset, in the order of the list.
+ *
+ * The id names the screen and the asset, so a check can find the row of one
+ * asset on one screen.
+ */
+export function balanceRows(screen: string): BalanceRow[] {
+  return TESTNET_CONFIGS.map(({ assetCode }) => {
+    const row = detail(`${assetCode} balance`, 'reading');
+    row.id = `${screen}-balance-${assetCode.toLowerCase()}`;
+    return { assetCode, row };
+  });
+}
+
+/** Write one text into the value of a balance row. */
+export function writeRow(row: HTMLElement, value: string): void {
+  const shown = row.querySelector('.detail-value');
+  if (shown !== null) shown.textContent = value;
+}
+
+/**
+ * What an address holds of one asset, in words.
+ *
+ * `null` means that no balance entry exists. A passkey account keeps its
+ * balance inside the asset contract, so it needs no trustline to receive one.
+ */
+function holding(amount: string | null, assetCode: string): string {
+  return amount === null ? `no ${assetCode} yet` : assetAmount(amount, assetCode);
+}
+
+/** Read every balance of one address, and write each into its row. */
+export async function readBalances(address: string, rows: readonly BalanceRow[]): Promise<void> {
+  await Promise.all(
+    rows.map(async ({ assetCode, row }) => {
+      try {
+        writeRow(row, holding((await fetchBalance(address, assetCode)).amount, assetCode));
+      } catch {
+        writeRow(row, 'unknown, the service did not answer');
+      }
+    }),
+  );
 }
 
 /** Show one failure, in the same shape that every screen uses. */
@@ -133,15 +201,14 @@ export function startAccountScreen(): void {
     if (account.deployHash !== null) {
       box.append(detail('Created by', short(account.deployHash), account.deployHash));
     }
-    const balance = make('div', 'detail');
-    balance.append(make('span', 'detail-label', 'Balance'), make('span', 'detail-value', 'reading'));
-    box.append(balance);
+    const balances = balanceRows('account');
+    box.append(...balances.map(({ row }) => row));
 
     const fund = make('button', 'submit submit-quiet', 'Add test funds');
     if (!wrongName && fund instanceof HTMLButtonElement) {
       fund.type = 'button';
       fund.addEventListener('click', () => {
-        void addFunds(account, fund, balance);
+        void addFunds(account, fund, balances);
       });
       box.append(fund);
     }
@@ -162,23 +229,13 @@ export function startAccountScreen(): void {
     if (recovered) box.append(recoveryNotice());
 
     fill(panel, box);
-    await refreshBalance(account, balance);
+    await readBalances(account.contractId, balances);
   }
 
-  /** Write one balance into the row that shows it. */
-  function writeBalance(row: HTMLElement, stroops: string | null): void {
-    const value = row.querySelector('.detail-value');
-    if (value === null) return;
-    value.textContent = stroops === null ? 'nothing yet' : assetAmount(stroops, XLM_CODE);
-  }
-
-  /** Read the balance and write it into the row that shows it. */
-  async function refreshBalance(account: StoredAccount, row: HTMLElement): Promise<void> {
-    try {
-      writeBalance(row, (await fetchBalance(account.contractId, XLM_CODE)).amount);
-    } catch {
-      const value = row.querySelector('.detail-value');
-      if (value !== null) value.textContent = 'unknown, the service did not answer';
+  /** Write one text into the XLM row, which is the asset that the test network funds. */
+  function writeXlm(balances: readonly BalanceRow[], value: string): void {
+    for (const { assetCode, row } of balances) {
+      if (assetCode === XLM_CODE) writeRow(row, value);
     }
   }
 
@@ -193,13 +250,12 @@ export function startAccountScreen(): void {
   async function addFunds(
     account: StoredAccount,
     button: HTMLButtonElement,
-    row: HTMLElement,
+    balances: readonly BalanceRow[],
   ): Promise<void> {
     button.disabled = true;
-    const value = row.querySelector('.detail-value');
-    if (value !== null) value.textContent = 'adding funds';
+    writeXlm(balances, 'adding funds');
     try {
-      writeBalance(row, await fundAddress(account.contractId));
+      writeXlm(balances, holding(await fundAddress(account.contractId), XLM_CODE));
     } catch (caught) {
       showProblem(panel, reason(caught));
     } finally {

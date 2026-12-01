@@ -179,7 +179,7 @@ async function start(): Promise<void> {
   // The screens read the chain identities, so they wait for the first answer.
   await loadChain();
   startAccountScreen();
-  startPayerScreen();
+  hooks.set('payer', startPayerScreen());
   hooks.set('merchant', startMerchantScreen());
   hooks.set('payee', startPayeeScreen());
   showDeviceFact();

@@ -12,8 +12,8 @@ lives in the service.
 
 - The shell, which installs the service worker and shows the service, the
   accepted assets and the last ledger that the device saw.
-- The payer screen, which mints an XLM voucher with no network and draws its
-  code.
+- The payer screen, which mints an XLM or a USDC voucher with no network and
+  draws its code.
 - The merchant screen, which scans a code or takes a pasted voucher, names the
   account that receives the funds, and shows one typed outcome. It shows the
   amount in the asset that the voucher's contract moves.
@@ -24,12 +24,63 @@ lives in the service.
 
 The library holds the list of voucher contracts that this build accepts, as
 `TESTNET_CONFIGS`. The list holds one contract for XLM and one for USDC. Every
-screen reads a voucher with this list, and the payer screen signs with the XLM
-entry of it. No screen takes a contract address from the service.
+screen reads a voucher with this list, and the payer screen signs with the
+entry for the asset that the payer chooses. No screen takes a contract address
+from the service.
 
 The contract inside a code selects the asset. A code for a contract that is not
 on the list stops at the scan with `UnknownContractError`. The merchant screen
 shows that name and the reason, and it sends no request to the service.
+
+## The passkey account
+
+The account is a smart account of `passkey-kit` 0.20.1. Its code is the wallet
+Wasm that `GET /api/config` names as `walletWasmHash`. `src/passkey.ts` holds
+every call into the kit.
+
+- Create: the kit registers a passkey and builds the deployment. The service
+  submits it and pays the fee. The kit then reads the deployment transaction
+  from the network and connects to the account. The device asks for the
+  passkey three times.
+- Sign in: the kit asks the Mercury passkey index on testnet for the accounts
+  that hold the passkey. It checks each one on the network and connects only
+  when exactly one passes. This needs a network. `docs/security.md` lists the
+  checks.
+- Restore: a later visit reads the account from local storage, under the key
+  `senet.account.v2`, with no network call. An account that an earlier version
+  stored under `senet.account` runs older wallet code, and the application
+  does not read it.
+- Sign: the payer screen gives the kit an explicit expiration ledger, so the
+  kit reads no ledger and the signature needs no network.
+
+## The payer screen
+
+The payer chooses one asset with the asset control, `payer-asset`. XLM is the
+first choice. The screen then mints with the entry of `TESTNET_CONFIGS` for
+that asset:
+
+- the amount field names the asset and takes the largest amount of that
+  contract;
+- the library refuses a lifetime that is longer than the limit of that
+  contract;
+- the code, the voucher list and the void name the asset.
+
+The screen shows one balance row for each asset, with the id
+`payer-balance-<code>`, for example `payer-balance-usdc`. The rows come from
+`GET /api/balance`. A passkey account keeps its balance inside the asset
+contract of each asset, so it needs no trustline. A row says `no USDC yet` when
+that asset contract holds no balance for the account. The balance read needs a
+network, and the mint does not.
+
+Each stored voucher records the contract that it authorizes and the code of
+its asset. A void reads the payload against that one contract, and it submits
+the entry to that contract. An earlier version of the application minted XLM
+vouchers only, and it stored no contract. The application reads such a
+voucher as an XLM voucher.
+
+The voucher list shows only the vouchers that the current account signed. The
+screen reads the payer from the signed entry of each payload. The device keeps
+the vouchers of another account, but the screen offers no void for them.
 
 ## The configuration check
 

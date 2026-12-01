@@ -137,9 +137,8 @@ async function main(): Promise<void> {
     await page.click('#account-panel .submit-quiet');
     await page.waitForFunction(
       () => {
-        const rows = Array.from(document.querySelectorAll('#account-panel .detail'));
-        const row = rows.find((one) => one.querySelector('.detail-label')?.textContent === 'Balance');
-        return /^[1-9]/.test(row?.querySelector('.detail-value')?.textContent ?? '');
+        const value = document.querySelector('#account-balance-xlm .detail-value');
+        return /^[1-9]/.test(value?.textContent ?? '');
       },
       { timeout: STEP_TIMEOUT_MS },
     );

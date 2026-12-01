@@ -1,3 +1,4 @@
+import { TESTNET_XLM_CONFIG } from '@senet/core';
 import { STORAGE } from './config.js';
 import { isUnits } from './dom.js';
 
@@ -169,7 +170,12 @@ export function setChain(chain: StoredChain): void {
 export interface StoredVoucher {
   /** The identifier that the payer and the merchant share. */
   readonly voucherId: string;
+  /** The amount in the smallest unit of the asset that `contractId` moves. */
   readonly amountStroops: string;
+  /** The voucher contract that the entry authorizes, and that a void submits to. */
+  readonly contractId: string;
+  /** The asset that the contract moves, as the screen shows it. */
+  readonly assetCode: string;
   /** The ledger after which the contract refuses it. */
   readonly expireAt: number;
   readonly mintedAtMs: number;
@@ -179,6 +185,27 @@ export interface StoredVoucher {
   readonly state: 'active' | 'void';
   /** The transaction that voided it. */
   readonly voidHash: string | null;
+}
+
+/**
+ * The contract and the asset of one stored voucher.
+ *
+ * An earlier version minted XLM vouchers only, and it stored no contract. Such
+ * a voucher therefore belongs to the XLM contract. A voucher that names a
+ * contract must also name its asset, or the screen cannot label its amount.
+ */
+function voucherAsset(
+  fields: Record<string, unknown>,
+): { contractId: string; assetCode: string } | null {
+  const contractId = text(fields, 'contractId');
+  if (contractId === null) {
+    return {
+      contractId: TESTNET_XLM_CONFIG.contractId,
+      assetCode: TESTNET_XLM_CONFIG.assetCode,
+    };
+  }
+  const assetCode = text(fields, 'assetCode');
+  return assetCode === null ? null : { contractId, assetCode };
 }
 
 /** Read one stored voucher, or nothing when it no longer fits. */
@@ -191,10 +218,12 @@ function readVoucher(value: unknown): StoredVoucher | null {
   const expireAt = count(fields, 'expireAt');
   const mintedAtMs = count(fields, 'mintedAtMs');
   const state = fields['state'];
+  const asset = voucherAsset(fields);
   if (
     voucherId === null ||
     amountStroops === null ||
     !isUnits(amountStroops) ||
+    asset === null ||
     payloadBase64 === null ||
     expireAt === null ||
     mintedAtMs === null
@@ -204,6 +233,8 @@ function readVoucher(value: unknown): StoredVoucher | null {
   return {
     voucherId,
     amountStroops,
+    contractId: asset.contractId,
+    assetCode: asset.assetCode,
     expireAt,
     mintedAtMs,
     payloadBase64,

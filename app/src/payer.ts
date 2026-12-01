@@ -3,11 +3,13 @@ import {
   LIFETIMES,
   TESTNET_CONFIGS,
   TESTNET_XLM_CONFIG,
-  UNITS_PER_WHOLE,
   VoucherError,
+  configForAsset,
+  configForContract,
   decodeVoucher,
   encodeVoucher,
   estimateLedger,
+  formatAmount,
   offlineExpireAt,
   parseAmount,
   randomNonce,
@@ -15,9 +17,11 @@ import {
   remainingLedgers,
   signVoucher,
 } from '@senet/core';
-import type { LifetimeName, Voucher } from '@senet/core';
+import type { DecodedVoucher, LifetimeName, Voucher } from '@senet/core';
+import { balanceRows, readBalances, writeRow } from './account.js';
 import { ServiceError, submitRedeem } from './api.js';
 import { assetAmount, detail, element, fill, lifeLeft, make, short } from './dom.js';
+import type { ScreenHooks } from './dom.js';
 import { encodeBytes, drawToCanvas } from './qr.js';
 import { CODE_SIZE, CONTRACTS_DISAGREE } from './config.js';
 import { passkeySigner } from './passkey.js';
@@ -28,13 +32,16 @@ import type { StoredVoucher } from './store.js';
 /**
  * The payer screen.
  *
- * A payer names an amount, picks how long the voucher lives, and shows the
- * code. The mint makes no network call: the device counts forward from the
- * last ledger it saw, and the passkey signs.
+ * A payer chooses an asset, names an amount, picks how long the voucher lives,
+ * and shows the code. The mint makes no network call: the device counts
+ * forward from the last ledger it saw, and the passkey signs.
  *
  * That is the whole point of this screen. A payer with no network can still
  * pay, so nothing on this path may reach for one.
  */
+
+/** The asset that the screen offers first. */
+const DEFAULT_ASSET = TESTNET_XLM_CONFIG.assetCode;
 
 /** The lifetimes that the screen offers, in the order that it shows them. */
 const LIFETIME_ORDER: readonly LifetimeName[] = ['5m', '15m', '1h', '12h'];
@@ -65,14 +72,49 @@ function reason(caught: unknown): { code: string; message: string } {
   return { code: 'APPLICATION_FAILED', message: 'The application could not finish that step.' };
 }
 
+/**
+ * Read a stored voucher back out of its payload.
+ *
+ * The service takes the entry, and the payload carries the prefix in front of
+ * it. The library wrote both, and it reads both back. The read accepts only
+ * the contract that the device stored, so a payload for another contract stops
+ * here and reaches no network.
+ */
+function decodeStored(voucher: StoredVoucher): DecodedVoucher {
+  const bytes = Uint8Array.from(window.atob(voucher.payloadBase64), (c) => c.charCodeAt(0));
+  return decodeVoucher([configForContract(TESTNET_CONFIGS, voucher.contractId)], bytes);
+}
+
+/** Whether one account signed a stored voucher. A payload that no longer reads is nobody's. */
+function signedBy(voucher: StoredVoucher, contractId: string): boolean {
+  try {
+    return decodeStored(voucher).payer === contractId;
+  } catch {
+    return false;
+  }
+}
+
 /** Wire the payer screen to the document. */
-export function startPayerScreen(): void {
+export function startPayerScreen(): ScreenHooks {
   const form = element('payer-form', HTMLFormElement);
+  const asset = element('payer-asset', HTMLSelectElement);
+  const amountLabel = element('payer-amount-label', HTMLSpanElement);
   const amount = element('payer-amount', HTMLInputElement);
   const lifetime = element('payer-lifetime', HTMLSelectElement);
   const mint = element('payer-mint', HTMLButtonElement);
   const panel = element('payer-panel', HTMLDivElement);
   const list = element('payer-list', HTMLDivElement);
+  const balances = balanceRows('payer');
+  fill(element('payer-balances', HTMLDivElement), ...balances.map(({ row }) => row));
+
+  for (const { assetCode } of TESTNET_CONFIGS) {
+    const option = make('option', '', assetCode);
+    if (option instanceof HTMLOptionElement) {
+      option.value = assetCode;
+      option.selected = assetCode === DEFAULT_ASSET;
+      asset.append(option);
+    }
+  }
 
   for (const name of LIFETIME_ORDER) {
     const option = make('option', '', LIFETIME_LABELS[name]);
@@ -81,6 +123,28 @@ export function startPayerScreen(): void {
       option.selected = name === DEFAULT_LIFETIME;
       lifetime.append(option);
     }
+  }
+
+  /** Name the chosen asset and its largest amount on the form. */
+  function showAsset(): void {
+    const config = configForAsset(TESTNET_CONFIGS, asset.value);
+    amountLabel.textContent = `Amount in ${config.assetCode}`;
+    amount.max = formatAmount(config.maxAmount);
+  }
+
+  /**
+   * Read what the account holds of each asset.
+   *
+   * This read needs a network, and a mint does not. A failed read marks only
+   * its own row, so a payer with no network still mints.
+   */
+  function showBalances(): void {
+    const account = getAccount();
+    if (account === null) {
+      for (const { row } of balances) writeRow(row, 'no account on this device');
+      return;
+    }
+    void readBalances(account.contractId, balances);
   }
 
   /** Show one failure, in the shape that every screen uses. */
@@ -103,7 +167,7 @@ export function startPayerScreen(): void {
     const symbol = encodeBytes(bytes);
     const box = make('div', 'result result-good');
     box.append(
-      make('h2', 'result-title', assetAmount(voucher.amountStroops, TESTNET_XLM_CONFIG.assetCode)),
+      make('h2', 'result-title', assetAmount(voucher.amountStroops, voucher.assetCode)),
       make('p', 'result-advice', 'Show this to the merchant. It works with no network.'),
     );
     const canvas = document.createElement('canvas');
@@ -113,9 +177,20 @@ export function startPayerScreen(): void {
     drawToCanvas(canvas, symbol, CODE_SIZE);
   }
 
-  /** Draw every voucher that this device minted. */
+  /**
+   * Draw every voucher that the current account signed.
+   *
+   * The filter sits on the screen and not in the store. The store keeps every
+   * voucher that this device minted, because a later sign in can bring another
+   * account back. A void pays a voucher to the current account. For a voucher
+   * of another account, that is a payment between two accounts and not a void.
+   * The payer comes from the signed entry, because the contract checks that
+   * entry and not the stored copy.
+   */
   function showList(): void {
-    const vouchers = getVouchers();
+    const account = getAccount();
+    const vouchers =
+      account === null ? [] : getVouchers().filter((one) => signedBy(one, account.contractId));
     if (vouchers.length === 0) {
       fill(list, make('p', 'screen-note', 'No voucher yet. Mint one above.'));
       return;
@@ -127,7 +202,7 @@ export function startPayerScreen(): void {
       const row = make('div', `voucher voucher-${voucher.state}`);
       const left = now === null ? null : remainingLedgers(voucher.expireAt, now);
       row.append(
-        make('span', 'voucher-amount', assetAmount(voucher.amountStroops, TESTNET_XLM_CONFIG.assetCode)),
+        make('span', 'voucher-amount', assetAmount(voucher.amountStroops, voucher.assetCode)),
         make(
           'span',
           'voucher-life',
@@ -193,15 +268,24 @@ export function startPayerScreen(): void {
     }
 
     mint.disabled = true;
-    fill(panel, make('p', 'waiting', 'Your device is asking you to confirm the passkey.'));
     try {
-      const config = TESTNET_XLM_CONFIG;
+      const config = configForAsset(TESTNET_CONFIGS, asset.value);
+      const units = parseAmount(amount.value.trim());
+      fill(
+        panel,
+        make(
+          'p',
+          'waiting',
+          `Your device is asking you to confirm a voucher for ` +
+            `${assetAmount(units.toString(), config.assetCode)}.`,
+        ),
+      );
       const elapsedSeconds = (Date.now() - seen.seenAtMs) / 1000;
       const name = isLifetimeName(lifetime.value) ? lifetime.value : DEFAULT_LIFETIME;
       const lifetimeLedgers = LIFETIMES[name];
       const voucher: Voucher = {
         payer: account.contractId,
-        amount: parseAmount(amount.value.trim()),
+        amount: units,
         voucherId: randomVoucherId(),
         expireAt: offlineExpireAt(config, seen.sequence, elapsedSeconds, lifetimeLedgers),
       };
@@ -212,6 +296,8 @@ export function startPayerScreen(): void {
       const stored: StoredVoucher = {
         voucherId: voucher.voucherId.toString(),
         amountStroops: voucher.amount.toString(),
+        contractId: config.contractId,
+        assetCode: config.assetCode,
         expireAt: voucher.expireAt,
         mintedAtMs: Date.now(),
         payloadBase64: window.btoa(binary),
@@ -243,12 +329,16 @@ export function startPayerScreen(): void {
       showProblem('NO_ACCOUNT', 'This device has no account, so it cannot void a voucher.');
       return;
     }
-    fill(panel, make('p', 'waiting', 'Paying the voucher back to your own account.'));
+    fill(
+      panel,
+      make(
+        'p',
+        'waiting',
+        `Paying ${assetAmount(voucher.amountStroops, voucher.assetCode)} back to your own account.`,
+      ),
+    );
     try {
-      // The service takes the entry, and the payload carries the prefix in
-      // front of it. The library wrote both, and it reads both back.
-      const bytes = Uint8Array.from(window.atob(voucher.payloadBase64), (c) => c.charCodeAt(0));
-      const decoded = decodeVoucher(TESTNET_CONFIGS, bytes);
+      const decoded = decodeStored(voucher);
       const reply = await submitRedeem(decoded.entry.toXDR('base64'), account.contractId);
       const box = make('div', `result result-${reply.outcome === 'SUCCESS' ? 'good' : 'bad'}`);
       box.append(
@@ -284,7 +374,16 @@ export function startPayerScreen(): void {
     event.preventDefault();
     void mintVoucher();
   });
+  asset.addEventListener('change', showAsset);
 
-  amount.max = (TESTNET_XLM_CONFIG.maxAmount / UNITS_PER_WHOLE).toString();
+  showAsset();
   showList();
+  showBalances();
+  return {
+    refresh: () => {
+      showList();
+      showBalances();
+    },
+    leave: () => undefined,
+  };
 }
