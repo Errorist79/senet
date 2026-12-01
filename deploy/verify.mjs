@@ -142,6 +142,52 @@ const PHONE = Object.freeze({ width: 390, height: 844 });
  */
 const PAYLOAD_BYTES = 797;
 
+/**
+ * The deadline of the stored voucher, which keeps it active on the screen.
+ *
+ * It is the largest `u32` ledger, because the check never redeems it.
+ */
+const STORED_VOUCHER_EXPIRE_AT = 0xffff_ffff;
+
+/**
+ * A stored account and one XLM voucher of the payload size above, for it.
+ *
+ * The entry is real, so the payer screen decodes it and lists it under the
+ * stored account. The signature slot holds zero bytes of the length that a
+ * passkey signature takes, so the payload has the size of a real one.
+ *
+ * @param {string} siteOrigin the origin that the stored account names
+ */
+function passkeySizeVoucher(siteOrigin) {
+  const config = core.TESTNET_XLM_CONFIG;
+  const payer = StrKey.encodeContract(Buffer.alloc(32, 7));
+  const voucher = { payer, amount: 10_000_000n, voucherId: 1n, expireAt: STORED_VOUCHER_EXPIRE_AT };
+  const entry = core.buildVoucherEntry(config, voucher, 1n);
+  const credentials = entry.credentials().addressV2();
+  credentials.signature(xdr.ScVal.scvBytes(Buffer.alloc(0)));
+  const padding = PAYLOAD_BYTES - core.PAYLOAD_PREFIX_BYTES - entry.toXDR().length;
+  if (padding < 0) throw new Error(`a voucher entry exceeds ${PAYLOAD_BYTES} bytes before its signature`);
+  credentials.signature(xdr.ScVal.scvBytes(Buffer.alloc(padding)));
+  const payload = core.encodeVoucher(config, entry);
+  if (payload.length !== PAYLOAD_BYTES) {
+    throw new Error(`the stored voucher carries ${payload.length} bytes and not ${PAYLOAD_BYTES}`);
+  }
+  return {
+    account: { keyId: 'verify', contractId: payer, deployHash: null, origin: siteOrigin },
+    voucher: {
+      voucherId: voucher.voucherId.toString(),
+      amountStroops: voucher.amount.toString(),
+      contractId: config.contractId,
+      assetCode: config.assetCode,
+      expireAt: voucher.expireAt,
+      mintedAtMs: 0,
+      payloadBase64: Buffer.from(payload).toString('base64'),
+      state: 'active',
+      voidHash: null,
+    },
+  };
+}
+
 /** Elements that every screen carries, which must never need a sideways scroll. */
 const ALWAYS_ON_SCREEN = Object.freeze([
   ['the ledger reading', '#ledger'],
@@ -783,29 +829,19 @@ if (chromePath === undefined || chromePath === '') {
     // that a passkey really produces. The code that it measures is then the
     // code that a payer sees.
     //
-    // This is why the block below runs at all. It used to sit out of reach, and
-    // two of the three elements it named had stopped existing without anything
-    // saying so.
+    // The list shows only the vouchers whose signed entry names the account on
+    // this device. The stored payload is therefore a real entry for a stored
+    // account.
+    // Its signature slot holds bytes of the right length that no wallet would
+    // accept, because the screen draws a code and never checks a signature.
+    const stored = passkeySizeVoucher(origin);
     await page.evaluate(
-      (payload) => {
-        window.localStorage.setItem(
-          'senet.vouchers',
-          JSON.stringify([
-            {
-              voucherId: 'a'.repeat(32),
-              amountStroops: '10000000',
-              expireAt: 1,
-              mintedAtMs: 0,
-              payloadBase64: payload,
-              state: 'active',
-              voidHash: null,
-            },
-          ]),
-        );
+      (account, voucher) => {
+        window.localStorage.setItem('senet.account.v2', JSON.stringify(account));
+        window.localStorage.setItem('senet.vouchers', JSON.stringify([voucher]));
       },
-      Buffer.from(
-        Uint8Array.from({ length: PAYLOAD_BYTES }, (unused, at) => (at * 31 + 7) & 0xff),
-      ).toString('base64'),
+      stored.account,
+      stored.voucher,
     );
     await page.goto(origin, { waitUntil: 'load' });
     await page.click('#nav-payer');
