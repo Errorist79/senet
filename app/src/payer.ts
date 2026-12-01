@@ -2,7 +2,6 @@ import {
   LEDGER_MEAN_CLOSE_SECONDS,
   LIFETIMES,
   TESTNET_CONFIGS,
-  TESTNET_XLM_CONFIG,
   VoucherError,
   configForAsset,
   configForContract,
@@ -20,7 +19,7 @@ import {
 import type { DecodedVoucher, LifetimeName, Voucher } from 'senet';
 import { balanceRows, readBalances, writeRow } from './account.js';
 import { ServiceError, submitRedeem } from './api.js';
-import { assetAmount, detail, element, fill, lifeLeft, make, short } from './dom.js';
+import { assetAmount, detail, element, fill, fillAssetChoice, lifeLeft, make, short } from './dom.js';
 import type { ScreenHooks } from './dom.js';
 import { encodeBytes, drawToCanvas } from './qr.js';
 import { CODE_SIZE, CONTRACTS_DISAGREE } from './config.js';
@@ -39,9 +38,6 @@ import type { StoredVoucher } from './store.js';
  * That is the whole point of this screen. A payer with no network can still
  * pay, so nothing on this path may reach for one.
  */
-
-/** The asset that the screen offers first. */
-const DEFAULT_ASSET = TESTNET_XLM_CONFIG.assetCode;
 
 /** The lifetimes that the screen offers, in the order that it shows them. */
 const LIFETIME_ORDER: readonly LifetimeName[] = ['5m', '15m', '1h', '12h'];
@@ -107,14 +103,7 @@ export function startPayerScreen(): ScreenHooks {
   const balances = balanceRows('payer');
   fill(element('payer-balances', HTMLDivElement), ...balances.map(({ row }) => row));
 
-  for (const { assetCode } of TESTNET_CONFIGS) {
-    const option = make('option', '', assetCode);
-    if (option instanceof HTMLOptionElement) {
-      option.value = assetCode;
-      option.selected = assetCode === DEFAULT_ASSET;
-      asset.append(option);
-    }
-  }
+  fillAssetChoice(asset);
 
   for (const name of LIFETIME_ORDER) {
     const option = make('option', '', LIFETIME_LABELS[name]);
@@ -167,7 +156,7 @@ export function startPayerScreen(): ScreenHooks {
     const symbol = encodeBytes(bytes);
     const box = make('div', 'result result-good');
     box.append(
-      make('h2', 'result-title', assetAmount(voucher.amountStroops, voucher.assetCode)),
+      make('h2', 'result-title', assetAmount(voucher.amount, voucher.assetCode)),
       make('p', 'result-advice', 'Show this to the merchant. It works with no network.'),
     );
     const canvas = document.createElement('canvas');
@@ -202,7 +191,7 @@ export function startPayerScreen(): ScreenHooks {
       const row = make('div', `voucher voucher-${voucher.state}`);
       const left = now === null ? null : remainingLedgers(voucher.expireAt, now);
       row.append(
-        make('span', 'voucher-amount', assetAmount(voucher.amountStroops, voucher.assetCode)),
+        make('span', 'voucher-amount', assetAmount(voucher.amount, voucher.assetCode)),
         make(
           'span',
           'voucher-life',
@@ -295,7 +284,7 @@ export function startPayerScreen(): ScreenHooks {
       for (const byte of payload) binary += String.fromCharCode(byte);
       const stored: StoredVoucher = {
         voucherId: voucher.voucherId.toString(),
-        amountStroops: voucher.amount.toString(),
+        amount: voucher.amount.toString(),
         contractId: config.contractId,
         assetCode: config.assetCode,
         expireAt: voucher.expireAt,
@@ -334,7 +323,7 @@ export function startPayerScreen(): ScreenHooks {
       make(
         'p',
         'waiting',
-        `Paying ${assetAmount(voucher.amountStroops, voucher.assetCode)} back to your own account.`,
+        `Paying ${assetAmount(voucher.amount, voucher.assetCode)} back to your own account.`,
       ),
     );
     try {

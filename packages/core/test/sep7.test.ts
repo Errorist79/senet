@@ -2,11 +2,19 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Keypair, Networks } from '@stellar/stellar-sdk';
 import {
+  AmountFormatError,
   SEP7_SCHEME,
   STELLAR_TOML_PATH,
+  TESTNET_CONFIGS,
+  TESTNET_USDC_CONFIG,
+  TESTNET_USDC_ISSUER,
+  TESTNET_XLM_CONFIG,
+  UnknownAssetError,
   UriFormatError,
+  buildPayRequest,
   buildPayUri,
   parseUri,
+  readPayRequest,
   readUriSigningKey,
   requestNetwork,
   signUri,
@@ -180,4 +188,93 @@ test('the signing key reader takes either quoting style', () => {
 
 test('the information file sits where SEP-1 puts it', () => {
   assert.equal(STELLAR_TOML_PATH, '/.well-known/stellar.toml');
+});
+
+/** A request for one accepted asset, as the payee route asks for it. */
+function assetRequest(asset = TESTNET_USDC_CONFIG): string {
+  return buildPayRequest({
+    destination: fields.destination,
+    asset,
+    amount: 12_500_000n,
+    originDomain: fields.originDomain,
+  });
+}
+
+test('a USDC request names its code and issuer, and reads back as the USDC contract', () => {
+  const signed = signUri(assetRequest(), signer.secret());
+  const parsed = parseUri(signed);
+  assert.equal(parsed.fields['asset_code'], 'USDC');
+  assert.equal(parsed.fields['asset_issuer'], TESTNET_USDC_ISSUER);
+  assert.equal(parsed.fields['amount'], '1.2500000');
+  assert.equal(verifyUri(signed, signer.publicKey()).verified, true);
+  assert.deepEqual(readPayRequest(TESTNET_CONFIGS, signed), {
+    destination: fields.destination,
+    asset: TESTNET_USDC_CONFIG,
+    amount: 12_500_000n,
+  });
+});
+
+test('an XLM request names no asset, and reads back as the XLM contract', () => {
+  // SEP-7 reads a request without an asset as a request for XLM.
+  const uri = assetRequest(TESTNET_XLM_CONFIG);
+  const parsed = parseUri(uri);
+  assert.equal(parsed.fields['asset_code'], undefined);
+  assert.equal(parsed.fields['asset_issuer'], undefined);
+  assert.equal(readPayRequest(TESTNET_CONFIGS, uri).asset, TESTNET_XLM_CONFIG);
+});
+
+test('the reader refuses USDC from another issuer with UnknownAssetError', () => {
+  // Any account can issue an asset under the code USDC. Only the listed issuer
+  // makes it the USDC that the voucher contract moves.
+  const stranger = Keypair.fromRawEd25519Seed(Buffer.alloc(32, 21)).publicKey();
+  const forged = assetRequest().replace(TESTNET_USDC_ISSUER, stranger);
+  assert.notEqual(forged, assetRequest());
+  assert.throws(
+    () => readPayRequest(TESTNET_CONFIGS, forged),
+    (caught: unknown) =>
+      caught instanceof UnknownAssetError &&
+      caught.asked.assetCode === 'USDC' &&
+      caught.asked.assetIssuer === stranger &&
+      caught.network === Networks.TESTNET,
+  );
+});
+
+test('the reader refuses an unlisted code, a lone issuer and another network', () => {
+  const usdc = assetRequest();
+  const publicParam = new URLSearchParams({ network_passphrase: Networks.PUBLIC }).toString();
+  const refused = [
+    usdc.replace('asset_code=USDC', 'asset_code=EURC'),
+    usdc.replace('asset_code=USDC&', ''),
+    usdc.replace(TESTNET_PARAM, publicParam),
+  ];
+  for (const uri of refused) {
+    assert.notEqual(uri, usdc);
+    assert.throws(() => readPayRequest(TESTNET_CONFIGS, uri), UnknownAssetError);
+  }
+});
+
+test('the reader reads a missing amount as the payer choice, and refuses a bad one', () => {
+  const open = buildPayUri({ destination: fields.destination, networkPassphrase: Networks.TESTNET });
+  assert.equal(readPayRequest(TESTNET_CONFIGS, open).amount, null);
+  const usdc = assetRequest();
+  assert.throws(
+    () => readPayRequest(TESTNET_CONFIGS, usdc.replace('amount=1.2500000', 'amount=1.25000001')),
+    AmountFormatError,
+  );
+  assert.throws(
+    () => readPayRequest(TESTNET_CONFIGS, usdc.replace('amount=1.2500000', 'amount=0')),
+    UriFormatError,
+  );
+});
+
+test('the typed builder and reader refuse what is not a payment', () => {
+  assert.throws(
+    () => buildPayRequest({ destination: fields.destination, asset: TESTNET_USDC_CONFIG, amount: 0n }),
+    UriFormatError,
+  );
+  assert.throws(() => readPayRequest(TESTNET_CONFIGS, `${SEP7_SCHEME}tx?xdr=AAAA`), UriFormatError);
+  assert.throws(
+    () => readPayRequest(TESTNET_CONFIGS, `${SEP7_SCHEME}pay?${TESTNET_PARAM}`),
+    UriFormatError,
+  );
 });

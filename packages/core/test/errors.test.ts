@@ -13,6 +13,7 @@ import {
   PayloadVersionError,
   RecipientAddressError,
   SdkVersionError,
+  UnknownAssetError,
   UnknownContractError,
   VoucherError,
   VoucherFormatError,
@@ -37,6 +38,11 @@ const errors: readonly VoucherError[] = [
   new RecipientAddressError('MAAA', 'a muxed account address'),
   new UnknownContractError('CAAA', ['CBBB']),
   new AmountFormatError('1.5x', 7),
+  new UnknownAssetError(
+    { assetCode: 'USDC', assetIssuer: 'GAAA' },
+    TESTNET_XLM_CONFIG.network,
+    [TESTNET_XLM_CONFIG],
+  ),
 ];
 
 test('every error is a VoucherError and an Error', () => {
@@ -64,6 +70,7 @@ test('every error states its own name as text', () => {
       'RecipientAddressError',
       'UnknownContractError',
       'AmountFormatError',
+      'UnknownAssetError',
     ],
   );
 });

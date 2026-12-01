@@ -18,6 +18,7 @@
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { rpc } from '@stellar/stellar-sdk';
+import { XLM_CODE } from 'senet';
 import { launch } from 'puppeteer-core';
 import { FeePayer, createApiHandler, loadEnvFile, payeeRoute, readConfig } from '../src/index.js';
 import { serveApplication } from './serve-build.js';
@@ -40,7 +41,7 @@ async function main(): Promise<void> {
   const chromePath = required('CHROME_PATH');
   const config = readConfig();
 
-  const signed = payeeRoute(config, { destination: DESTINATION, amount: '1.5' });
+  const signed = payeeRoute(config, { destination: DESTINATION, assetCode: XLM_CODE, amount: '1.5' });
   // The same request with one character of the amount changed. The signature
   // still covers the original, so the domain's key refuses this one.
   const tampered = signed.uri.replace('amount=1.5', 'amount=9.5');

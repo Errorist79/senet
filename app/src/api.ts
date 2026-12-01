@@ -370,10 +370,12 @@ export interface PayeeRequest {
 /** Ask the service to sign a request for a payment to this account. */
 export async function requestPayment(
   destination: string,
+  assetCode: string,
   amount: string,
   msg: string,
 ): Promise<PayeeRequest> {
-  const body = msg === '' ? { destination, amount } : { destination, amount, msg };
+  const body =
+    msg === '' ? { destination, assetCode, amount } : { destination, assetCode, amount, msg };
   const fields = await call('/payee-request', body);
   return { uri: text(fields, 'uri'), originDomain: text(fields, 'originDomain') };
 }

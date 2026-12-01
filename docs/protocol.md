@@ -266,18 +266,24 @@ The [security note](security.md) describes the trust limits and tests.
 
 ## Payee-presented request
 
-The payee screen asks the service for a signed SEP-7 `pay` request.
+The payee screen asks the service for a signed SEP-7 `pay` request in XLM or USDC.
 The request is text. The application draws its UTF-8 bytes as a QR symbol in Byte mode.
 The service writes these parameters in this order:
 
 | Parameter | Value |
 |---|---|
 | `destination` | The account of the payee. |
-| `amount` | An XLM amount with up to seven decimal places. |
+| `amount` | The amount, with all seven decimal places. |
+| `asset_code` | `USDC` for a USDC request. An XLM request leaves it out. |
+| `asset_issuer` | The issuer of USDC, `GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5` on testnet. An XLM request leaves it out. |
 | `msg` | An optional note for the payer. |
 | `network_passphrase` | The passphrase of the network that the service runs on. |
 | `origin_domain` | The domain that serves the application. |
 | `signature` | The signature of the domain's request signing key. It is always the last parameter. |
+
+SEP-7 reads a request without `asset_code` and `asset_issuer` as a request for XLM.
+A classic asset needs both parameters, because any account can issue an asset under the code `USDC`.
+The pair of code and issuer selects the voucher configuration, and with it the asset contract that moves the funds.
 
 [SEP-7](https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0007.md) makes `network_passphrase` optional.
 A request without it is for the public network.
@@ -295,9 +301,12 @@ The application reads a request in this order:
 3. Refuse a request for a network other than the network of the application.
 4. Fetch the request signing key that the `origin_domain` publishes in its `stellar.toml`.
 5. Verify the signature against that key. A signature that fails verification ends the procedure with a refusal.
-6. Offer a payment when the request names a destination and an amount.
+6. Read the asset. Refuse a code and an issuer that no accepted configuration has. A refusal of a known code names both issuers.
+7. Offer a payment when the request names a destination and an amount.
+8. Read the balance of the payer in the asset of the request. Refuse a payment above that balance before the passkey prompt.
 
 A request without a domain, or a domain that does not answer, still gets the offer, with a warning.
+The asset check and the destination check run before the offer, so a refusal never follows a passkey prompt.
 The camera and a pasted request use the same procedure.
 
 Senet controls the text that its service signs and the requests that its own reader accepts.

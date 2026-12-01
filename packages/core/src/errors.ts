@@ -219,6 +219,42 @@ export class UriFormatError extends VoucherError {
   }
 }
 
+/** An asset as a code and an issuer. The native asset has no issuer. */
+export interface AssetName {
+  readonly assetCode: string;
+  readonly assetIssuer: string | null;
+}
+
+/** How a refusal names one asset. */
+function assetLabel(asset: AssetName): string {
+  return asset.assetIssuer === null
+    ? asset.assetCode
+    : `${asset.assetCode} issued by ${asset.assetIssuer}`;
+}
+
+/**
+ * A SEP-7 request asks for an asset that the reader does not accept.
+ *
+ * An asset is a code and an issuer together, on one network. Any account can
+ * issue an asset under a known code. A request with the known code and another
+ * issuer therefore asks for another asset, and the reader refuses it before
+ * anybody signs.
+ */
+export class UnknownAssetError extends VoucherError {
+  constructor(
+    readonly asked: AssetName,
+    readonly network: string,
+    readonly accepted: readonly AssetName[],
+  ) {
+    super(
+      'UnknownAssetError',
+      `the request asks for ${assetLabel(asked)} on the network "${network}". ` +
+        `This reader accepts only ${accepted.map(assetLabel).join(', ')}. ` +
+        `Do not pay this request.`,
+    );
+  }
+}
+
 /** The installed `@stellar/stellar-sdk` is not the version this code reads. */
 export class SdkVersionError extends VoucherError {
   constructor(
@@ -258,5 +294,6 @@ export const VOUCHER_ERROR_NAMES = [
   'RemainingLifeError',
   'RecipientAddressError',
   'UriFormatError',
+  'UnknownAssetError',
   'SdkVersionError',
 ] as const;

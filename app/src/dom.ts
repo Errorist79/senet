@@ -1,4 +1,4 @@
-import { formatAmount } from 'senet';
+import { TESTNET_CONFIGS, formatAmount } from 'senet';
 
 /**
  * The document helpers.
@@ -63,6 +63,21 @@ export function detail(label: string, value: string, full = value): HTMLElement 
 /** Replace everything inside a node. */
 export function fill(node: Element, ...children: readonly Node[]): void {
   node.replaceChildren(...children);
+}
+
+/**
+ * Offer every listed asset in a select, in the order of the list.
+ *
+ * The first entry is XLM, so a new screen offers XLM until the person chooses.
+ */
+export function fillAssetChoice(select: HTMLSelectElement): void {
+  for (const { assetCode } of TESTNET_CONFIGS) {
+    const option = make('option', '', assetCode);
+    if (option instanceof HTMLOptionElement) {
+      option.value = assetCode;
+      select.append(option);
+    }
+  }
 }
 
 /** Text that holds a whole number of smallest units, as the service and the store write it. */
