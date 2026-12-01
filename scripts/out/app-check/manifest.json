@@ -1,7 +1,7 @@
 {
   "network": "Test SDF Network ; September 2015",
   "contractId": "CADGZVNCAFRHJ44P33RODTVXGXCX5EMVCYFHYFMGWNFYVILC556XGWBY",
-  "producedAt": "2026-12-01T22:19:42.570Z",
+  "producedAt": "2026-12-01T22:22:03.196Z",
   "rows": [
     {
       "name": "app-account-36e30977d043",
@@ -67,6 +67,23 @@
         "values": {
           "Amount": "0.1000000 USDC",
           "Ledger": "6027170",
+          "Fee charged": "0.0016234 XLM",
+          "Recipient": "GA5TP2EJO2KNX4IU3ETPZP7QCAGRFS62DNDYKV7IUNWJNCKQ5G4HHZVI"
+        }
+      }
+    },
+    {
+      "name": "app-merchant-6024133532394813052",
+      "hash": "2075e632e98ef734fee1a471eaadce67d6912166b09f1de3a41724275c8ce4b7",
+      "note": "The app-check tool built the transaction in a browser and submitted it through the fee-payer service on the host channel accounts. A virtual authenticator signed it, for a local origin. The merchant screen then confirmed the payment from the event, and the listener delivered the webhook.",
+      "producer": "browser",
+      "screen": "merchant",
+      "contractId": "CA4DG62YVXYBUMBVGX4D3VTDHLEIPXWA4TLWYKLOVWGTBGO53NPEMLXE",
+      "shown": {
+        "title": "Paid",
+        "advice": "The ledger holds the payment. Give the goods to the payer.",
+        "values": {
+          "Amount": "0.1000000 USDC",
           "Fee charged": "0.0016234 XLM",
           "Recipient": "GA5TP2EJO2KNX4IU3ETPZP7QCAGRFS62DNDYKV7IUNWJNCKQ5G4HHZVI"
         }

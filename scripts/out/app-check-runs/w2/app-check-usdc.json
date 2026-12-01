@@ -1,81 +1,81 @@
 {
-  "ranAt": "2026-12-01T22:19:13.921Z",
+  "ranAt": "2026-12-01T22:21:48.898Z",
   "mode": "payment",
-  "origin": "http://localhost:41735",
+  "origin": "http://localhost:36049",
   "network": "Test SDF Network ; September 2015",
   "asset": "USDC",
   "contractId": "CA4DG62YVXYBUMBVGX4D3VTDHLEIPXWA4TLWYKLOVWGTBGO53NPEMLXE",
   "serviceWorkerActive": true,
-  "account": "CBROGZO7CJBMWGN4BRIYC5NZHLXGNCKLAQQGW3O6IS7NEGA7NXUV6WTX",
+  "account": "CAP25RZKNF62XQFHW3WBD2K2DUTIJGJM7MGPV34ETDEFMLDTAWUP7EJV",
   "recipient": "GA5TP2EJO2KNX4IU3ETPZP7QCAGRFS62DNDYKV7IUNWJNCKQ5G4HHZVI",
   "deployment": {
     "outcome": "SUCCESS",
     "stage": "apply",
-    "hash": "e773fc87238f693d5199fa87864e908332d966729c4d7afae27d6736bb65b9e2",
-    "declaredFeeStroops": "7256416",
-    "feeChargedStroops": "6298969",
+    "hash": "9538be72a059f9ca18816dc0bfe06a61995718dc9116add4b554b4ca51c8bd9c",
+    "declaredFeeStroops": "7904701",
+    "feeChargedStroops": "6862771",
     "refusal": null,
     "reply": {
-      "hash": "e773fc87238f693d5199fa87864e908332d966729c4d7afae27d6736bb65b9e2",
-      "ledger": 6027979,
-      "declaredFeeStroops": "7256416",
-      "feeChargedStroops": "6298969",
+      "hash": "9538be72a059f9ca18816dc0bfe06a61995718dc9116add4b554b4ca51c8bd9c",
+      "ledger": 6028010,
+      "declaredFeeStroops": "7904701",
+      "feeChargedStroops": "6862771",
       "contractErrorCode": null,
       "errorOrigin": null,
       "resultCode": "txSuccess",
       "operationResultCode": "invokeHostFunctionSuccess",
       "attempt": 1,
-      "elapsedMs": 2663,
+      "elapsedMs": 2704,
       "channel": "GDLAM6SH6XMOX3X5Z7H3Z2T4IQYEOVGYZM4K3ICBLLZSQPRYJSJCPQZ7",
       "stage": "apply",
       "outcome": "SUCCESS",
       "detail": "",
-      "contractId": "CBROGZO7CJBMWGN4BRIYC5NZHLXGNCKLAQQGW3O6IS7NEGA7NXUV6WTX"
+      "contractId": "CAP25RZKNF62XQFHW3WBD2K2DUTIJGJM7MGPV34ETDEFMLDTAWUP7EJV"
     }
   },
   "funding": {
-    "hash": "e07940ad6eee1238446b61af7286732b0096a345f9243704be35a3168742e8a2",
+    "hash": "6f8ed609e8a6924f47565d58ded152613a142233cb627fa9f7303fbbb6f48293",
     "amount": "10000000"
   },
   "accountScreen": {
     "title": "Your account",
     "advice": "The passkey stays in this device. There is no seed phrase.",
     "values": {
-      "Address": "CBROGZO7CJBMWGN4BRIYC5NZHLXGNCKLAQQGW3O6IS7NEGA7NXUV6WTX",
-      "Created by": "e773fc87238f693d5199fa87864e908332d966729c4d7afae27d6736bb65b9e2",
+      "Address": "CAP25RZKNF62XQFHW3WBD2K2DUTIJGJM7MGPV34ETDEFMLDTAWUP7EJV",
+      "Created by": "9538be72a059f9ca18816dc0bfe06a61995718dc9116add4b554b4ca51c8bd9c",
       "XLM balance": "reading",
       "USDC balance": "reading"
     }
   },
-  "voucherId": "15942688188649364855",
+  "voucherId": "6024133532394813052",
   "amount": "1000000",
   "redemption": {
     "outcome": "SUCCESS",
     "stage": "apply",
-    "hash": "c5523da970225debd8563ceafcd4c201ba5c9e171f1071afe0de5908fda8dbcf",
-    "declaredFeeStroops": "31421",
-    "feeChargedStroops": "16240",
+    "hash": "2075e632e98ef734fee1a471eaadce67d6912166b09f1de3a41724275c8ce4b7",
+    "declaredFeeStroops": "31415",
+    "feeChargedStroops": "16234",
     "refusal": null,
     "reply": {
-      "hash": "c5523da970225debd8563ceafcd4c201ba5c9e171f1071afe0de5908fda8dbcf",
-      "ledger": 6027981,
-      "declaredFeeStroops": "31421",
-      "feeChargedStroops": "16240",
+      "hash": "2075e632e98ef734fee1a471eaadce67d6912166b09f1de3a41724275c8ce4b7",
+      "ledger": 6028012,
+      "declaredFeeStroops": "31415",
+      "feeChargedStroops": "16234",
       "contractErrorCode": null,
       "errorOrigin": null,
       "resultCode": "txSuccess",
       "operationResultCode": "invokeHostFunctionSuccess",
       "attempt": 1,
-      "elapsedMs": 2642,
+      "elapsedMs": 2673,
       "channel": "GDLAM6SH6XMOX3X5Z7H3Z2T4IQYEOVGYZM4K3ICBLLZSQPRYJSJCPQZ7",
       "stage": "apply",
       "outcome": "SUCCESS",
       "detail": "",
-      "voucherId": "15942688188649364855",
+      "voucherId": "6024133532394813052",
       "contractId": "CA4DG62YVXYBUMBVGX4D3VTDHLEIPXWA4TLWYKLOVWGTBGO53NPEMLXE",
       "assetCode": "USDC",
       "amount": "1000000",
-      "payer": "CBROGZO7CJBMWGN4BRIYC5NZHLXGNCKLAQQGW3O6IS7NEGA7NXUV6WTX",
+      "payer": "CAP25RZKNF62XQFHW3WBD2K2DUTIJGJM7MGPV34ETDEFMLDTAWUP7EJV",
       "recipient": "GA5TP2EJO2KNX4IU3ETPZP7QCAGRFS62DNDYKV7IUNWJNCKQ5G4HHZVI"
     },
     "asset": "USDC"
@@ -92,15 +92,15 @@
       "title": "0.1000000 USDC",
       "advice": "Show this to the merchant. It works with no network.",
       "values": {
-        "Voucher": "15942688188649364855"
+        "Voucher": "6024133532394813052"
       }
     },
     "offered": {
       "title": "0.1000000 USDC",
       "advice": "about 15 minutes left",
       "values": {
-        "Payer": "CBROGZO7CJBMWGN4BRIYC5NZHLXGNCKLAQQGW3O6IS7NEGA7NXUV6WTX",
-        "Voucher": "15942688188649364855"
+        "Payer": "CAP25RZKNF62XQFHW3WBD2K2DUTIJGJM7MGPV34ETDEFMLDTAWUP7EJV",
+        "Voucher": "6024133532394813052"
       }
     },
     "merchant": {
@@ -110,20 +110,20 @@
         "Outcome": "SUCCESS",
         "Amount": "0.1000000 USDC",
         "Contract": "CA4DG62YVXYBUMBVGX4D3VTDHLEIPXWA4TLWYKLOVWGTBGO53NPEMLXE",
-        "Voucher": "15942688188649364855",
-        "Payer": "CBROGZO7CJBMWGN4BRIYC5NZHLXGNCKLAQQGW3O6IS7NEGA7NXUV6WTX",
+        "Voucher": "6024133532394813052",
+        "Payer": "CAP25RZKNF62XQFHW3WBD2K2DUTIJGJM7MGPV34ETDEFMLDTAWUP7EJV",
         "Recipient": "GA5TP2EJO2KNX4IU3ETPZP7QCAGRFS62DNDYKV7IUNWJNCKQ5G4HHZVI",
-        "Transaction": "c5523da970225debd8563ceafcd4c201ba5c9e171f1071afe0de5908fda8dbcf",
-        "Ledger": "6027981",
-        "Fee charged": "0.0016240 XLM",
-        "Confirmed in ledger": "6027981",
-        "Confirmed hash": "c5523da970225debd8563ceafcd4c201ba5c9e171f1071afe0de5908fda8dbcf"
+        "Transaction": "2075e632e98ef734fee1a471eaadce67d6912166b09f1de3a41724275c8ce4b7",
+        "Ledger": "6028012",
+        "Fee charged": "0.0016234 XLM",
+        "Confirmed in ledger": "6028012",
+        "Confirmed hash": "2075e632e98ef734fee1a471eaadce67d6912166b09f1de3a41724275c8ce4b7"
       }
     }
   },
   "pictures": [
-    "/root/senet-m2/w2/app-1-offer-usdc.png",
-    "/root/senet-m2/w2/app-2-confirmed-usdc.png"
+    "/root/senet-m2/w2b/app-1-offer-usdc.png",
+    "/root/senet-m2/w2b/app-2-confirmed-usdc.png"
   ],
   "passed": true,
   "signedBy": "a virtual authenticator, which signs a smaller assertion than a phone"
