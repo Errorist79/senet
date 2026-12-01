@@ -48,13 +48,15 @@ async function main(): Promise<void> {
 
   service.listen(port, host, () => {
     console.log(`senet service on http://${host}:${port}`);
-    console.log(`  contract   ${config.voucher.contractId}`);
-    console.log(`  token      ${config.voucher.tokenId}`);
-    console.log(`  channels   ${feePayer.addresses.join(', ')}`);
-    const limits = feePayer.contractLimits;
-    if (limits !== null) {
-      console.log(`  limits     ${limits.maxAmountStroops} stroops, ${limits.maxTtlLedgers} ledgers`);
+    // The service started, so every contract carries the limits that it read.
+    for (const { config: voucher, limits } of feePayer.contractLimits ?? []) {
+      console.log(`  ${voucher.assetCode.padEnd(10)} contract ${voucher.contractId}`);
+      console.log(`             token    ${voucher.tokenId}`);
+      console.log(
+        `             limits   ${limits.maxAmount} of the smallest unit, ${limits.maxTtlLedgers} ledgers`,
+      );
     }
+    console.log(`  channels   ${feePayer.addresses.join(', ')}`);
   });
 
   const low = await feePayer.lowChannels();

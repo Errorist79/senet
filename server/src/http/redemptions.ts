@@ -58,7 +58,7 @@ export async function acceptRedemptionRoute(
     throw badRequest('MISSING_FIELD', 'ledger names the ledger that holds the event');
   }
 
-  const fromChain = await readFromChain(context.server, context.config.voucher.contractId, {
+  const fromChain = await readFromChain(context.server, context.config.vouchers, {
     eventId,
     ledger,
   });

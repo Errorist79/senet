@@ -1,8 +1,9 @@
 import { Operation, xdr } from '@stellar/stellar-sdk';
 import { VoucherError, transferInvocation } from '@senet/core';
 import type { SubmitResult } from '../feepayer.js';
+import { TrustlineError } from '../trustline.js';
 import type { RouteContext } from './router.js';
-import { badRequest, requireString } from './transport.js';
+import { badRequest, requireAsset, requireString } from './transport.js';
 
 /**
  * Pay a payee-presented request from a smart account.
@@ -21,14 +22,16 @@ import { badRequest, requireString } from './transport.js';
 export interface PayReply extends SubmitResult {
   readonly from: string;
   readonly to: string;
-  readonly amountStroops: string;
+  readonly assetCode: string;
+  /** The amount in the smallest unit of the asset, as decimal text. */
+  readonly amount: string;
 }
 
-/** Read a whole number of stroops from a request. */
-function stroops(body: Record<string, unknown>): bigint {
-  const raw = requireString(body, 'amountStroops');
+/** Read a whole number of the asset's smallest unit from a request. */
+function wholeAmount(body: Record<string, unknown>): bigint {
+  const raw = requireString(body, 'amount');
   if (!/^[1-9][0-9]*$/.test(raw)) {
-    throw badRequest('BAD_AMOUNT', 'amountStroops is a whole number of stroops above zero');
+    throw badRequest('BAD_AMOUNT', 'amount is a whole number of the smallest unit, above zero');
   }
   return BigInt(raw);
 }
@@ -40,7 +43,8 @@ export async function payRoute(
 ): Promise<PayReply> {
   const from = requireString(body, 'from');
   const to = requireString(body, 'to');
-  const amount = stroops(body);
+  const amount = wholeAmount(body);
+  const voucher = requireAsset(context.config.vouchers, requireString(body, 'assetCode'));
   const entryXdr = requireString(body, 'entryXdr');
 
   let entry: xdr.SorobanAuthorizationEntry;
@@ -56,7 +60,7 @@ export async function payRoute(
   // name is the code that the caller branches on.
   let wanted: xdr.SorobanAuthorizedInvocation;
   try {
-    wanted = transferInvocation(context.config.voucher, { from, to, amount, expireAt: 0 });
+    wanted = transferInvocation(voucher, { from, to, amount, expireAt: 0 });
   } catch (caught) {
     if (caught instanceof VoucherError) throw badRequest(caught.name, caught.message);
     throw caught;
@@ -67,6 +71,12 @@ export async function payRoute(
       'the signed authorization does not match the payment that this request describes',
     );
   }
+  try {
+    await context.feePayer.assertTrustline(voucher, to);
+  } catch (caught) {
+    if (caught instanceof TrustlineError) throw badRequest(caught.code, caught.message);
+    throw caught;
+  }
 
   const hostFunction = xdr.HostFunction.hostFunctionTypeInvokeContract(
     entry.rootInvocation().function().contractFn(),
@@ -76,7 +86,7 @@ export async function payRoute(
     [entry],
     await context.feePayer.payerCeiling(from),
   );
-  return { ...result, from, to, amountStroops: amount.toString() };
+  return { ...result, from, to, assetCode: voucher.assetCode, amount: amount.toString() };
 }
 
 /** The operation that carries one payment, for a caller that builds its own. */

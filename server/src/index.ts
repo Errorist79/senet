@@ -8,6 +8,7 @@ export * from './constants.js';
 export * from './config.js';
 export * from './outcomes.js';
 export * from './horizon.js';
+export * from './trustline.js';
 export * from './balance.js';
 export * from './channels.js';
 export * from './sdk.js';

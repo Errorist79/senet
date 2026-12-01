@@ -1,4 +1,4 @@
-import { buildPayUri, signUri } from '@senet/core';
+import { buildPayUri, networkOf, signUri } from '@senet/core';
 import type { ServerConfig } from '../config.js';
 import { badRequest, requireString } from './transport.js';
 
@@ -31,9 +31,7 @@ export interface PayeeReply {
  * request without that field as a request for the public network.
  */
 export function payeeRoute(
-  config: Pick<ServerConfig, 'rpId' | 'sep7SigningSecret'> & {
-    readonly voucher: Pick<ServerConfig['voucher'], 'network'>;
-  },
+  config: Pick<ServerConfig, 'rpId' | 'sep7SigningSecret' | 'vouchers'>,
   body: Record<string, unknown>,
 ): PayeeReply {
   const destination = requireString(body, 'destination');
@@ -50,7 +48,7 @@ export function payeeRoute(
   // and it would be free to drift from the first.
   const originDomain = config.rpId;
 
-  const networkPassphrase = config.voucher.network;
+  const networkPassphrase = networkOf(config.vouchers);
   const uri = buildPayUri(
     message === undefined
       ? { destination, networkPassphrase, amount, originDomain }

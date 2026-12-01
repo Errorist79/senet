@@ -1,7 +1,8 @@
 import { strict as assert } from 'node:assert';
 import { test } from 'node:test';
-import { Keypair, Networks, xdr } from '@stellar/stellar-sdk';
-import { buildPaymentEntry, nativeTokenId, transferInvocation } from '@senet/core';
+import { Keypair, xdr } from '@stellar/stellar-sdk';
+import { TESTNET_USDC_CONFIG, TESTNET_XLM_CONFIG, buildPaymentEntry, transferInvocation } from '@senet/core';
+import type { VoucherConfig } from '@senet/core';
 
 /**
  * What a payment authorizes, and what it must not.
@@ -12,18 +13,21 @@ import { buildPaymentEntry, nativeTokenId, transferInvocation } from '@senet/cor
  * field would let a caller move an amount that nobody signed for.
  */
 
-const config = {
-  network: Networks.TESTNET,
-  contractId: 'CADGZVNCAFRHJ44P33RODTVXGXCX5EMVCYFHYFMGWNFYVILC556XGWBY',
-  tokenId: nativeTokenId(Networks.TESTNET),
-};
+const config = TESTNET_XLM_CONFIG;
 const FROM = Keypair.random().publicKey();
 const TO = Keypair.random().publicKey();
 
 /** The invocation that a description produces, as the service builds it. */
-function built(from: string, to: string, amount: bigint): Buffer {
-  return transferInvocation(config, { from, to, amount, expireAt: 0 }).toXDR();
+function built(from: string, to: string, amount: bigint, asset: VoucherConfig = config): Buffer {
+  return transferInvocation(asset, { from, to, amount, expireAt: 0 }).toXDR();
 }
+
+test('an entry signed for one asset does not match the same payment in the other asset', () => {
+  // The request names its asset. An XLM entry under a USDC description would
+  // otherwise move XLM while the screen says USDC.
+  const entry = buildPaymentEntry(config, { from: FROM, to: TO, amount: 5n, expireAt: 100 }, 1n);
+  assert.ok(!entry.rootInvocation().toXDR().equals(built(FROM, TO, 5n, TESTNET_USDC_CONFIG)));
+});
 
 test('a signed entry matches the invocation that its own description builds', () => {
   const entry = buildPaymentEntry(config, { from: FROM, to: TO, amount: 5n, expireAt: 100 }, 1n);

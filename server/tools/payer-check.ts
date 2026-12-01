@@ -17,6 +17,7 @@ import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { rpc } from '@stellar/stellar-sdk';
+import { XLM_CODE, configForAsset } from '@senet/core';
 import { launch } from 'puppeteer-core';
 import type { Page } from 'puppeteer-core';
 import { FeePayer, createApiHandler, loadEnvFile, readConfig } from '../src/index.js';
@@ -80,6 +81,8 @@ async function readPanel(page: Page, panelId: string): Promise<PanelText | null>
 async function main(): Promise<void> {
   loadEnvFile();
   const config = readConfig();
+  // The application mints XLM vouchers only, so the record names the XLM contract.
+  const xlm = configForAsset(config.vouchers, XLM_CODE);
   const chromePath = required('CHROME_PATH');
   const outPath = process.argv[2] ?? resolve(process.cwd(), 'payer-check.json');
   const shots = process.env['SCREENSHOT_DIR'] ?? dirname(outPath);
@@ -265,8 +268,8 @@ async function main(): Promise<void> {
     const record = {
       ranAt: new Date().toISOString(),
       origin,
-      contractId: config.voucher.contractId,
-      network: config.voucher.network,
+      contractId: xlm.contractId,
+      network: xlm.network,
       amountXlm: AMOUNT_XLM,
       account: account.values['Address'] ?? null,
       minted,

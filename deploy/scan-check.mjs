@@ -40,6 +40,8 @@ import { existsSync, writeFileSync } from 'node:fs';
 import { Keypair, Networks } from '@stellar/stellar-sdk';
 import {
   LIFETIMES,
+  XLM_CODE,
+  configForAsset,
   ed25519Signer,
   encodeVoucher,
   parseUri,
@@ -50,6 +52,7 @@ import {
 } from '@senet/core';
 import { launch } from 'puppeteer-core';
 import qrcode from 'qrcode-generator';
+import { voucherConfigs } from './service-config.mjs';
 
 const CASES = ['merchant', 'release', 'request', 'no-network', 'public-network', 'voucher', 'pay'];
 /** The cases that spend testnet funds, which run only when a person names them. */
@@ -441,7 +444,7 @@ function publicNetwork(uri) {
 }
 
 async function voucherCase(chain) {
-  const config = { network: chain.network, contractId: chain.contractId, tokenId: chain.tokenId };
+  const config = configForAsset(voucherConfigs(chain), XLM_CODE);
   const payer = Keypair.random();
   const { sequence } = await service('/ledger');
   const entry = await signVoucher(
@@ -608,9 +611,9 @@ async function payCase(chain) {
   // The screen is a claim. The network is the fact.
   const status = await transactionStatus(chain.rpcUrl, hash);
   expect(status === 'SUCCESS', `the network reports ${status} for ${hash}`);
-  const balance = await service(`/balance?address=${encodeURIComponent(payee)}`);
-  expect(balance.balanceStroops === wanted, `the payee holds ${balance.balanceStroops}, not ${wanted}`);
-  console.log(`  the network reports ${status} for ${hash}, and the payee holds ${balance.balanceStroops} stroops`);
+  const balance = await service(`/balance?address=${encodeURIComponent(payee)}&asset=${XLM_CODE}`);
+  expect(balance.amount === wanted, `the payee holds ${balance.amount}, not ${wanted}`);
+  console.log(`  the network reports ${status} for ${hash}, and the payee holds ${balance.amount} stroops`);
 }
 
 async function main() {

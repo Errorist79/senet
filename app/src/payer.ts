@@ -1,7 +1,8 @@
 import {
-  CONTRACT_MAX_AMOUNT_STROOPS,
   LEDGER_MEAN_CLOSE_SECONDS,
   LIFETIMES,
+  TESTNET_CONFIGS,
+  TESTNET_XLM_CONFIG,
   VoucherError,
   decodeVoucher,
   encodeVoucher,
@@ -19,24 +20,17 @@ import {
   detail,
   element,
   fill,
+  formatAmount,
   lifeLeft,
   make,
   short,
   toStroops,
-  xlm,
 } from './dom.js';
 import { encodeBytes, drawToCanvas } from './qr.js';
-import { CODE_SIZE } from './config.js';
+import { CODE_SIZE, CONTRACTS_DISAGREE } from './config.js';
 import { passkeySigner } from './passkey.js';
 import { redeemDetails } from './receipt.js';
-import {
-  getAccount,
-  getChain,
-  getLedger,
-  getVouchers,
-  setVouchers,
-  voucherConfig,
-} from './store.js';
+import { getAccount, getChain, getLedger, getVouchers, setVouchers } from './store.js';
 import type { StoredVoucher } from './store.js';
 
 /**
@@ -117,7 +111,7 @@ export function startPayerScreen(): void {
     const symbol = encodeBytes(bytes);
     const box = make('div', 'result result-good');
     box.append(
-      make('h2', 'result-title', xlm(voucher.amountStroops)),
+      make('h2', 'result-title', formatAmount(voucher.amountStroops, TESTNET_XLM_CONFIG.assetCode)),
       make('p', 'result-advice', 'Show this to the merchant. It works with no network.'),
     );
     const canvas = document.createElement('canvas');
@@ -141,7 +135,7 @@ export function startPayerScreen(): void {
       const row = make('div', `voucher voucher-${voucher.state}`);
       const left = now === null ? null : remainingLedgers(voucher.expireAt, now);
       row.append(
-        make('span', 'voucher-amount', xlm(voucher.amountStroops)),
+        make('span', 'voucher-amount', formatAmount(voucher.amountStroops, TESTNET_XLM_CONFIG.assetCode)),
         make(
           'span',
           'voucher-life',
@@ -188,6 +182,10 @@ export function startPayerScreen(): void {
       showProblem('NO_SETTINGS', 'This device has no settings yet. Open it once with a network.');
       return;
     }
+    if (!chain.agrees) {
+      showProblem(CONTRACTS_DISAGREE.code, CONTRACTS_DISAGREE.message);
+      return;
+    }
     if (account === null) {
       showProblem('NO_ACCOUNT', 'Create an account first, on the account screen.');
       return;
@@ -205,7 +203,7 @@ export function startPayerScreen(): void {
     mint.disabled = true;
     fill(panel, make('p', 'waiting', 'Your device is asking you to confirm the passkey.'));
     try {
-      const config = voucherConfig(chain);
+      const config = TESTNET_XLM_CONFIG;
       const elapsedSeconds = (Date.now() - seen.seenAtMs) / 1000;
       const name = isLifetimeName(lifetime.value) ? lifetime.value : DEFAULT_LIFETIME;
       const lifetimeLedgers = LIFETIMES[name];
@@ -213,7 +211,7 @@ export function startPayerScreen(): void {
         payer: account.contractId,
         amount: toStroops(amount.value),
         voucherId: randomVoucherId(),
-        expireAt: offlineExpireAt(seen.sequence, elapsedSeconds, lifetimeLedgers),
+        expireAt: offlineExpireAt(config, seen.sequence, elapsedSeconds, lifetimeLedgers),
       };
       const entry = await signVoucher(config, voucher, randomNonce(), passkeySigner(chain));
       const payload = encodeVoucher(config, entry);
@@ -258,7 +256,7 @@ export function startPayerScreen(): void {
       // The service takes the entry, and the payload carries the prefix in
       // front of it. The library wrote both, and it reads both back.
       const bytes = Uint8Array.from(window.atob(voucher.payloadBase64), (c) => c.charCodeAt(0));
-      const decoded = decodeVoucher(voucherConfig(chain), bytes);
+      const decoded = decodeVoucher(TESTNET_CONFIGS, bytes);
       const reply = await submitRedeem(decoded.entry.toXDR('base64'), account.contractId);
       const box = make('div', `result result-${reply.outcome === 'SUCCESS' ? 'good' : 'bad'}`);
       box.append(
@@ -295,6 +293,6 @@ export function startPayerScreen(): void {
     void mintVoucher();
   });
 
-  amount.max = (CONTRACT_MAX_AMOUNT_STROOPS / STROOPS_PER_XLM).toString();
+  amount.max = (TESTNET_XLM_CONFIG.maxAmount / STROOPS_PER_XLM).toString();
   showList();
 }

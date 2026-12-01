@@ -3,8 +3,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { strict as assert } from 'node:assert';
 import { after, test } from 'node:test';
-import { nativeToScVal } from '@stellar/stellar-sdk';
+import { Contract, nativeToScVal } from '@stellar/stellar-sdk';
 import type { rpc } from '@stellar/stellar-sdk';
+import { TESTNET_CONFIGS, TESTNET_USDC_CONFIG, TESTNET_XLM_CONFIG } from '@senet/core';
 import { REDEEMED_TOPIC } from '../src/events.js';
 import type { RedemptionMessage } from '../src/events.js';
 import { addRedemption, findRedemption, readFromChain, readStore } from '../src/redemptions.js';
@@ -35,6 +36,8 @@ function message(eventId: string, voucherId: string): RedemptionMessage {
     payer: PAYER,
     recipient: MERCHANT,
     amount: '5000000',
+    contract_id: TESTNET_USDC_CONFIG.contractId,
+    asset_code: TESTNET_USDC_CONFIG.assetCode,
     expire_at: 4494629,
     tx_hash: `hash-of-${eventId}`,
     ledger: 4494450,
@@ -44,12 +47,17 @@ function message(eventId: string, voucherId: string): RedemptionMessage {
 }
 
 /** One event, as the network returns it after the SDK parsed it. */
-function event(id: string, voucherId: bigint): rpc.Api.EventResponse {
+function event(
+  id: string,
+  voucherId: bigint,
+  contractId: string = TESTNET_XLM_CONFIG.contractId,
+): rpc.Api.EventResponse {
   return {
     id,
     type: 'contract',
     ledger: 4494450,
     ledgerClosedAt: '2026-09-04T04:23:57Z',
+    contractId: new Contract(contractId),
     transactionIndex: 5,
     operationIndex: 0,
     inSuccessfulContractCall: true,
@@ -131,16 +139,43 @@ test('the reader drops a record that no longer fits the shape', () => {
   assert.deepEqual(readStore(path), []);
 });
 
+test('a record from before the second asset reads as an XLM redemption on the XLM contract', () => {
+  // The record on disk carries neither the contract nor the asset, as every
+  // record did before the service accepted USDC.
+  const path = storePath();
+  const { contract_id: _contract, asset_code: _asset, ...old } = message('e1', '111');
+  writeFileSync(path, `${JSON.stringify({ redemptions: [old] })}\n`);
+  assert.deepEqual(readStore(path), [
+    { ...old, contract_id: TESTNET_XLM_CONFIG.contractId, asset_code: 'XLM' },
+  ]);
+  assert.equal(findRedemption(path, '111', 'hash-of-e1')?.asset_code, 'XLM');
+});
+
+test('a record that names only one of the two new fields does not fit', () => {
+  const path = storePath();
+  const { asset_code: _asset, ...half } = message('e1', '111');
+  writeFileSync(path, `${JSON.stringify({ redemptions: [half] })}\n`);
+  assert.deepEqual(readStore(path), []);
+});
+
 test('the chain decides what a redemption says, and not the caller', async () => {
   const server = chain([event('e1', 111n)]);
-  const fromChain = await readFromChain(server, 'C1', { eventId: 'e1', ledger: 4494450 });
+  const fromChain = await readFromChain(server, TESTNET_CONFIGS, { eventId: 'e1', ledger: 4494450 });
   // The caller's own account of the payment never reaches the store. These
   // values come from the event, and they differ from the ones a caller sent.
   assert.equal(fromChain?.tx_hash, 'chain-hash-e1');
   assert.equal(fromChain?.voucher_id, '111');
+  assert.equal(fromChain?.asset_code, 'XLM');
+});
+
+test('the chain read finds a USDC redemption and names its asset', async () => {
+  const server = chain([event('e1', 111n), event('e2', 222n, TESTNET_USDC_CONFIG.contractId)]);
+  const fromChain = await readFromChain(server, TESTNET_CONFIGS, { eventId: 'e2', ledger: 4494450 });
+  assert.equal(fromChain?.contract_id, TESTNET_USDC_CONFIG.contractId);
+  assert.equal(fromChain?.asset_code, 'USDC');
 });
 
 test('a pointer to an event that the chain does not hold gives nothing', async () => {
   const server = chain([event('e1', 111n)]);
-  assert.equal(await readFromChain(server, 'C1', { eventId: 'e2', ledger: 4494450 }), null);
+  assert.equal(await readFromChain(server, TESTNET_CONFIGS, { eventId: 'e2', ledger: 4494450 }), null);
 });

@@ -59,6 +59,26 @@ export class NetworkMismatchError extends VoucherError {
 }
 
 /**
+ * The entry authorizes a voucher contract that the reader does not accept.
+ *
+ * The contract address inside the signed entry selects the asset. A reader
+ * that accepted any contract would take a code for a contract that moves
+ * another asset, or nothing. The refusal comes before any network request.
+ */
+export class UnknownContractError extends VoucherError {
+  constructor(
+    readonly contractId: string,
+    readonly accepted: readonly string[],
+  ) {
+    super(
+      'UnknownContractError',
+      `the voucher is for contract ${contractId}, and this reader accepts only ` +
+        `${accepted.join(', ')}. Do not accept this code.`,
+    );
+  }
+}
+
+/**
  * The entry does not carry CAP-71 address-bound credentials.
  *
  * A legacy `ADDRESS` credential signs a preimage that does not name the
@@ -128,9 +148,9 @@ export class AmountWindowError extends VoucherError {
   ) {
     super(
       'AmountWindowError',
-      `the voucher carries ${amount} stroops and the contract accepts 1 to ` +
-        `${maxAmount}. The contract would refuse the redeem after the payer ` +
-        `signed it.`,
+      `the voucher carries ${amount} of the token's smallest unit and the ` +
+        `contract accepts 1 to ${maxAmount}. The contract would refuse the ` +
+        `redeem after the payer signed it.`,
     );
   }
 }
@@ -215,6 +235,7 @@ export const VOUCHER_ERROR_NAMES = [
   'VoucherFormatError',
   'PayloadVersionError',
   'NetworkMismatchError',
+  'UnknownContractError',
   'CredentialTypeError',
   'DeadlineMismatchError',
   'ExpiryWindowError',

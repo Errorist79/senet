@@ -1,6 +1,6 @@
 # Senet security note
 
-Senet is a testnet application for native XLM. It has no external security audit and no mainnet deployment.
+Senet is a testnet application for XLM and testnet USDC. It has no external security audit and no mainnet deployment.
 The [protocol note](protocol.md) specifies the voucher and its signed fields.
 
 The payer trusts the application that requests a passkey signature.
@@ -15,7 +15,7 @@ The Rust tests below reside in [the contract suite](../contracts/senet-voucher/s
 
 | Threat | Control and remaining limit | Test |
 |---|---|---|
-| A person copies a voucher. | The amount cap limits one voucher to 100 XLM. The deadline limits its life. A successful void consumes its nonce. A copier can still redeem first. | `real_signature_redeems_to_a_late_bound_recipient` demonstrates the bearer property. `amount_over_cap_is_rejected` checks the cap. `void_with_a_real_signature_consumes_the_nonce` checks the void. |
+| A person copies a voucher. | The amount cap limits one voucher to 100 XLM on the XLM contract, and to 100 USDC on the USDC contract. The deadline limits its life. A successful void consumes its nonce. A copier can still redeem first. | `real_signature_redeems_to_a_late_bound_recipient` demonstrates the bearer property. `amount_over_cap_is_rejected` checks the cap. `void_with_a_real_signature_consumes_the_nonce` checks the void. |
 | A submitter uses the same signed entry twice. | The host refuses a consumed nonce. The contract stores no individual voucher state. A new signature with a fresh nonce can reuse an identifier. | `same_signed_entry_cannot_be_used_twice`; `the_same_voucher_id_pays_again_under_a_fresh_nonce`. |
 | A fee payer alters the transaction. | The signature fixes the payer, amount, identifier, deadline and call tree. It deliberately leaves the recipient free. The merchant must trust the fee payer for the destination. | `signed_amount_cannot_be_changed_by_the_submitter`; `submitter_cannot_change_expire_at`; `submitter_cannot_change_the_voucher_id`; `submitter_cannot_change_the_payer`. `real_signature_redeems_to_a_late_bound_recipient` demonstrates the recipient limit. |
 | A merchant names a muxed recipient (`M`, or the protocol 30 `W`). | The contract takes a plain `Address`, and the host refuses a muxed one. The library refuses it first with `RecipientAddressError`, on the redeem path and on the SEP-7 payment path, before any network request. | [Voucher tests](../packages/core/test/voucher.test.ts): `redeem refuses a recipient that cannot hold a balance, and names its kind`. [Route tests](../server/test/routes.test.ts): `the service names a muxed recipient RecipientAddressError`; `the service names a muxed payment destination RecipientAddressError`. |
@@ -23,7 +23,9 @@ The Rust tests below reside in [the contract suite](../contracts/senet-voucher/s
 | A wallet reads a testnet request as a public network request. | Every request that the service signs carries `network_passphrase`, and the signature covers it. The library refuses to build a request without a network. The application refuses a request for another network. It reads a request without a network as public, as SEP-7 defines. Senet does not control how another wallet reads the field. A wallet that ignores the field can send real funds on the public network to an address that nobody can spend from. Observation: on 2026-10-04, LOBSTR scanned a request that named the test network. LOBSTR showed the native asset contract of the public network, and then it reported a failed transaction. | [SEP-7 tests](../packages/core/test/sep7.test.ts): `the builder refuses a request that names no network`; `a request with no network is for the public network`; `the signature covers the network`. [Payee route tests](../server/test/payee.test.ts): `the request names the network that the service runs on`. The `no-network` and `public-network` cases of [the scan check](../deploy/scan-check.mjs) feed both faults to the deployed payee screen. No test exercises another wallet. The LOBSTR observation is one manual scan by one person. It is not a test, and it says nothing about other wallets. |
 | The payer estimates the wrong ledger. | The contract rejects past deadlines and remaining life above its cap. The merchant requires six remaining ledgers. An estimate can err in either direction. | `expire_at_in_the_past_is_rejected`; `expire_at_one_past_the_cap_is_rejected`; `expire_at_equal_to_current_ledger_is_still_valid`. [Ledger tests](../packages/core/test/ledger.test.ts): `an offline deadline is the estimate plus the lifetime`; `a voucher at the limit passes and a shorter one does not`. These check arithmetic and boundaries, not clock accuracy. |
 | A hostile symbol reaches the decoder and XDR reader. | `zxing-wasm` 3.1.3 uses WebAssembly, with its bytes inside the application bundle. The reader checks the prefix, XDR, credential arm, root call and equal deadlines. It does not verify the signature. The payee screen gives the decoded text to the SEP-7 parser only when the text starts with `web+stellar:`. | [Hostile-input tests](../packages/core/test/hostile.test.ts): `the reader refuses correct framing around something else`; `the reader refuses an entry with legacy credentials`; `the reader refuses or reads whole a voucher with mutated bytes`. These start with bytes, not malformed images. They permit structurally valid mutations to decode. |
-| A caller sends hostile HTTP input. | The service checks JSON shape, required fields and entry XDR. It runs `readVoucher` before network work. HTTP is a separate input boundary from the camera. | [Route tests](../server/test/routes.test.ts): `the service refuses a body that is a JSON array`; `the service refuses an entry that is not base64 XDR`; `the service names deadlines that disagree DeadlineMismatchError`; `the service names an entry for another contract VoucherFormatError`. |
+| A caller sends hostile HTTP input. | The service checks JSON shape, required fields and entry XDR. It runs `readVoucher` before network work. HTTP is a separate input boundary from the camera. | [Route tests](../server/test/routes.test.ts): `the service refuses a body that is a JSON array`; `the service refuses an entry that is not base64 XDR`; `the service names deadlines that disagree DeadlineMismatchError`. |
+| A person presents a code for a contract that is not on the list. Such a contract can move another asset, or nothing, under the name of Senet. | The contract address inside the signed entry selects the asset. The library accepts only the listed contracts, and it refuses any other with `UnknownContractError` before any network request. The service applies the same list on `POST /api/redeem` and answers 400 with that code, before it simulates. A listed contract still trusts the token contract that its initializer named. | [Payload tests](../packages/core/test/payload.test.ts): `a code for a contract that is not on the list raises UnknownContractError`. [Configuration tests](../packages/core/test/config.test.ts): `the list refuses a contract that it does not hold, and names the list`. [Route tests](../server/test/routes.test.ts): `the service names an entry for a contract that it does not accept UnknownContractError`. |
+| A merchant names a classic recipient (`G`) that holds no authorized USDC trustline. The simulation then fails, and the refusal does not say why. | For a classic asset and a `G` recipient, the service reads the trustline from Horizon before it simulates. No trustline gives 400 `RECIPIENT_NO_TRUSTLINE`. A trustline that the issuer did not authorize gives 400 `RECIPIENT_TRUSTLINE_NOT_AUTHORIZED`. `POST /api/pay` applies the same rule. XLM and a contract recipient (`C`) need no trustline, so the rule does not apply to them. When Horizon does not answer, the check refuses nothing and the simulation judges the transfer, so no fee is paid for a failed transfer. The issuer can still revoke a trustline between the check and the submission. | [Trustline tests](../server/test/trustline.test.ts): `the check refuses a G recipient with no USDC trustline as RECIPIENT_NO_TRUSTLINE`; `the check refuses a trustline without the issuer authorization, with its own code`; `a contract recipient skips the check and the read`; `the native asset skips the check and the read`; `a reader that fails refuses nothing, and the simulation judges the transfer`. [Route tests](../server/test/routes.test.ts): `a signed USDC voucher passes every check before the network, up to the trustline`; `the payment route refuses USDC to an account with no trustline, before the network`. The USDC evidence run checks the same trustlines before its first submission. |
 | A caller drains fee-payer funds through requests. | The service compares the whole assembled fee with a ceiling before it signs. Request budgets limit bursts per client address. These controls do not impose a global spend budget. | [Fee-payer tests](../server/test/feepayer.test.ts): `the redeem ceiling sits above a redeem and below the channel floor`; `a redeem never spends what a deployment costs`. These compare constants. [Route tests](../server/test/routes.test.ts): `the budget on a paying route refuses a burst`. |
 | A caller fabricates a payment confirmation. | The service reads the referenced event from RPC and uses the event's fields. It does not accept payment terms from the webhook caller. The RPC and service remain trusted. | [Redemption tests](../server/test/redemptions.test.ts): `the chain decides what a redemption says, and not the caller`; `a pointer to an event that the chain does not hold gives nothing`. |
 
@@ -46,7 +48,7 @@ Isolation does not prevent the decoder from returning wrong bytes or consuming e
 The format checks do not prove that an arbitrary wrong output lacks a valid structure.
 Enforcing simulation and execution on chain check the payer's authorization after decode.
 
-## Eight remaining limits
+## Nine remaining limits
 
 1. A code is a bearer instrument. A copier can redeem a copy taken inside its lifetime. The cap and void limit this risk but do not remove it.
 2. Consistency between the two expiration values is the client's responsibility. The contract cannot see the signature expiration ledger.
@@ -56,6 +58,7 @@ Enforcing simulation and execution on chain check the payer's authorization afte
 6. The project did not test passkeys synchronized from another device.
 7. A payment request names its network, and Senet cannot make another wallet obey that field. LOBSTR did not obey it in one scan on 2026-10-04.
 8. Rent depends on the total state size of testnet, which Senet does not control.
+9. The testnet USDC issuer has `auth_revocable` set. The issuer can therefore freeze the trustline of any holder, payer or recipient, and Senet cannot prevent that.
 
 The third limit describes the service path. A caller that bypasses simulation can submit a failing transaction and pay its fee.
 The fourth limit uses the application's approximate twelve-hour maximum. Actual expiry depends on ledger progress.
@@ -93,15 +96,20 @@ The rent rate grows with the live state size of testnet.
 On 4 October 2026 it was 5,403 stroops per KB. The network setting `rentFee1KbSorobanStateSizeHigh` is 10,000.
 On that day a deployment cost 6,644,266 stroops, above the ceiling of 5,000,000 that applied then, so the service refused every new passkey account.
 
+Those measurements cover XLM requests only. The service applies the same ceilings to a USDC request.
+A USDC redemption moves a classic asset, so its footprint holds trustline entries where an XLM redemption holds account entries.
+`deploy/verify.mjs` therefore simulates an ed25519 redemption on the USDC contract as well, against the same ceiling.
+
 The passkey ceiling covers a wallet that sat idle for as long as the network keeps it.
 Such a wallet extends its own instance and signer to the maximum TTL in its next request.
 A lower ceiling would refuse that request. The extension would then stay undone, and every later request of that wallet would fail the same way.
 The ceiling covers one account's own instance and signer. It never covers the shared wallet code.
 
 No ceiling covers an extension of shared contract code. Each such extension costs more than 100 million stroops.
-A timer extends the voucher contract and the shared wallet code before a user request has to.
+A timer extends the instance of each voucher contract, the shared voucher code and the shared wallet code before a user request has to.
+The XLM contract and the USDC contract run the same Wasm, so they share one voucher code entry.
 `deploy/verify.mjs` fails when the timer falls behind.
-It also fails when a simulated deployment or ed25519 redemption passes 75 percent of its ceiling.
+It also fails when a simulated deployment, or an ed25519 redemption on either voucher contract, passes 75 percent of its ceiling.
 
 The service allows 12 requests per client address in each 60-second window on routes that can spend fees.
 The process holds these counters in memory. A restart clears them, and callers with multiple addresses can obtain separate budgets.

@@ -1,17 +1,33 @@
-import { networkTag } from '@senet/core';
+import { networkOf, networkTag } from '@senet/core';
+import type { VoucherConfig } from '@senet/core';
 import { MIN_CHANNEL_BALANCE_STROOPS } from '../constants.js';
 import { readBalance } from '../balance.js';
 import { readListenerState } from '../events.js';
 import type { ListenerState } from '../events.js';
 import type { RouteContext } from './router.js';
-import { requireParameter } from './transport.js';
+import { requireAsset, requireParameter } from './transport.js';
+
+/**
+ * One accepted voucher contract, as the application reads it.
+ *
+ * A limit travels as decimal text, because a 128 bit amount does not fit in a
+ * JSON number.
+ */
+export interface ContractReply {
+  readonly assetCode: string;
+  /** The issuer of a classic asset, or `null` for the native asset. */
+  readonly assetIssuer: string | null;
+  readonly contractId: string;
+  readonly tokenId: string;
+  /** The largest voucher that the contract accepts, in the smallest unit of its token. */
+  readonly maxAmount: string;
+  readonly maxTtlLedgers: number;
+}
 
 /** What the application needs to know about the chain that it talks to. */
 export interface ConfigReply {
   readonly network: string;
   readonly networkTag: string;
-  readonly contractId: string;
-  readonly tokenId: string;
   readonly rpcUrl: string;
   /** The smart account code that a new passkey account runs. */
   readonly walletWasmHash: string;
@@ -24,6 +40,8 @@ export interface ConfigReply {
    * finds it as a refused registration.
    */
   readonly rpId: string;
+  /** The accepted voucher contracts, XLM first. */
+  readonly contracts: readonly ContractReply[];
 }
 
 /** The latest ledger that the service saw. */
@@ -35,13 +53,22 @@ export interface LedgerReply {
   readonly readAtIso: string;
 }
 
-/** One address's balance of the configured token. */
+/** One address's balance of one asset. */
 export interface BalanceReply {
   readonly address: string;
-  /** Stroops, or null when the network does not know the address. */
-  readonly balanceStroops: string | null;
+  readonly assetCode: string;
+  /** The smallest unit of the asset, or null when the address holds no balance entry. */
+  readonly amount: string | null;
   /** Where the value came from, so a caller can report it. */
   readonly source: string;
+}
+
+/** The limits that one contract held when the service started. */
+export interface ContractStatus {
+  readonly contractId: string;
+  readonly assetCode: string;
+  readonly maxAmount: string;
+  readonly maxTtlLedgers: number;
 }
 
 /** What an operator watches. */
@@ -49,8 +76,8 @@ export interface StatusReply {
   readonly channels: Record<string, string | null>;
   readonly lowChannels: readonly string[];
   readonly minChannelBalanceStroops: string;
-  readonly maxTtlLedgers: number | null;
-  readonly maxAmountStroops: string | null;
+  /** The on-chain limits of each accepted contract, or nothing before the service starts. */
+  readonly contracts: readonly ContractStatus[];
   /**
    * What the listener's own file says.
    *
@@ -61,22 +88,34 @@ export interface StatusReply {
   readonly listener: ListenerState;
 }
 
+/** One accepted contract in the shape that the configuration route returns. */
+export function contractReply(voucher: VoucherConfig): ContractReply {
+  return {
+    assetCode: voucher.assetCode,
+    assetIssuer: voucher.assetIssuer,
+    contractId: voucher.contractId,
+    tokenId: voucher.tokenId,
+    maxAmount: voucher.maxAmount.toString(),
+    maxTtlLedgers: voucher.maxTtlLedgers,
+  };
+}
+
 /**
  * The chain identities.
  *
  * The application reads these once and it holds no copy of its own. The
- * service is therefore the one place that names the contract and the network.
+ * service is therefore the one place that names the contracts and the network.
  */
 export function configRoute(context: RouteContext): ConfigReply {
-  const { voucher } = context.config;
+  const { vouchers } = context.config;
+  const network = networkOf(vouchers);
   return {
-    network: voucher.network,
-    networkTag: networkTag(voucher.network),
-    contractId: voucher.contractId,
-    tokenId: voucher.tokenId,
+    network,
+    networkTag: networkTag(network),
     rpcUrl: context.config.rpcUrl,
     walletWasmHash: context.config.walletWasmHash,
     rpId: context.config.rpId,
+    contracts: vouchers.map(contractReply),
   };
 }
 
@@ -96,29 +135,33 @@ export async function ledgerRoute(context: RouteContext): Promise<LedgerReply> {
 }
 
 /**
- * One address's balance.
+ * One address's balance of one accepted asset.
  *
  * A classic account and a smart account keep their balances in different
  * places. This route answers for both kinds. A person who holds a passkey
  * account does not need to know which kind it is.
+ *
+ * The caller names the asset. A default would show a person the balance of
+ * one asset beside an amount in another.
  */
 export async function balanceRoute(
   context: RouteContext,
   url: URL,
 ): Promise<BalanceReply> {
   const address = requireParameter(url, 'address');
-  const balance = await readBalance(context.config, context.server, address);
+  const voucher = requireAsset(context.config.vouchers, requireParameter(url, 'asset'));
+  const balance = await readBalance(context.config.horizonUrl, context.server, voucher, address);
   return {
     address,
-    balanceStroops: balance.stroops === null ? null : balance.stroops.toString(),
+    assetCode: voucher.assetCode,
+    amount: balance.amount === null ? null : balance.amount.toString(),
     source: balance.source,
   };
 }
 
-/** The channel balances, the ones under the floor, and the contract limits. */
+/** The channel balances, the ones under the floor, and the limits of each contract. */
 export async function statusRoute(context: RouteContext): Promise<StatusReply> {
   const balances = await context.feePayer.balances();
-  const limits = context.feePayer.contractLimits;
   return {
     channels: Object.fromEntries(
       Object.entries(balances).map(([address, stroops]) => [
@@ -128,8 +171,12 @@ export async function statusRoute(context: RouteContext): Promise<StatusReply> {
     ),
     lowChannels: await context.feePayer.lowChannels(),
     minChannelBalanceStroops: MIN_CHANNEL_BALANCE_STROOPS.toString(),
-    maxTtlLedgers: limits === null ? null : limits.maxTtlLedgers,
-    maxAmountStroops: limits === null ? null : limits.maxAmountStroops.toString(),
+    contracts: (context.feePayer.contractLimits ?? []).map(({ config, limits }) => ({
+      contractId: config.contractId,
+      assetCode: config.assetCode,
+      maxAmount: limits.maxAmount.toString(),
+      maxTtlLedgers: limits.maxTtlLedgers,
+    })),
     listener: readListenerState(context.config.listenerStatePath),
   };
 }

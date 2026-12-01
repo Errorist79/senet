@@ -5,7 +5,10 @@
 // ledger. It mints one voucher for each redemption, runs a sequential batch and
 // then a concurrent batch, and archives every transaction.
 //
-// Run it with `node scripts/run-load-check.mjs`.
+// Run it with `node scripts/run-load-check.mjs`. Add `--asset USDC` to drive
+// the USDC contract. That run writes its own tree, and each row name carries
+// the prefix `usdc-`. The payer then needs USDC, and the merchant needs a USDC
+// trustline. `scripts/usdc-setup.mjs` puts both in place.
 //
 // The throughput rule is that one channel account serves one transaction per
 // ledger, so the pool size sets the throughput. The two batches show both sides
@@ -19,18 +22,24 @@
 // finish when the two disagree.
 
 import { Keypair, rpc } from '@stellar/stellar-sdk';
-import { LIFETIMES, ed25519Signer, randomNonce, randomVoucherId, signVoucher } from '@senet/core';
+import {
+  LIFETIMES, configForAsset, ed25519Signer, randomNonce, randomVoucherId, signVoucher,
+} from '@senet/core';
 import { FeePayer, readConfig } from '@senet/server';
 import {
   ENDPOINTS, LOAD_CHECK_DIR, archiveManifest, deriveLoadClaims, loadEnv, requireEnv, writeManifest,
 } from './evidence-set.mjs';
+import { ASSET_FLAG, DEFAULT_ASSET, ROW_PREFIX, takeAsset } from './evidence-assets.mjs';
 
 /** Redemptions that run one after another, through one channel. */
 const SEQUENTIAL_COUNT = 20;
 /** Redemptions that run at the same time, through one channel each. */
 const CONCURRENT_COUNT = 5;
-/** The value of each voucher in stroops, which is 0.1 XLM. */
-const AMOUNT_STROOPS = 1_000_000n;
+/**
+ * The value of each voucher in the smallest unit of its asset. That is 0.1 XLM
+ * or 0.1 USDC, because both assets carry seven decimal places.
+ */
+const AMOUNT = 1_000_000n;
 /** The lifetime of each voucher. The run finishes long before it passes. */
 const LIFETIME_LEDGERS = LIFETIMES['15m'];
 
@@ -40,7 +49,7 @@ function label(batch, index, total) {
 }
 
 /**
- * Every row that this command produces.
+ * Every row that an XLM run of this command produces.
  *
  * This list comes from the same counts and the same names that the run itself
  * uses. A change to either therefore reaches the list, and nobody has to
@@ -51,30 +60,42 @@ export const PRODUCED_ROWS = Object.freeze([
   ...Array.from({ length: CONCURRENT_COUNT }, (_, i) => label('concurrent', i, CONCURRENT_COUNT)),
 ]);
 
+const { assetCode, rest: args } = takeAsset(process.argv.slice(2));
+/** The prefix that keeps the rows of one asset apart from the rows of another. */
+const prefix = ROW_PREFIX[assetCode];
+
 // Answer what this command produces before it reads a key or opens a socket.
 // A reader who cloned the repository and set nothing up still gets an answer,
 // which is the whole point of the question.
-if (process.argv.includes('--list')) {
-  for (const name of PRODUCED_ROWS) console.log(name);
+if (args.includes('--list')) {
+  for (const name of PRODUCED_ROWS) console.log(`${prefix}${name}`);
   process.exit(0);
 }
+if (args.length > 0) throw new Error(`unknown argument: ${args[0]}`);
+
+/**
+ * The tree of this run. A tree holds one contract, so each asset has its own.
+ * The XLM tree keeps the path that it had before the USDC contract existed.
+ */
+const treeDir = assetCode === DEFAULT_ASSET ? LOAD_CHECK_DIR : `${LOAD_CHECK_DIR}-${assetCode.toLowerCase()}`;
 
 loadEnv();
 const config = readConfig();
+const voucherConfig = configForAsset(config.vouchers, assetCode);
 const payer = Keypair.fromSecret(requireEnv('PAYER_SECRET'));
 // A merchant receives an amount and signs nothing, so it is an address.
 const recipient = requireEnv('MERCHANT_ADDRESS');
-const signPayer = ed25519Signer(config.voucher, payer.secret());
+const signPayer = ed25519Signer(voucherConfig, payer.secret());
 
 /** Mint and sign one voucher, as a payer with no network does. */
 async function mint(expireAt) {
   const voucher = {
     payer: payer.publicKey(),
-    amount: AMOUNT_STROOPS,
+    amount: AMOUNT,
     voucherId: randomVoucherId(),
     expireAt,
   };
-  return signVoucher(config.voucher, voucher, randomNonce(), signPayer);
+  return signVoucher(voucherConfig, voucher, randomNonce(), signPayer);
 }
 
 /** What each batch of the run shows, as the row of every member states it. */
@@ -110,7 +131,7 @@ const feePayer = await new FeePayer(config).start();
 const latest = await server.getLatestLedger();
 const expireAt = latest.sequence + LIFETIME_LEDGERS;
 
-console.log(`contract   ${config.voucher.contractId}`);
+console.log(`contract   ${voucherConfig.contractId}, which moves ${voucherConfig.assetCode}`);
 console.log(`channels   ${feePayer.addresses.length}`);
 console.log(`ledger     ${latest.sequence}, expire_at ${expireAt}\n`);
 
@@ -126,7 +147,7 @@ for (const [index, entry] of sequentialEntries.entries()) {
   if (result.outcome !== 'SUCCESS') {
     throw new Error(`sequential ${index + 1}: the service returned ${result.outcome}`);
   }
-  const name = label('sequential', index, SEQUENTIAL_COUNT);
+  const name = `${prefix}${label('sequential', index, SEQUENTIAL_COUNT)}`;
   rows.push(row(name, 'sequential', result));
   console.log(`${name.padEnd(14)} ${result.outcome} ${result.hash}`);
 }
@@ -143,17 +164,19 @@ for (const [index, result] of concurrentResults.entries()) {
   if (result.outcome !== 'SUCCESS') {
     throw new Error(`concurrent ${index + 1}: the service returned ${result.outcome}`);
   }
-  const name = label('concurrent', index, CONCURRENT_COUNT);
+  const name = `${prefix}${label('concurrent', index, CONCURRENT_COUNT)}`;
   rows.push(row(name, 'concurrent', result));
   console.log(`${name.padEnd(14)} ${result.outcome} ${result.hash}`);
 }
 
 const concurrentLedgers = new Set(concurrentResults.map((result) => result.ledger));
 const manifest = {
-  network: config.voucher.network,
-  contractId: config.voucher.contractId,
+  network: voucherConfig.network,
+  contractId: voucherConfig.contractId,
+  assetCode,
   producedAt: new Date().toISOString(),
   producedBy: 'scripts/run-load-check.mjs',
+  producedArgs: assetCode === DEFAULT_ASSET ? [] : [ASSET_FLAG, assetCode],
   summary: {
     sequential: SEQUENTIAL_COUNT,
     concurrent: CONCURRENT_COUNT,
@@ -163,15 +186,15 @@ const manifest = {
   },
   rows,
 };
-writeManifest(LOAD_CHECK_DIR, manifest);
+writeManifest(treeDir, manifest);
 
 console.log('\narchiving');
-const incomplete = await archiveManifest(LOAD_CHECK_DIR, manifest, ENDPOINTS);
+const incomplete = await archiveManifest(treeDir, manifest, ENDPOINTS);
 if (incomplete > 0) {
   throw new Error(`${incomplete} row(s) carry no meta, so the archive is not durable`);
 }
 
-const { derived, problems } = deriveLoadClaims(LOAD_CHECK_DIR, manifest);
+const { derived, problems } = deriveLoadClaims(treeDir, manifest);
 console.log('\nderived from the archive');
 console.log(`  ${derived.successful} of ${manifest.rows.length} rows succeeded`);
 console.log(`  sequential: ${derived.sequential.rows} rows, `

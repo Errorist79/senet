@@ -2,8 +2,6 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   AmountWindowError,
-  CONTRACT_MAX_AMOUNT_STROOPS,
-  CONTRACT_MAX_TTL_LEDGERS,
   DEFAULT_LIFETIME_LEDGERS,
   ExpiryWindowError,
   LEDGER_ESTIMATE_MARGIN_LEDGERS,
@@ -12,6 +10,8 @@ import {
   LIFETIMES,
   MIN_REMAINING_LEDGERS,
   RemainingLifeError,
+  TESTNET_CONFIGS,
+  TESTNET_XLM_CONFIG,
   assertAmount,
   assertLifetime,
   assertRemainingLife,
@@ -42,59 +42,80 @@ test('the safety margin is zero', () => {
 });
 
 test('an offline deadline is the estimate plus the lifetime', () => {
-  assert.equal(offlineExpireAt(5000, 0, LIFETIMES['15m']), 5000 + LIFETIMES['15m']);
-  assert.equal(offlineExpireAt(5000, 0, DEFAULT_LIFETIME_LEDGERS), 5180);
+  const config = TESTNET_XLM_CONFIG;
+  assert.equal(offlineExpireAt(config, 5000, 0, LIFETIMES['15m']), 5000 + LIFETIMES['15m']);
+  assert.equal(offlineExpireAt(config, 5000, 0, DEFAULT_LIFETIME_LEDGERS), 5180);
 });
 
-test('the longest lifetime on offer is the contract ceiling', () => {
-  assert.equal(CONTRACT_MAX_TTL_LEDGERS, LIFETIMES['12h']);
-  assert.equal(assertLifetime(CONTRACT_MAX_TTL_LEDGERS), CONTRACT_MAX_TTL_LEDGERS);
-});
-
-test('every lifetime on offer passes the window check', () => {
-  for (const ledgers of Object.values(LIFETIMES)) {
-    assert.equal(assertLifetime(ledgers), ledgers);
+test('the longest lifetime on offer is the ceiling of each contract', () => {
+  for (const config of TESTNET_CONFIGS) {
+    assert.equal(config.maxTtlLedgers, LIFETIMES['12h']);
+    assert.equal(assertLifetime(config, config.maxTtlLedgers), config.maxTtlLedgers);
   }
 });
 
-test('a lifetime past the ceiling raises ExpiryWindowError', () => {
-  assert.throws(
-    () => assertLifetime(CONTRACT_MAX_TTL_LEDGERS + 1),
-    (error: unknown) => {
-      assert.ok(error instanceof ExpiryWindowError);
-      assert.equal(error.maxLifetimeLedgers, CONTRACT_MAX_TTL_LEDGERS);
-      return true;
-    },
-  );
-  assert.throws(() => offlineExpireAt(5000, 0, CONTRACT_MAX_TTL_LEDGERS + 1), ExpiryWindowError);
+test('every lifetime on offer passes the window check of each contract', () => {
+  for (const config of TESTNET_CONFIGS) {
+    for (const ledgers of Object.values(LIFETIMES)) {
+      assert.equal(assertLifetime(config, ledgers), ledgers);
+    }
+  }
+});
+
+test('a lifetime past the ceiling of a contract raises ExpiryWindowError', () => {
+  for (const config of TESTNET_CONFIGS) {
+    assert.throws(
+      () => assertLifetime(config, config.maxTtlLedgers + 1),
+      (error: unknown) => {
+        assert.ok(error instanceof ExpiryWindowError);
+        assert.equal(error.maxLifetimeLedgers, config.maxTtlLedgers);
+        return true;
+      },
+    );
+    assert.throws(
+      () => offlineExpireAt(config, 5000, 0, config.maxTtlLedgers + 1),
+      ExpiryWindowError,
+    );
+  }
 });
 
 test('a lifetime of zero or less raises ExpiryWindowError', () => {
-  assert.throws(() => assertLifetime(0), ExpiryWindowError);
-  assert.throws(() => assertLifetime(-1), ExpiryWindowError);
-  assert.throws(() => assertLifetime(1.5), ExpiryWindowError);
+  const config = TESTNET_XLM_CONFIG;
+  assert.throws(() => assertLifetime(config, 0), ExpiryWindowError);
+  assert.throws(() => assertLifetime(config, -1), ExpiryWindowError);
+  assert.throws(() => assertLifetime(config, 1.5), ExpiryWindowError);
 });
 
-test('an amount at the cap passes', () => {
-  assert.equal(assertAmount(CONTRACT_MAX_AMOUNT_STROOPS), CONTRACT_MAX_AMOUNT_STROOPS);
-  assert.equal(assertAmount(1n), 1n);
+test('an amount at the cap of each contract passes', () => {
+  for (const config of TESTNET_CONFIGS) {
+    assert.equal(assertAmount(config, config.maxAmount), config.maxAmount);
+    assert.equal(assertAmount(config, 1n), 1n);
+  }
 });
 
-test('an amount one stroop above the cap raises AmountWindowError', () => {
-  assert.throws(
-    () => assertAmount(CONTRACT_MAX_AMOUNT_STROOPS + 1n),
-    (error: unknown) => {
-      assert.ok(error instanceof AmountWindowError);
-      assert.equal(error.amount, CONTRACT_MAX_AMOUNT_STROOPS + 1n);
-      assert.equal(error.maxAmount, CONTRACT_MAX_AMOUNT_STROOPS);
-      return true;
-    },
-  );
+test('an amount one unit above the cap of each contract raises AmountWindowError', () => {
+  for (const config of TESTNET_CONFIGS) {
+    assert.throws(
+      () => assertAmount(config, config.maxAmount + 1n),
+      (error: unknown) => {
+        assert.ok(error instanceof AmountWindowError);
+        assert.equal(error.amount, config.maxAmount + 1n);
+        assert.equal(error.maxAmount, config.maxAmount);
+        return true;
+      },
+    );
+  }
+});
+
+test('the cap of each contract is 100 units of its asset', () => {
+  for (const config of TESTNET_CONFIGS) {
+    assert.equal(config.maxAmount, 100n * 10_000_000n, config.assetCode);
+  }
 });
 
 test('an amount of zero or below raises AmountWindowError', () => {
-  assert.throws(() => assertAmount(0n), AmountWindowError);
-  assert.throws(() => assertAmount(-1n), AmountWindowError);
+  assert.throws(() => assertAmount(TESTNET_XLM_CONFIG, 0n), AmountWindowError);
+  assert.throws(() => assertAmount(TESTNET_XLM_CONFIG, -1n), AmountWindowError);
 });
 
 test('a voucher with plenty of life left passes', () => {

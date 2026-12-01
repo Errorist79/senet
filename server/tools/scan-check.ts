@@ -21,6 +21,8 @@ import { Keypair, rpc } from '@stellar/stellar-sdk';
 import {
   LIFETIMES,
   MIN_REMAINING_LEDGERS,
+  XLM_CODE,
+  configForAsset,
   ed25519Signer,
   encodeVoucher,
   randomNonce,
@@ -66,6 +68,8 @@ function required(name: string): string {
 async function main(): Promise<void> {
   loadEnvFile();
   const config = readConfig();
+  // The application shows XLM vouchers only, so the check signs on the XLM contract.
+  const xlm = configForAsset(config.vouchers, XLM_CODE);
   const payerSecret = required('PAYER_SECRET');
   const merchant = required('MERCHANT_ADDRESS');
   const chromePath = required('CHROME_PATH');
@@ -98,12 +102,12 @@ async function main(): Promise<void> {
     expireAt: latest.sequence + LIFETIME_LEDGERS,
   };
   const entry = await signVoucher(
-    config.voucher,
+    xlm,
     voucher,
     randomNonce(),
-    ed25519Signer(config.voucher, payerSecret),
+    ed25519Signer(xlm, payerSecret),
   );
-  const payload = encodeVoucher(config.voucher, entry);
+  const payload = encodeVoucher(xlm, entry);
   const drawn = describeSymbol(payload);
 
   console.log(`origin     ${origin}`);
@@ -117,12 +121,12 @@ async function main(): Promise<void> {
     expireAt: latest.sequence + TOO_SHORT_LEDGERS,
   };
   const refusedPayload = encodeVoucher(
-    config.voucher,
+    xlm,
     await signVoucher(
-      config.voucher,
+      xlm,
       refusedVoucher,
       randomNonce(),
-      ed25519Signer(config.voucher, payerSecret),
+      ed25519Signer(xlm, payerSecret),
     ),
   );
 
@@ -143,8 +147,8 @@ async function main(): Promise<void> {
     const record = {
       ranAt: new Date().toISOString(),
       origin,
-      contractId: config.voucher.contractId,
-      network: config.voucher.network,
+      contractId: xlm.contractId,
+      network: xlm.network,
       voucherId: voucher.voucherId.toString(),
       amountStroops: voucher.amount.toString(),
       payloadBytes: payload.length,

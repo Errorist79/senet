@@ -3,16 +3,18 @@ import test from 'node:test';
 import { Address, Keypair, nativeToScVal, xdr } from '@stellar/stellar-sdk';
 import {
   AmountWindowError,
-  CONTRACT_MAX_AMOUNT_STROOPS,
   CredentialTypeError,
   DeadlineMismatchError,
   RecipientAddressError,
-  TESTNET_CONFIG,
+  TESTNET_CONFIGS,
+  TESTNET_XLM_CONFIG,
+  UnknownContractError,
   VoucherFormatError,
   buildVoucherEntry,
   ed25519Signer,
   randomNonce,
   randomVoucherId,
+  readAcceptedVoucher,
   readVoucher,
   redeemArgs,
   signVoucher,
@@ -97,8 +99,14 @@ test('the sub-invocation transfers from the payer to the contract', () => {
 
 test('a reader configured for another contract refuses the entry', () => {
   const entry = buildVoucherEntry(config, voucher, nonce);
-  const other: VoucherConfig = { ...config, contractId: TESTNET_CONFIG.tokenId };
+  const other: VoucherConfig = { ...config, contractId: TESTNET_XLM_CONFIG.tokenId };
   assert.throws(() => readVoucher(other, entry), VoucherFormatError);
+});
+
+test('a reader with a list refuses an entry for a contract that is not on it', () => {
+  const entry = buildVoucherEntry(config, voucher, nonce);
+  assert.throws(() => readAcceptedVoucher(TESTNET_CONFIGS, entry), UnknownContractError);
+  assert.equal(readAcceptedVoucher([config], entry).contractId, config.contractId);
 });
 
 test('the reader refuses an entry that authorizes another function', () => {
@@ -186,7 +194,7 @@ test('two draws differ', () => {
 });
 
 test('the builder refuses an amount that the contract would reject', () => {
-  const tooLarge = { ...voucher, amount: CONTRACT_MAX_AMOUNT_STROOPS + 1n };
+  const tooLarge = { ...voucher, amount: config.maxAmount + 1n };
   assert.throws(() => buildVoucherEntry(config, tooLarge, nonce), AmountWindowError);
   const zero = { ...voucher, amount: 0n };
   assert.throws(() => buildVoucherEntry(config, zero, nonce), AmountWindowError);

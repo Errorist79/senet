@@ -1,9 +1,9 @@
 import {
-  CONTRACT_MAX_TTL_LEDGERS,
   LEDGER_ESTIMATE_MARGIN_LEDGERS,
   LEDGER_MEAN_CLOSE_SECONDS,
   MIN_REMAINING_LEDGERS,
 } from './constants.js';
+import type { VoucherConfig } from './config.js';
 import { ExpiryWindowError, RemainingLifeError } from './errors.js';
 
 /**
@@ -22,19 +22,19 @@ export function estimateLedger(lastSeenLedger: number, elapsedSeconds: number): 
 }
 
 /**
- * Refuse a lifetime the contract will not accept.
+ * Refuse a lifetime that the contract will not accept.
  *
  * The contract compares the requested lifetime against its stored
  * `max_ttl_ledgers` and refuses a longer one. The refusal arrives after the
  * payer signed and after the merchant scanned, so the library refuses first.
  */
-export function assertLifetime(lifetimeLedgers: number): number {
+export function assertLifetime(config: VoucherConfig, lifetimeLedgers: number): number {
   if (
     !Number.isSafeInteger(lifetimeLedgers) ||
     lifetimeLedgers < 1 ||
-    lifetimeLedgers > CONTRACT_MAX_TTL_LEDGERS
+    lifetimeLedgers > config.maxTtlLedgers
   ) {
-    throw new ExpiryWindowError(lifetimeLedgers, CONTRACT_MAX_TTL_LEDGERS);
+    throw new ExpiryWindowError(lifetimeLedgers, config.maxTtlLedgers);
   }
   return lifetimeLedgers;
 }
@@ -46,11 +46,14 @@ export function assertLifetime(lifetimeLedgers: number): number {
  * One value, computed once, is what keeps the two deadlines equal.
  */
 export function offlineExpireAt(
+  config: VoucherConfig,
   lastSeenLedger: number,
   elapsedSeconds: number,
   lifetimeLedgers: number,
 ): number {
-  return estimateLedger(lastSeenLedger, elapsedSeconds) + assertLifetime(lifetimeLedgers);
+  return (
+    estimateLedger(lastSeenLedger, elapsedSeconds) + assertLifetime(config, lifetimeLedgers)
+  );
 }
 
 /**

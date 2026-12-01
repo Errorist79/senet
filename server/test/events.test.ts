@@ -3,8 +3,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { strict as assert } from 'node:assert';
 import { after, test } from 'node:test';
-import { nativeToScVal, xdr } from '@stellar/stellar-sdk';
+import { Contract, nativeToScVal, xdr } from '@stellar/stellar-sdk';
 import type { rpc } from '@stellar/stellar-sdk';
+import { TESTNET_CONFIGS, TESTNET_USDC_CONFIG, TESTNET_XLM_CONFIG, UnknownContractError } from '@senet/core';
 import {
   REDEEMED_TOPIC,
   findAgedOut,
@@ -42,13 +43,20 @@ function statePath(): string {
   return join(work, `listener-${files}.json`);
 }
 
-/** One event, as the network hands it over. */
-function event(id: string, voucherId: bigint, payer: string, recipient: string): rpc.Api.EventResponse {
+/** One event, as the network hands it over. XLM is the contract unless the case names one. */
+function event(
+  id: string,
+  voucherId: bigint,
+  payer: string,
+  recipient: string,
+  contractId: string = TESTNET_XLM_CONFIG.contractId,
+): rpc.Api.EventResponse {
   return {
     id,
     type: 'contract',
     ledger: 4494450,
     ledgerClosedAt: '2026-09-04T04:23:57Z',
+    contractId: new Contract(contractId),
     transactionIndex: 5,
     operationIndex: 0,
     inSuccessfulContractCall: true,
@@ -70,14 +78,18 @@ const MERCHANT = 'GC45NTB4OWWPE5FTJ5DI3IHLLGVNB3VCGFANCFAHKFVIVRK6C2PHLSSZ';
 function feed(pages: readonly rpc.Api.GetEventsResponse[]): {
   server: { getEvents: (request: rpc.Api.GetEventsRequest) => Promise<rpc.Api.GetEventsResponse> };
   asked: string[];
+  filters: rpc.Api.EventFilter[][];
 } {
   const asked: string[] = [];
+  const filters: rpc.Api.EventFilter[][] = [];
   let next = 0;
   return {
     asked,
+    filters,
     server: {
       getEvents: (request) => {
         asked.push('cursor' in request && request.cursor !== undefined ? request.cursor : 'start');
+        filters.push(request.filters);
         const page = pages[Math.min(next, pages.length - 1)];
         next += 1;
         if (page === undefined) throw new Error('the test feed ran out of pages');
@@ -100,7 +112,7 @@ function page(events: readonly rpc.Api.EventResponse[], cursor: string): rpc.Api
 }
 
 test('the reader takes the event that the network really sends', () => {
-  const message = readRedemption(event('e1', 15413150202130941583n, PAYER, MERCHANT));
+  const message = readRedemption(TESTNET_CONFIGS, event('e1', 15413150202130941583n, PAYER, MERCHANT));
   assert.notEqual(message, null);
   assert.equal(message?.voucher_id, '15413150202130941583');
   assert.equal(message?.payer, PAYER);
@@ -110,8 +122,24 @@ test('the reader takes the event that the network really sends', () => {
   assert.equal(message?.event_id, 'e1');
 });
 
+test('the reader names the contract of each event and the asset that it moves', () => {
+  const xlm = readRedemption(TESTNET_CONFIGS, event('e1', 1n, PAYER, MERCHANT, TESTNET_XLM_CONFIG.contractId));
+  const usdc = readRedemption(TESTNET_CONFIGS, event('e2', 2n, PAYER, MERCHANT, TESTNET_USDC_CONFIG.contractId));
+  assert.equal(xlm?.contract_id, TESTNET_XLM_CONFIG.contractId);
+  assert.equal(xlm?.asset_code, 'XLM');
+  assert.equal(usdc?.contract_id, TESTNET_USDC_CONFIG.contractId);
+  assert.equal(usdc?.asset_code, 'USDC');
+});
+
+test('an event from a contract that the listener does not accept stops the reader', () => {
+  // A guess would report a payment in the wrong currency, so the reader names
+  // the contract and stops.
+  const stray = event('e1', 1n, PAYER, MERCHANT, TESTNET_USDC_CONFIG.tokenId);
+  assert.throws(() => readRedemption(TESTNET_CONFIGS, stray), UnknownContractError);
+});
+
 test('a void carries the payer as its recipient, and is still a redemption', () => {
-  const message = readRedemption(event('e1', 7n, PAYER, PAYER));
+  const message = readRedemption(TESTNET_CONFIGS, event('e1', 7n, PAYER, PAYER));
   assert.equal(message?.payer, message?.recipient);
 });
 
@@ -121,7 +149,48 @@ test('an event of another shape produces no message', () => {
     ...other,
     topic: [nativeToScVal('transfer', { type: 'symbol' }), other.topic[1] ?? xdr.ScVal.scvVoid()],
   };
-  assert.equal(readRedemption(changed), null);
+  assert.equal(readRedemption(TESTNET_CONFIGS, changed), null);
+});
+
+test('one poll asks for the events of both contracts in one filter, and delivers both assets', async () => {
+  const path = statePath();
+  const delivered: RedemptionMessage[] = [];
+  const { server, filters } = feed([
+    page(
+      [
+        event('e1', 1n, PAYER, MERCHANT, TESTNET_XLM_CONFIG.contractId),
+        event('e2', 2n, PAYER, MERCHANT, TESTNET_USDC_CONFIG.contractId),
+      ],
+      'page-end',
+    ),
+  ]);
+  await pollOnce(
+    {
+      server,
+      contracts: TESTNET_CONFIGS,
+      statePath: path,
+      deliver: (message) => {
+        delivered.push(message);
+        return Promise.resolve(true);
+      },
+    },
+    { startLedger: 4_494_450 },
+  );
+  assert.deepEqual(filters, [
+    [
+      {
+        type: 'contract',
+        contractIds: [TESTNET_XLM_CONFIG.contractId, TESTNET_USDC_CONFIG.contractId],
+      },
+    ],
+  ]);
+  assert.deepEqual(
+    delivered.map((message) => [message.event_id, message.asset_code]),
+    [
+      ['e1', 'XLM'],
+      ['e2', 'USDC'],
+    ],
+  );
 });
 
 test('a position survives a write and a read', () => {
@@ -209,7 +278,7 @@ test('a quiet poll moves the position, so a quiet week cannot wedge the listener
   writePosition(path, { cursor: 'old' });
   const { server } = feed([page([], 'quiet-sentinel')]);
   const result = await pollOnce(
-    { server, contractId: 'C1', statePath: path, deliver: () => Promise.resolve(true) },
+    { server, contracts: TESTNET_CONFIGS, statePath: path, deliver: () => Promise.resolve(true) },
     { cursor: 'old' },
   );
   assert.equal(result.read, 0);
@@ -232,7 +301,7 @@ test('a refused delivery moves nothing past it, and repeats no accepted event', 
     event('e4', 4n, PAYER, MERCHANT),
   ];
   const { server } = feed([page(events, 'page-end')]);
-  const parts = { server, contractId: 'C1', statePath: path, deliver };
+  const parts = { server, contracts: TESTNET_CONFIGS, statePath: path, deliver };
 
   const first = await pollOnce(parts, { cursor: 'start-here' });
   assert.equal(first.stuckOn, 'e3');
@@ -247,7 +316,7 @@ test('a refused delivery moves nothing past it, and repeats no accepted event', 
   const after3 = feed([page([events[2] ?? events[0], events[3] ?? events[0]].filter((one) => one !== undefined), 'page-end')]);
   seen.length = 0;
   await pollOnce(
-    { server: after3.server, contractId: 'C1', statePath: path, deliver: () => Promise.resolve(true) },
+    { server: after3.server, contracts: TESTNET_CONFIGS, statePath: path, deliver: () => Promise.resolve(true) },
     resumed ?? { cursor: 'e2' },
   );
   assert.equal(after3.asked[0], 'e2');
@@ -260,7 +329,7 @@ test('a stuck listener keeps writing, so its file is fresh and not stale', async
   const events = [event('e1', 1n, PAYER, MERCHANT)];
   const { server } = feed([page(events, 'page-end')]);
   const result = await pollOnce(
-    { server, contractId: 'C1', statePath: path, deliver: () => Promise.resolve(false) },
+    { server, contracts: TESTNET_CONFIGS, statePath: path, deliver: () => Promise.resolve(false) },
     { cursor: 'c-0' },
   );
   assert.equal(result.stuckOn, 'e1');
@@ -285,7 +354,7 @@ test('a batch that succeeds clears the stuck event, because it writes no such fi
   writeStall(path, 'c-0', 'e1');
   const { server } = feed([page([], 'quiet')]);
   await pollOnce(
-    { server, contractId: 'C1', statePath: path, deliver: () => Promise.resolve(true) },
+    { server, contracts: TESTNET_CONFIGS, statePath: path, deliver: () => Promise.resolve(true) },
     { cursor: 'c-0' },
   );
   assert.deepEqual(JSON.parse(readFileSync(path, 'utf8')), { cursor: 'quiet' });
@@ -299,7 +368,7 @@ test('a delivered event is never read again after a restart', async () => {
   await pollOnce(
     {
       server: one.server,
-      contractId: 'C1',
+      contracts: TESTNET_CONFIGS,
       statePath: path,
       deliver: (m) => {
         delivered.push(m.event_id);
@@ -315,7 +384,7 @@ test('a delivered event is never read again after a restart', async () => {
   const resumed = readPosition(path);
   assert.deepEqual(resumed, { cursor: 'page-end' });
   await pollOnce(
-    { server: two.server, contractId: 'C1', statePath: path, deliver: () => Promise.resolve(true) },
+    { server: two.server, contracts: TESTNET_CONFIGS, statePath: path, deliver: () => Promise.resolve(true) },
     resumed ?? { cursor: 'page-end' },
   );
   assert.equal(two.asked[0], 'page-end');
@@ -327,7 +396,7 @@ test('a first start with no position asks from the configured ledger', async () 
   assert.equal(readPosition(path), null);
   const { server, asked } = feed([page([], 'first-cursor')]);
   await pollOnce(
-    { server, contractId: 'C1', statePath: path, deliver: () => Promise.resolve(true) },
+    { server, contracts: TESTNET_CONFIGS, statePath: path, deliver: () => Promise.resolve(true) },
     { startLedger: 4_500_000 },
   );
   assert.equal(asked[0], 'start');
@@ -389,7 +458,7 @@ test('an empty page does not end a catch up, because the head decides', async ()
   const outcome = await runListener(
     {
       server,
-      contractId: 'C1',
+      contracts: TESTNET_CONFIGS,
       statePath: path,
       deliver: (m) => {
         delivered.push(m.event_id);

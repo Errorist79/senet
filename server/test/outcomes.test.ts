@@ -1,12 +1,14 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Networks } from '@stellar/stellar-sdk';
-import { nativeTokenId } from '@senet/core';
+import { TESTNET_USDC_CONFIG, nativeTokenId } from '@senet/core';
 import { OUTCOMES, classify, errorText, hostErrors } from '../src/index.js';
 import { readHostFailures } from './fixtures.js';
 
 const failures = readHostFailures();
 const TOKEN = nativeTokenId(Networks.TESTNET);
+/** The tokens that the two testnet voucher contracts move, XLM first. */
+const TOKENS: readonly string[] = [TOKEN, TESTNET_USDC_CONFIG.tokenId];
 
 /** The typed error that the host raised outermost, which names the failure. */
 function outermost(name: string): { type: string; code: string | number | null } {
@@ -23,7 +25,7 @@ function outermost(name: string): { type: string; code: string | number | null }
 function classifyFixture(name: string): ReturnType<typeof classify> {
   const failure = failures[name];
   assert.ok(failure !== undefined, `the fixture ${name} is missing`);
-  return classify(failure.error, failure.events, TOKEN);
+  return classify(failure.error, failure.events, TOKENS);
 }
 
 test('a consumed nonce is sceAuth and scecExistingValue', () => {
@@ -69,46 +71,53 @@ test('another contract that raises the same code is a contract rejection', () =>
   const failure = failures['payerInsufficientBalance'];
   assert.ok(failure !== undefined);
   // The same events, read by a service configured for a different token.
-  const got = classify(failure.error, failure.events, nativeTokenId(Networks.PUBLIC));
+  const got = classify(failure.error, failure.events, [nativeTokenId(Networks.PUBLIC)]);
   assert.equal(got.outcome, 'CONTRACT_REJECTED');
+});
+
+test('a refusal from any accepted token is a short balance, wherever that token sits in the list', () => {
+  const failure = failures['payerInsufficientBalance'];
+  assert.ok(failure !== undefined);
+  const got = classify(failure.error, failure.events, [TESTNET_USDC_CONFIG.tokenId, TOKEN]);
+  assert.equal(got.outcome, 'PAYER_INSUFFICIENT_BALANCE');
 });
 
 test('the typed error wins when the message says something else', () => {
   const failure = failures['nonceConsumed'];
   assert.ok(failure !== undefined);
-  const got = classify('HostError: Error(Contract, #5)', failure.events, TOKEN);
+  const got = classify('HostError: Error(Contract, #5)', failure.events, TOKENS);
   assert.equal(got.outcome, 'NONCE_CONSUMED');
 });
 
 test('the message fallback runs when no event carries a typed error', () => {
-  assert.equal(classify('txBadSeq', null, TOKEN).outcome, 'BAD_SEQUENCE');
-  assert.equal(classify('txFailed', null, TOKEN).outcome, 'APPLY_FAILED');
-  assert.equal(classify('txInsufficientBalance', null, TOKEN).outcome, 'FEE_PAYER_UNDERFUNDED');
-  assert.equal(classify('TRY_AGAIN_LATER', null, TOKEN).outcome, 'TIMEOUT');
-  assert.equal(classify('Error(Auth, ExistingValue)', null, TOKEN).outcome, 'NONCE_CONSUMED');
-  assert.equal(classify('Error(Auth, InvalidAction)', null, TOKEN).outcome, 'BAD_SIGNATURE');
+  assert.equal(classify('txBadSeq', null, TOKENS).outcome, 'BAD_SEQUENCE');
+  assert.equal(classify('txFailed', null, TOKENS).outcome, 'APPLY_FAILED');
+  assert.equal(classify('txInsufficientBalance', null, TOKENS).outcome, 'FEE_PAYER_UNDERFUNDED');
+  assert.equal(classify('TRY_AGAIN_LATER', null, TOKENS).outcome, 'TIMEOUT');
+  assert.equal(classify('Error(Auth, ExistingValue)', null, TOKENS).outcome, 'NONCE_CONSUMED');
+  assert.equal(classify('Error(Auth, InvalidAction)', null, TOKENS).outcome, 'BAD_SIGNATURE');
 });
 
 test('an expired signature needs the message that names the expiry', () => {
   assert.equal(
-    classify('HostError: Error(Auth, InvalidInput)\nsignature has expired', null, TOKEN).outcome,
+    classify('HostError: Error(Auth, InvalidInput)\nsignature has expired', null, TOKENS).outcome,
     'AUTH_EXPIRED',
   );
   assert.equal(
-    classify('HostError: Error(Auth, InvalidInput)', null, TOKEN).outcome,
+    classify('HostError: Error(Auth, InvalidInput)', null, TOKENS).outcome,
     'UNKNOWN',
   );
 });
 
 test('a contract error in the message keeps its code', () => {
-  const got = classify('HostError: Error(Contract, #7)', null, TOKEN);
+  const got = classify('HostError: Error(Contract, #7)', null, TOKENS);
   assert.equal(got.outcome, 'CONTRACT_REJECTED');
   assert.equal(got.contractErrorCode, 7);
 });
 
 test('a failure that nothing matches is UNKNOWN, never a guess', () => {
-  assert.equal(classify('something new', null, TOKEN).outcome, 'UNKNOWN');
-  assert.equal(classify('', null, TOKEN).outcome, 'UNKNOWN');
+  assert.equal(classify('something new', null, TOKENS).outcome, 'UNKNOWN');
+  assert.equal(classify('', null, TOKENS).outcome, 'UNKNOWN');
 });
 
 test('an event list that does not decode never throws', () => {

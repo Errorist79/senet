@@ -19,14 +19,25 @@ export class ServiceError extends Error {
   }
 }
 
+/** One voucher contract that the service accepts, and the asset that it moves. */
+export interface ContractReply {
+  readonly assetCode: string;
+  /** The issuer of a classic asset, or `null` for the native asset. */
+  readonly assetIssuer: string | null;
+  readonly contractId: string;
+  readonly tokenId: string;
+  /** The largest voucher that the contract accepts, in the asset's smallest unit. */
+  readonly maxAmount: string;
+  readonly maxTtlLedgers: number;
+}
+
 /** The chain identities that the service names. */
 export interface ChainConfig {
   readonly network: string;
   readonly networkTag: string;
-  readonly contractId: string;
-  readonly tokenId: string;
   readonly rpcUrl: string;
   readonly walletWasmHash: string;
+  readonly contracts: readonly ContractReply[];
 }
 
 /** What one account deployment produced. */
@@ -36,10 +47,12 @@ export interface DeployReply {
   readonly contractId: string;
 }
 
-/** What one address holds. */
+/** What one address holds of one asset. */
 export interface BalanceReply {
   readonly address: string;
-  readonly balanceStroops: string | null;
+  readonly assetCode: string;
+  /** The amount in the asset's smallest unit, or `null` when the address holds none. */
+  readonly amount: string | null;
   readonly source: string;
 }
 
@@ -57,7 +70,11 @@ export interface RedeemReply {
   readonly ledger: number | null;
   readonly feeChargedStroops: string | null;
   readonly voucherId: string;
-  readonly amountStroops: string;
+  /** The voucher contract that the entry authorizes. */
+  readonly contractId: string;
+  readonly assetCode: string;
+  /** The amount in the asset's smallest unit. */
+  readonly amount: string;
   readonly payer: string;
   readonly recipient: string;
   readonly detail: string;
@@ -139,16 +156,38 @@ async function call(path: string, body?: unknown): Promise<Record<string, unknow
   return fields;
 }
 
+/** Read one accepted contract out of the configuration reply. */
+function contractReply(value: unknown): ContractReply {
+  const fields = asObject(value, 'contract');
+  const issuer = fields['assetIssuer'];
+  // The native asset has no issuer, and the service sends `null` for it.
+  const assetIssuer = typeof issuer === 'string' ? issuer : null;
+  if (issuer !== null && assetIssuer === null) {
+    throw new ServiceError('MALFORMED_REPLY', 'the reply carries no assetIssuer');
+  }
+  return {
+    assetCode: text(fields, 'assetCode'),
+    assetIssuer,
+    contractId: text(fields, 'contractId'),
+    tokenId: text(fields, 'tokenId'),
+    maxAmount: text(fields, 'maxAmount'),
+    maxTtlLedgers: count(fields, 'maxTtlLedgers'),
+  };
+}
+
 /** Read the chain identities. */
 export async function fetchConfig(): Promise<ChainConfig> {
   const fields = await call('/config');
+  const contracts = fields['contracts'];
+  if (!Array.isArray(contracts)) {
+    throw new ServiceError('MALFORMED_REPLY', 'the reply carries no contracts');
+  }
   return {
     network: text(fields, 'network'),
     networkTag: text(fields, 'networkTag'),
-    contractId: text(fields, 'contractId'),
-    tokenId: text(fields, 'tokenId'),
     rpcUrl: text(fields, 'rpcUrl'),
     walletWasmHash: text(fields, 'walletWasmHash'),
+    contracts: contracts.map(contractReply),
   };
 }
 
@@ -173,11 +212,14 @@ export async function fundAddress(address: string): Promise<string | null> {
 }
 
 /** Read what one address holds. */
-export async function fetchBalance(address: string): Promise<BalanceReply> {
-  const fields = await call(`/balance?address=${encodeURIComponent(address)}`);
+export async function fetchBalance(address: string, assetCode: string): Promise<BalanceReply> {
+  const fields = await call(
+    `/balance?address=${encodeURIComponent(address)}&asset=${encodeURIComponent(assetCode)}`,
+  );
   return {
     address: text(fields, 'address'),
-    balanceStroops: textOrNothing(fields, 'balanceStroops'),
+    assetCode: text(fields, 'assetCode'),
+    amount: textOrNothing(fields, 'amount'),
     source: text(fields, 'source'),
   };
 }
@@ -198,7 +240,9 @@ export async function submitRedeem(entryXdr: string, recipient: string): Promise
     ledger: countOrNothing(fields, 'ledger'),
     feeChargedStroops: textOrNothing(fields, 'feeChargedStroops'),
     voucherId: text(fields, 'voucherId'),
-    amountStroops: text(fields, 'amountStroops'),
+    contractId: text(fields, 'contractId'),
+    assetCode: text(fields, 'assetCode'),
+    amount: text(fields, 'amount'),
     payer: text(fields, 'payer'),
     recipient: text(fields, 'recipient'),
     detail: textOrNothing(fields, 'detail') ?? '',
@@ -233,6 +277,8 @@ export interface Redemption {
   readonly payer: string;
   readonly recipient: string;
   readonly amount: string;
+  readonly contract_id: string;
+  readonly asset_code: string;
   readonly tx_hash: string;
   readonly ledger: number;
   readonly ledger_closed_at: string;
@@ -262,6 +308,8 @@ export async function fetchRedemption(voucherId: string, transactionHash: string
   const payer = text('payer');
   const recipient = text('recipient');
   const amount = text('amount');
+  const contractId = text('contract_id');
+  const assetCode = text('asset_code');
   const txHash = text('tx_hash');
   const closedAt = text('ledger_closed_at');
   const eventId = text('event_id');
@@ -270,6 +318,8 @@ export async function fetchRedemption(voucherId: string, transactionHash: string
     payer === null ||
     recipient === null ||
     amount === null ||
+    contractId === null ||
+    assetCode === null ||
     txHash === null ||
     closedAt === null ||
     eventId === null ||
@@ -282,6 +332,8 @@ export async function fetchRedemption(voucherId: string, transactionHash: string
     payer,
     recipient,
     amount,
+    contract_id: contractId,
+    asset_code: assetCode,
     tx_hash: txHash,
     ledger,
     ledger_closed_at: closedAt,
@@ -312,14 +364,17 @@ export interface PayReply {
   readonly hash: string | null;
   readonly ledger: number | null;
   readonly to: string;
-  readonly amountStroops: string;
+  readonly assetCode: string;
+  /** The amount in the asset's smallest unit. */
+  readonly amount: string;
 }
 
 /** Pay a request that a passkey authorized. */
 export async function submitPayment(request: {
   from: string;
   to: string;
-  amountStroops: string;
+  assetCode: string;
+  amount: string;
   entryXdr: string;
 }): Promise<PayReply> {
   const fields = await call('/pay', request);
@@ -328,6 +383,7 @@ export async function submitPayment(request: {
     hash: textOrNothing(fields, 'hash'),
     ledger: countOrNothing(fields, 'ledger'),
     to: text(fields, 'to'),
-    amountStroops: text(fields, 'amountStroops'),
+    assetCode: text(fields, 'assetCode'),
+    amount: text(fields, 'amount'),
   };
 }

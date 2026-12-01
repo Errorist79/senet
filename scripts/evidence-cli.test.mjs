@@ -7,16 +7,18 @@ import test from 'node:test';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const ROWS = ['1a-success', '8-void-success', 'lifetime-5m', 'lifetime-15m', 'lifetime-1h', 'lifetime-12h'];
+/** The rows of a USDC run that a confirmation reads, with one refusal that it must leave alone. */
+const USDC_ROWS = ['usdc-1a-success', 'usdc-1b-double-spend-failed', 'usdc-8-void-success'];
 
 function write(file, value) {
   fs.mkdirSync(path.dirname(file), { recursive: true });
   fs.writeFileSync(file, typeof value === 'string' ? value : JSON.stringify(value));
 }
 
-function fixture(t, device = false) {
+function fixture(t, device = false, asset = 'XLM') {
   const root = fs.mkdtempSync(path.join(ROOT, '.evidence-cli-test-'));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
-  for (const name of ['run-confirmation.mjs', 'webhook-receiver.mjs', 'run-sow-evidence.mjs']) {
+  for (const name of ['run-confirmation.mjs', 'webhook-receiver.mjs', 'run-sow-evidence.mjs', 'evidence-assets.mjs']) {
     const source = path.join(ROOT, 'scripts', name);
     if (fs.existsSync(source)) write(path.join(root, 'scripts', name), fs.readFileSync(source, 'utf8'));
   }
@@ -45,7 +47,7 @@ function fixture(t, device = false) {
   write(path.join(root, 'server/dist/tools/listen.js'), `
     import fs from 'node:fs';
     if (process.env.FAIL_LISTENER) process.exit(1);
-    if (process.env.CONTRACT_ID !== 'selected-contract') process.exit(2);
+    if (process.env[process.env.TEST_ASSET + '_CONTRACT_ID'] !== 'selected-contract') process.exit(2);
     const manifest = JSON.parse(fs.readFileSync(process.env.TEST_EVIDENCE));
     const rows = process.env.PARTIAL ? manifest.rows.slice(0, 1) : manifest.rows;
     for (const row of rows) {
@@ -53,11 +55,13 @@ function fixture(t, device = false) {
     }
   `);
   const source = path.join(root, 'fresh-evidence');
-  const rows = [...ROWS, ...(device ? ['passkey-fresh'] : [])].map((name, index) => ({
+  const names = asset === 'XLM' ? [...ROWS, ...(device ? ['passkey-fresh'] : [])] : USDC_ROWS;
+  const rows = names.map((name, index) => ({
     name, hash: String(index + 1).padStart(64, '0'), note: name,
   }));
   write(path.join(source, 'manifest.json'), {
     network: 'Test SDF Network ; September 2015', contractId: 'selected-contract',
+    ...(asset === 'XLM' ? {} : { assetCode: asset }),
     producedAt: new Date().toISOString(), complete: true, rows,
   });
   for (const row of rows) write(path.join(source, row.name + '.json'), { ...row, horizon: { ledger: 100, successful: true } });
@@ -68,13 +72,13 @@ function fixture(t, device = false) {
   write(path.join(root, 'scripts/out/evidence/1a-success.json'), { horizon: { ledger: 90 } });
   const sentinel = path.join(root, 'scripts/out/confirm-check/historical.json');
   write(sentinel, 'historical evidence');
-  return { root, source, sentinel, output: path.join(root, 'new-confirmations') };
+  return { root, source, sentinel, asset, output: path.join(root, 'new-confirmations') };
 }
 
 function run(f, script, args, env = {}) {
   return spawnSync(process.execPath, [path.join(f.root, 'scripts', script), ...args], {
     cwd: f.root, encoding: 'utf8', timeout: 20000,
-    env: { ...process.env, TEST_EVIDENCE: path.join(f.source, 'manifest.json'), ...env },
+    env: { ...process.env, TEST_EVIDENCE: path.join(f.source, 'manifest.json'), TEST_ASSET: f.asset, ...env },
   });
 }
 
@@ -105,6 +109,22 @@ test('explicit evidence selects its hashes and contract, including the supplied 
   assert.equal(manifest.rows.length, 7);
   assert.equal(manifest.rows.find(row => row.name === 'confirm-passkey-fresh').hash, '7'.padStart(64, '0'));
   assert.equal(fs.readFileSync(f.sentinel, 'utf8'), 'historical evidence');
+});
+
+test('a USDC archive confirms its own rows, names its asset, and lists what it produced', (t) => {
+  const f = fixture(t, false, 'USDC');
+  const result = run(f, 'run-confirmation.mjs', ['--evidence', f.source, '--output', f.output]);
+  assert.equal(result.status, 0, result.stderr + result.stdout);
+  const manifest = JSON.parse(fs.readFileSync(path.join(f.output, 'manifest.json')));
+  assert.equal(manifest.complete, true);
+  assert.equal(manifest.assetCode, 'USDC');
+  const names = manifest.rows.map((row) => row.name).sort();
+  assert.deepEqual(names, ['confirm-usdc-1a-success', 'confirm-usdc-8-void-success']);
+  // The reproducibility check asks the producer with the arguments that the
+  // archive records, and the answer must name the same rows.
+  const listed = run(f, 'run-confirmation.mjs', [...manifest.producedArgs, '--list']);
+  assert.equal(listed.status, 0, listed.stderr);
+  assert.deepEqual(listed.stdout.trim().split('\n').sort(), names);
 });
 
 test('the command refuses an existing output and preserves its files', (t) => {
@@ -160,6 +180,18 @@ test('combined full mode connects the exact directory and delegates the device r
   const confirmation = JSON.parse(fs.readFileSync(path.join(output + '-confirmations', 'arguments.json')));
   assert.equal(confirmation[confirmation.indexOf('--evidence') + 1], output);
   assert.ok(confirmation.includes('--device-confirmation'));
+  assert.equal(JSON.parse(fs.readFileSync(path.join(output, 'run.json'))).complete, true);
+});
+
+test('combined USDC mode passes the asset to the producer and needs no device hash', (t) => {
+  const f = combinedFixture(t);
+  const output = path.join(f.root, 'usdc-run');
+  const result = run(f, 'run-sow-evidence.mjs', ['--asset', 'USDC', '--output', output]);
+  assert.equal(result.status, 0, result.stderr + result.stdout);
+  const producer = JSON.parse(fs.readFileSync(path.join(output, 'arguments.json')));
+  assert.equal(producer[producer.indexOf('--asset') + 1], 'USDC');
+  assert.equal(producer.includes('--device-hash'), false);
+  assert.equal(fs.existsSync(output + '-device-replay'), false);
   assert.equal(JSON.parse(fs.readFileSync(path.join(output, 'run.json'))).complete, true);
 });
 

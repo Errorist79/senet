@@ -68,7 +68,9 @@ async function main(): Promise<void> {
   console.log(`MERCHANT_ADDRESS=${merchant.publicKey()}`);
   console.log(`SECOND_MERCHANT_ADDRESS=${secondMerchant.publicKey()}`);
   console.log(`SEP7_SIGNING_SECRET=${Keypair.random().secret()}`);
-  console.log('CONTRACT_ID=');
+  // An empty value selects the testnet contract that the library names.
+  console.log('XLM_CONTRACT_ID=');
+  console.log('USDC_CONTRACT_ID=');
   console.log(`RPC_URL=${TESTNET_RPC_URL}`);
   console.log(`HORIZON_URL=${TESTNET_HORIZON_URL}`);
   console.error('Publish the SEP-7 public key at your HTTPS origin before you use signed payment requests.');

@@ -3,20 +3,48 @@
 The application. It runs in payer mode and in merchant mode, and it installs
 on a phone as a progressive web application.
 
-The application holds no protocol logic. It reads the chain identities from the
-service, it sends a voucher to the service, and it shows what the service
-answers. The voucher rules live in the library, and the fee payment lives in
-the service.
+The application holds no protocol logic. It reads the network and the account
+code from the service, it sends a voucher to the service, and it shows what the
+service answers. The voucher rules live in the library, and the fee payment
+lives in the service.
 
 ## What this build holds
 
-- The shell, which installs the service worker and shows the network, the
-  contract and the last ledger that the device saw.
-- The payer screen, which mints a voucher with no network and draws its code.
+- The shell, which installs the service worker and shows the service, the
+  accepted assets and the last ledger that the device saw.
+- The payer screen, which mints an XLM voucher with no network and draws its
+  code.
 - The merchant screen, which scans a code or takes a pasted voucher, names the
-  account that receives the funds, and shows one typed outcome.
+  account that receives the funds, and shows one typed outcome. It shows the
+  amount in the asset that the voucher's contract moves.
 - The payee screen, which makes a payment request. It also reads a request
-  from the camera or from pasted text, judges it, and pays it.
+  from the camera or from pasted text, judges it, and pays it in XLM.
+
+## The accepted contracts
+
+The library holds the list of voucher contracts that this build accepts, as
+`TESTNET_CONFIGS`. The list holds one contract for XLM and one for USDC. Every
+screen reads a voucher with this list, and the payer screen signs with the XLM
+entry of it. No screen takes a contract address from the service.
+
+The contract inside a code selects the asset. A code for a contract that is not
+on the list stops at the scan with `UnknownContractError`. The merchant screen
+shows that name and the reason, and it sends no request to the service.
+
+## The configuration check
+
+At start, the application compares the contracts that `GET /api/config` names
+with its own list. The check passes only when all of these hold:
+
+- the service runs on the same network as the list;
+- the service names as many contracts as the list holds;
+- each contract on the list appears in the reply with the same asset code,
+  contract address and token address.
+
+When the check fails, the service fact at the bottom of the screen names the
+fault. The payer screen then mints nothing, and the merchant screen takes no
+voucher. Both show the reason `CONTRACTS_DISAGREE`. The device keeps the
+result, so a payer with no network still obeys the last check.
 
 ## The payment request that a payee screen reads
 
@@ -38,6 +66,18 @@ a blank screen.
 
 The two lists must hold the same names. A new outcome in the service needs a
 new sentence here.
+
+The service can also refuse a voucher before it submits. The refusal screen
+shows the typed code and the service's message. For two codes the screen
+writes its own sentence, because the merchant must change the account:
+
+- `RECIPIENT_NO_TRUSTLINE`: the account that receives the funds has no
+  trustline for the asset, such as USDC.
+- `RECIPIENT_TRUSTLINE_NOT_AUTHORIZED`: the trustline exists, and the issuer
+  did not authorize it.
+
+The service checks the account before it pays a fee, so the voucher stays
+unspent after either refusal.
 
 ## Offline
 

@@ -44,23 +44,24 @@ export type LifetimeName = keyof typeof LIFETIMES;
 export const DEFAULT_LIFETIME_LEDGERS = LIFETIMES['15m'];
 
 /**
- * The longest lifetime the deployed contract accepts, in ledgers.
+ * The longest lifetime that both testnet voucher contracts accept, in ledgers.
  *
- * The contract stores its own `max_ttl_ledgers` and refuses a longer voucher
- * with `TtlTooLong`, code 7. This constant must equal the deployed value, so that the
- * library refuses the voucher before the payer signs it.
+ * Each contract stores its own `max_ttl_ledgers` and refuses a longer voucher
+ * with `TtlTooLong`, code 7. A configuration carries this value for its
+ * contract, so that the library refuses the voucher before the payer signs it.
+ * The service compares each configuration with its contract when it starts.
  */
-export const CONTRACT_MAX_TTL_LEDGERS = LIFETIMES['12h'];
+export const DEPLOYED_MAX_TTL_LEDGERS = LIFETIMES['12h'];
 
 /**
- * The largest voucher that the deployed contract accepts, in stroops.
+ * The largest voucher that both testnet voucher contracts accept.
  *
- * The contract stores its own `max_amount` and refuses a larger voucher. The
- * refusal arrives after the payer signed and after the merchant scanned, so
- * the library refuses first. This constant must equal the deployed value, and
- * the service compares the two when it starts.
+ * The unit is the smallest unit of the token. XLM and USDC both have seven
+ * decimals, so the value is 100 XLM in one contract and 100 USDC in the other.
+ * Each contract stores its own `max_amount` and refuses a larger voucher. The
+ * refusal arrives after the payer signed, so the library refuses first.
  */
-export const CONTRACT_MAX_AMOUNT_STROOPS = 1_000_000_000n;
+export const DEPLOYED_MAX_AMOUNT = 1_000_000_000n;
 
 /**
  * The ledgers of life that a merchant demands before it takes a voucher.

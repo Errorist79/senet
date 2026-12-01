@@ -8,9 +8,9 @@ import {
   scValToNative,
 } from '@stellar/stellar-sdk';
 import { TX_TIMEOUT_SECONDS } from '@senet/core';
-import type { ServerConfig } from './config.js';
+import type { VoucherConfig } from '@senet/core';
 import { FUND_CONFIRM_ATTEMPTS, FUND_CONFIRM_INTERVAL_MS } from './constants.js';
-import { accountBalanceStroops } from './horizon.js';
+import { accountBalanceStroops, accountTrustline } from './horizon.js';
 import { errorText } from './outcomes.js';
 
 /** The token function that reports what an address holds. */
@@ -27,53 +27,73 @@ const READ_ONLY_SOURCE = Keypair.fromRawEd25519Seed(Buffer.alloc(32, 0)).publicK
 /** The first letter of a contract address. */
 const CONTRACT_PREFIX = 'C';
 
-/** Where a balance came from, so a caller can report it. */
-export type BalanceSource = 'account' | 'token contract';
+/**
+ * Where a balance came from, so a caller can report it.
+ *
+ * `no trustline` means that the account cannot hold the asset at all, which
+ * a screen tells apart from a balance of zero.
+ */
+export type BalanceSource = 'account' | 'trustline' | 'no trustline' | 'token contract';
 
-/** One address's balance of the configured token. */
+/** One address's balance of one asset. */
 export interface Balance {
   readonly address: string;
-  /** Stroops, or null when the network does not know the address. */
-  readonly stroops: bigint | null;
+  readonly assetCode: string;
+  /** The smallest unit of the asset, or null when the address holds no balance entry. */
+  readonly amount: bigint | null;
   readonly source: BalanceSource;
 }
 
 /**
- * Read what an address holds.
+ * Read what an address holds of the asset of one contract.
  *
- * A classic account keeps its native balance in the account entry, and Horizon
- * serves that. A smart account is a contract, and it keeps its balance inside
- * the token contract instead, where only a contract call reads it. One route
- * answers for both kinds, because a person holding a passkey account should
- * not have to know which kind they have.
+ * A classic account keeps its native balance in the account entry, and a
+ * classic asset in a trustline. Horizon serves both. A smart account is a
+ * contract, and it keeps its balance inside the token contract instead, where
+ * only a contract call reads it. One route answers for both kinds, because a
+ * person who holds a passkey account should not have to know which kind it is.
  */
 export async function readBalance(
-  config: ServerConfig,
+  horizonUrl: string,
   server: rpc.Server,
+  voucher: VoucherConfig,
   address: string,
 ): Promise<Balance> {
-  if (!address.startsWith(CONTRACT_PREFIX)) {
+  const assetCode = voucher.assetCode;
+  if (address.startsWith(CONTRACT_PREFIX)) {
     return {
       address,
-      stroops: await accountBalanceStroops(config.horizonUrl, address),
+      assetCode,
+      amount: await tokenBalance(voucher, server, address),
+      source: 'token contract',
+    };
+  }
+  if (voucher.assetIssuer === null) {
+    return {
+      address,
+      assetCode,
+      amount: await accountBalanceStroops(horizonUrl, address),
       source: 'account',
     };
   }
-  return { address, stroops: await tokenBalanceStroops(config, server, address), source: 'token contract' };
+  const trustline = await accountTrustline(horizonUrl, address, assetCode, voucher.assetIssuer);
+  return trustline === null
+    ? { address, assetCode, amount: null, source: 'no trustline' }
+    : { address, assetCode, amount: trustline.balance, source: 'trustline' };
 }
 
 /** Read a contract's balance through the token contract, by simulation. */
-async function tokenBalanceStroops(
-  config: ServerConfig,
+async function tokenBalance(
+  voucher: VoucherConfig,
   server: rpc.Server,
   address: string,
 ): Promise<bigint | null> {
   const transaction = new TransactionBuilder(new Account(READ_ONLY_SOURCE, '0'), {
     fee: '100',
-    networkPassphrase: config.voucher.network,
+    networkPassphrase: voucher.network,
   })
     .addOperation(
-      new Contract(config.voucher.tokenId).call(
+      new Contract(voucher.tokenId).call(
         BALANCE_FUNCTION,
         new Address(address).toScVal(),
       ),

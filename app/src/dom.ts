@@ -63,8 +63,19 @@ export function fill(node: Element, ...children: readonly Node[]): void {
   node.replaceChildren(...children);
 }
 
+/**
+ * The decimal places of every asset that this build moves.
+ *
+ * XLM and testnet USDC both carry seven, so one value serves both. An asset
+ * with another count needs its own value here.
+ */
+const ASSET_DECIMALS = 7;
+
 /** Stroops in one XLM. */
-export const STROOPS_PER_XLM = 10_000_000n;
+export const STROOPS_PER_XLM = 10n ** BigInt(ASSET_DECIMALS);
+
+/** A decimal amount with up to `ASSET_DECIMALS` places. */
+const DECIMAL_AMOUNT = new RegExp(`^\\d+(\\.\\d{1,${ASSET_DECIMALS}})?$`);
 
 /**
  * An amount in XLM, as stroops.
@@ -74,21 +85,21 @@ export const STROOPS_PER_XLM = 10_000_000n;
  * because a float loses stroops.
  */
 export function toStroops(typed: string): bigint {
-  if (!/^\d+(\.\d{1,7})?$/.test(typed.trim())) {
-    throw new Error('the amount must be a number with up to seven decimal places');
+  if (!DECIMAL_AMOUNT.test(typed.trim())) {
+    throw new Error(`the amount must be a number with up to ${ASSET_DECIMALS} decimal places`);
   }
   const [whole, fraction] = typed.trim().split('.');
-  const places = (fraction ?? '').padEnd(7, '0');
+  const places = (fraction ?? '').padEnd(ASSET_DECIMALS, '0');
   return BigInt(whole ?? '0') * STROOPS_PER_XLM + BigInt(places);
 }
 
-/** Stroops as an XLM amount with seven places. */
-export function xlm(stroops: string): string {
-  const negative = stroops.startsWith('-');
-  const digits = (negative ? stroops.slice(1) : stroops).padStart(8, '0');
-  const whole = digits.slice(0, -7);
-  const fraction = digits.slice(-7);
-  return `${negative ? '-' : ''}${whole}.${fraction} XLM`;
+/** An amount in the smallest unit of an asset, as a decimal figure with the asset code. */
+export function formatAmount(units: string, assetCode: string): string {
+  const negative = units.startsWith('-');
+  const digits = (negative ? units.slice(1) : units).padStart(ASSET_DECIMALS + 1, '0');
+  const whole = digits.slice(0, -ASSET_DECIMALS);
+  const fraction = digits.slice(-ASSET_DECIMALS);
+  return `${negative ? '-' : ''}${whole}.${fraction} ${assetCode}`;
 }
 
 /** A long identifier, shortened for a screen but never for a copy. */

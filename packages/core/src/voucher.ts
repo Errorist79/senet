@@ -7,8 +7,8 @@ import {
   StrKey,
   xdr,
 } from '@stellar/stellar-sdk';
+import { configForContract } from './config.js';
 import type { VoucherConfig } from './config.js';
-import { CONTRACT_MAX_AMOUNT_STROOPS } from './constants.js';
 import { AmountWindowError, RecipientAddressError, VoucherFormatError } from './errors.js';
 import { assertAddressV2, assertDeadlinesAligned } from './invariants.js';
 
@@ -70,9 +70,9 @@ export type SignEntry = (
  * a larger one. It also refuses zero and a negative amount. Both refusals
  * arrive after the payer signed, so the library refuses first.
  */
-export function assertAmount(amount: bigint): bigint {
-  if (amount < 1n || amount > CONTRACT_MAX_AMOUNT_STROOPS) {
-    throw new AmountWindowError(amount, CONTRACT_MAX_AMOUNT_STROOPS);
+export function assertAmount(config: VoucherConfig, amount: bigint): bigint {
+  if (amount < 1n || amount > config.maxAmount) {
+    throw new AmountWindowError(amount, config.maxAmount);
   }
   return amount;
 }
@@ -168,7 +168,7 @@ export function buildVoucherEntry(
   voucher: Voucher,
   nonce: bigint,
 ): xdr.SorobanAuthorizationEntry {
-  assertAmount(voucher.amount);
+  assertAmount(config, voucher.amount);
   return new xdr.SorobanAuthorizationEntry({
     credentials: xdr.SorobanCredentials.sorobanCredentialsAddressV2(
       new xdr.SorobanAddressCredentials({
@@ -231,6 +231,20 @@ function toLedger(value: unknown, field: string): number {
 }
 
 /**
+ * The contract that an entry authorizes a call on.
+ *
+ * A reader with a list of accepted contracts uses this to choose one. It reads
+ * one field and judges nothing else, so `readVoucher` still runs every check.
+ */
+export function entryContractId(entry: xdr.SorobanAuthorizationEntry): string {
+  const invoked = entry.rootInvocation().function();
+  if (invoked.switch().name !== 'sorobanAuthorizedFunctionTypeContractFn') {
+    throw new VoucherFormatError('the entry does not authorize a contract call');
+  }
+  return Address.fromScAddress(invoked.contractFn().contractAddress()).toString();
+}
+
+/**
  * Read the voucher terms back out of an authorization entry.
  *
  * The payload carries the entry and nothing else. The entry already holds
@@ -249,18 +263,14 @@ export function readVoucher(
   assertAddressV2(config, entry);
   const credentials = entry.credentials().addressV2();
 
-  const invoked = entry.rootInvocation().function();
-  if (invoked.switch().name !== 'sorobanAuthorizedFunctionTypeContractFn') {
-    throw new VoucherFormatError('the entry does not authorize a contract call');
-  }
-  const call = invoked.contractFn();
+  const contractId = entryContractId(entry);
+  const call = entry.rootInvocation().function().contractFn();
   const name = call.functionName().toString();
   if (name !== REDEEM_FUNCTION) {
     throw new VoucherFormatError(
       `the entry authorizes ${name}, and a voucher authorizes ${REDEEM_FUNCTION}`,
     );
   }
-  const contractId = Address.fromScAddress(call.contractAddress()).toString();
   if (contractId !== config.contractId) {
     throw new VoucherFormatError(
       `the entry authorizes contract ${contractId}, and this reader is ` +
@@ -293,6 +303,20 @@ export function readVoucher(
     signatureExpirationLedger,
     entry,
   };
+}
+
+/**
+ * Read a voucher for any of the accepted contracts.
+ *
+ * The contract inside the entry selects the configuration. A contract that is
+ * not on the list raises `UnknownContractError` before any other check, and
+ * before any network request.
+ */
+export function readAcceptedVoucher(
+  configs: readonly VoucherConfig[],
+  entry: xdr.SorobanAuthorizationEntry,
+): DecodedVoucher {
+  return readVoucher(configForContract(configs, entryContractId(entry)), entry);
 }
 
 /**

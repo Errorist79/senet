@@ -70,9 +70,11 @@ events.
 
 ## The check at start
 
-The service reads the contract's stored limits once, before it serves any
-request. It compares the lifetime ceiling with the one that this build offers.
-The two numbers must agree.
+The service accepts two voucher contracts, one for XLM and one for USDC. Both
+run the same code, and each stores its own limits. The service reads the stored
+limits of each contract once, before it serves any request. It compares the
+amount cap and the lifetime ceiling of each contract with the configuration of
+that contract. The numbers must agree.
 
 The library refuses a lifetime above its own ceiling before the payer signs.
 That check is worth nothing when the deployed contract holds a different
@@ -114,7 +116,8 @@ careless retry could send one voucher twice.
   deployment of the wallet code. A hostile
   entry with a large footprint would otherwise turn one request into a large
   charge against a channel. `src/constants.ts` derives each value from
-  measurements.
+  measurements. A USDC request gets the same ceiling as an XLM request of its
+  kind, and `src/constants.ts` says why.
 - A channel that falls under 50,000,000 stroops counts as spent. The service
   answers `FEE_PAYER_UNDERFUNDED` when every channel falls under that floor.
   The network would otherwise refuse the transaction for a reason that the
@@ -127,6 +130,18 @@ careless retry could send one voucher twice.
 The keys live in a `.env` file on the host, and never in the repository.
 `.env.example` at the repository root lists every variable. Set `ENV_FILE` when
 the working directory is not the one that holds the file.
+
+Two variables name the voucher contracts:
+
+| Variable | Default | What it names |
+|---|---|---|
+| `XLM_CONTRACT_ID` | `CADGZVNCAFRHJ44P33RODTVXGXCX5EMVCYFHYFMGWNFYVILC556XGWBY` | the voucher contract that moves XLM |
+| `USDC_CONTRACT_ID` | `CA4DG62YVXYBUMBVGX4D3VTDHLEIPXWA4TLWYKLOVWGTBGO53NPEMLXE` | the voucher contract that moves testnet USDC |
+
+An empty value selects the default. No variable names a token. The service
+derives each token address from its asset and from `NETWORK_PASSPHRASE`, so a
+token cannot disagree with the asset that a screen shows. The service refuses
+to start when the two variables name one contract.
 
 ## Fresh keys
 
@@ -167,26 +182,93 @@ the web server in front of it terminates TLS and proxies that prefix.
 
 | Route | What it does |
 |---|---|
-| `GET /api/config` | the network, the contract and the token |
+| `GET /api/config` | the network, and one entry for each accepted contract |
 | `GET /api/ledger` | the latest ledger, and when the service read it |
-| `GET /api/balance?address=` | one account's native balance, in stroops |
-| `GET /api/status` | the channel balances, the ones under the floor, and the contract limits |
+| `GET /api/balance?address=&asset=` | one address's balance of `XLM` or `USDC` |
+| `GET /api/status` | the channel balances, the ones under the floor, and the limits of each contract |
 | `POST /api/redeem` | one redeem, with `entryXdr` and `recipient` |
+| `POST /api/pay` | one payment that a passkey authorized |
+| `GET /api/redemption?voucherId=&txHash=` | the stored redemption of one voucher in one transaction |
+| `POST /api/redemption` | a pointer to one event, which the service reads from the chain and stores |
+
+Every amount is decimal text in the smallest unit of its asset. XLM and USDC
+both have seven decimals.
+
+`GET /api/config` answers this shape:
+
+```
+{ network, networkTag, rpcUrl, walletWasmHash, rpId,
+  contracts: [{ assetCode, assetIssuer, contractId, tokenId, maxAmount, maxTtlLedgers }] }
+```
+
+The list holds XLM first and USDC second. `assetIssuer` is `null` for XLM.
+
+`GET /api/balance` answers `{ address, assetCode, amount, source }`. A missing
+`asset` gets the code `MISSING_PARAMETER`, and an asset that no contract moves
+gets `UNKNOWN_ASSET`. The `source` names where the value came from:
+
+- `account` is the native balance of a classic account.
+- `trustline` is the USDC trustline of a classic account.
+- `no trustline` means that the account cannot hold USDC. The `amount` is then
+  `null`.
+- `token contract` is the balance of a contract address inside the token.
+
+`GET /api/status` reports `contracts: [{ contractId, assetCode, maxAmount,
+maxTtlLedgers }]`. These are the limits that the service read at start.
 
 `POST /api/redeem` takes the terms out of the signed entry and never out of the
 request. A request that also carried an amount could disagree with the entry,
 and the payer signed the entry. The caller supplies only the recipient, which
-the entry deliberately omits.
+the entry deliberately omits. The contract that the entry names selects the
+asset, so the request names no asset either. The reply adds `contractId`,
+`assetCode` and `amount` to the outcome.
+
+`POST /api/pay` takes `from`, `to`, `amount`, `assetCode` and `entryXdr`. The
+service builds the transfer of that asset from the description, and refuses an
+entry that authorizes anything else. The reply adds `from`, `to`, `assetCode`
+and `amount` to the outcome.
 
 A failure always takes one shape, `{"error":{"code","message"}}`, and a client
 branches on the code. A refusal from the library carries the name of its own
 error class, such as `CredentialTypeError` or `DeadlineMismatchError`. The
-client therefore learns which rule the entry broke.
+client therefore learns which rule the entry broke. An entry for a contract
+that the service does not accept gets `UnknownContractError`.
+
+A classic account receives USDC only through a trustline that the issuer
+authorizes. Without one, the token contract refuses the transfer on chain. The
+redeem route and the pay route therefore read the trustline of a `G` recipient
+before the simulation:
+
+- `RECIPIENT_NO_TRUSTLINE` means that the account holds no USDC trustline, or
+  that the network holds no such account.
+- `RECIPIENT_TRUSTLINE_NOT_AUTHORIZED` means that the issuer does not
+  authorize the trustline.
+
+XLM and a contract recipient need no trustline, so neither one gets this check.
+A failed Horizon read refuses nothing, and the simulation then judges the
+transfer.
 
 Every request counts against a budget per client, per minute: 12 on the routes
 that pay a network fee, and 120 on the routes that cost nothing on chain. The
 service pays a fee for every submission that it accepts. A route with no budget
 is therefore a way to spend the channel accounts down.
+
+## Redemption records
+
+The listener reads the events of both contracts through one filter and one
+cursor. Each message, each stored record and each feed reply carries these
+fields:
+
+```
+{ voucher_id, payer, recipient, amount, contract_id, asset_code,
+  expire_at, tx_hash, ledger, ledger_closed_at, event_id }
+```
+
+`contract_id` and `asset_code` are new. The two contracts publish the same
+event, so only the contract tells an amount of XLM from an amount of USDC. A
+record that the service stored before this change carries neither field. The
+store reads such a record as an XLM redemption on the XLM contract. At that
+time the service read no other contract.
 
 ## Build and test
 

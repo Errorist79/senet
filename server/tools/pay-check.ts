@@ -18,6 +18,7 @@ import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { rpc } from '@stellar/stellar-sdk';
+import { XLM_CODE, configForAsset } from '@senet/core';
 import { launch } from 'puppeteer-core';
 import {
   FeePayer,
@@ -47,6 +48,8 @@ async function main(): Promise<void> {
   const merchant = required('MERCHANT_ADDRESS');
   const outPath = process.argv[2] ?? resolve(process.cwd(), 'pay-check.json');
   const config = readConfig();
+  // A payee-presented request in the application pays XLM only.
+  const xlm = configForAsset(config.vouchers, XLM_CODE);
   if (!existsSync(join(DIST, 'index.html'))) {
     throw new Error(`${DIST} holds no build. Run the application build first.`);
   }
@@ -164,8 +167,8 @@ async function main(): Promise<void> {
       ranAt: new Date().toISOString(),
       origin: served.origin,
       originDomain: request.originDomain,
-      network: config.voucher.network,
-      tokenId: config.voucher.tokenId,
+      network: xlm.network,
+      tokenId: xlm.tokenId,
       requestUri: request.uri,
       payer,
       recipient: merchant,

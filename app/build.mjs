@@ -119,6 +119,7 @@ const SHOWN_BY_THE_SCREENS = [
   'VoucherFormatError',
   'PayloadVersionError',
   'NetworkMismatchError',
+  'UnknownContractError',
   'CredentialTypeError',
   'DeadlineMismatchError',
   'RemainingLifeError',

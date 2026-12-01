@@ -1,4 +1,7 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
+import { configForAsset } from '@senet/core';
+import type { VoucherConfig } from '@senet/core';
+import { errorText } from '../outcomes.js';
 
 /**
  * The largest request body the service reads, in bytes.
@@ -99,6 +102,21 @@ export function requireParameter(url: URL, name: string): string {
     throw badRequest('MISSING_PARAMETER', `${name} is required`);
   }
   return value;
+}
+
+/**
+ * The accepted contract that moves one asset, or a refusal that the caller
+ * can branch on.
+ *
+ * The caller names the asset as a code. A code that no accepted contract
+ * moves is the caller's fault, and not a failure of the service.
+ */
+export function requireAsset(vouchers: readonly VoucherConfig[], assetCode: string): VoucherConfig {
+  try {
+    return configForAsset(vouchers, assetCode);
+  } catch (caught) {
+    throw badRequest('UNKNOWN_ASSET', errorText(caught));
+  }
 }
 
 /** Write one JSON reply. */

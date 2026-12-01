@@ -12,11 +12,12 @@ import {
   PayloadVersionError,
   RecipientAddressError,
   SdkVersionError,
+  UnknownContractError,
   VoucherError,
   VoucherFormatError,
   networkTag,
 } from '../src/index.js';
-import { TESTNET_CONFIG } from '../src/index.js';
+import { TESTNET_XLM_CONFIG } from '../src/index.js';
 
 /** Every error the library raises, so a consumer can list what it must handle. */
 const errors: readonly VoucherError[] = [
@@ -24,8 +25,8 @@ const errors: readonly VoucherError[] = [
   new PayloadVersionError(2, PAYLOAD_VERSION),
   new NetworkMismatchError(
     '7ac33997',
-    networkTag(TESTNET_CONFIG.network),
-    TESTNET_CONFIG.network,
+    networkTag(TESTNET_XLM_CONFIG.network),
+    TESTNET_XLM_CONFIG.network,
   ),
   new CredentialTypeError(1, 9, 2, 10),
   new DeadlineMismatchError(1000, 2000),
@@ -33,6 +34,7 @@ const errors: readonly VoucherError[] = [
   new AmountWindowError(2_000_000_000n, 1_000_000_000n),
   new SdkVersionError('17.0.1', 16, 3),
   new RecipientAddressError('MAAA', 'a muxed account address'),
+  new UnknownContractError('CAAA', ['CBBB']),
 ];
 
 test('every error is a VoucherError and an Error', () => {
@@ -58,6 +60,7 @@ test('every error states its own name as text', () => {
       'AmountWindowError',
       'SdkVersionError',
       'RecipientAddressError',
+      'UnknownContractError',
     ],
   );
 });
@@ -93,11 +96,11 @@ test('a payload version error names both versions', () => {
 });
 
 test('a network mismatch names the identifier and the passphrase', () => {
-  const expected = networkTag(TESTNET_CONFIG.network);
-  const error = new NetworkMismatchError('7ac33997', expected, TESTNET_CONFIG.network);
+  const expected = networkTag(TESTNET_XLM_CONFIG.network);
+  const error = new NetworkMismatchError('7ac33997', expected, TESTNET_XLM_CONFIG.network);
   assert.equal(error.found.length, NETWORK_ID_BYTES * 2);
   assert.equal(error.expected, expected);
-  assert.equal(error.expectedNetwork, TESTNET_CONFIG.network);
+  assert.equal(error.expectedNetwork, TESTNET_XLM_CONFIG.network);
 });
 
 test('a deadline mismatch reports the lifetime that the payer would lose', () => {

@@ -8,8 +8,15 @@ import {
   rpc,
   xdr,
 } from '@stellar/stellar-sdk';
-import { TX_TIMEOUT_SECONDS, assertRecipient, readVoucher, redeemArgs } from '@senet/core';
-import type { DecodedVoucher } from '@senet/core';
+import {
+  TX_TIMEOUT_SECONDS,
+  assertRecipient,
+  configForContract,
+  networkOf,
+  readAcceptedVoucher,
+  redeemArgs,
+} from '@senet/core';
+import type { DecodedVoucher, VoucherConfig } from '@senet/core';
 import { Channel, ChannelPool } from './channels.js';
 import type { ServerConfig } from './config.js';
 import {
@@ -21,10 +28,13 @@ import {
   POLL_ATTEMPTS,
   POLL_INTERVAL_MS,
 } from './constants.js';
-import { assertContractLimits, readContractLimits } from './limits.js';
-import type { ContractLimits } from './limits.js';
+import { accountTrustline } from './horizon.js';
+import type { TrustlineReader } from './horizon.js';
+import { readDeployedLimits } from './limits.js';
+import type { DeployedLimits } from './limits.js';
 import { classify, errorText } from './outcomes.js';
 import type { Classification, Outcome, Stage } from './outcomes.js';
+import { assertTrustline } from './trustline.js';
 
 /** The contract function that a voucher authorizes. */
 const REDEEM_FUNCTION = 'redeem';
@@ -82,9 +92,10 @@ export interface SubmitResult {
   readonly detail: string;
 }
 
-/** One redeem, with the terms that the signed entry carried. */
+/** One redeem, with the terms that the signed entry carried and the contract that it named. */
 export interface RedeemRecord extends SubmitResult {
   readonly voucher: DecodedVoucher;
+  readonly contract: VoucherConfig;
 }
 
 /** The fields that every stage carries, so no result grows key by key. */
@@ -154,10 +165,26 @@ export class FeePayer {
 
   private readonly server: rpc.Server;
 
-  private limits: ContractLimits | null = null;
+  /** The one network of every accepted contract. */
+  private readonly network: string;
 
-  constructor(private readonly config: ServerConfig) {
+  /** The token contracts that the accepted voucher contracts move. */
+  private readonly tokenIds: readonly string[];
+
+  private deployed: readonly DeployedLimits[] | null = null;
+
+  /**
+   * @param readTrustline reads the trustline of a recipient. A test supplies
+   *   its own, so that the refusals run with no network.
+   */
+  constructor(
+    private readonly config: ServerConfig,
+    private readonly readTrustline: TrustlineReader = (address, assetCode, assetIssuer) =>
+      accountTrustline(config.horizonUrl, address, assetCode, assetIssuer),
+  ) {
     this.server = new rpc.Server(config.rpcUrl);
+    this.network = networkOf(config.vouchers);
+    this.tokenIds = config.vouchers.map((voucher) => voucher.tokenId);
     this.pool = new ChannelPool(
       config.channelSecrets.map(
         (secret) => new Channel(Keypair.fromSecret(secret), this.server, config.horizonUrl),
@@ -169,20 +196,19 @@ export class FeePayer {
    * Prepare the service, and refuse to start when something does not agree.
    *
    * The service reads each channel's sequence number once. It also reads the
-   * contract's stored limits and compares the lifetime ceiling with its own. A
-   * payer must never sign a voucher that the contract then refuses.
+   * stored limits of every accepted contract, and compares each one with its
+   * configuration. A payer must never sign a voucher that the contract then
+   * refuses.
    */
   async start(): Promise<this> {
-    const limits = await readContractLimits(this.server, this.config);
-    assertContractLimits(this.config.voucher.contractId, limits);
-    this.limits = limits;
+    this.deployed = await readDeployedLimits(this.server, this.config.vouchers);
     await Promise.all(this.pool.all.map((channel) => channel.load()));
     return this;
   }
 
-  /** The limits that the deployed contract enforces, read once at start. */
-  get contractLimits(): ContractLimits | null {
-    return this.limits;
+  /** The limits that each accepted contract enforces, read once at start. */
+  get contractLimits(): readonly DeployedLimits[] | null {
+    return this.deployed;
   }
 
   get addresses(): string[] {
@@ -230,26 +256,30 @@ export class FeePayer {
    *
    * The terms come out of the signed entry and never out of the request. The
    * caller supplies only the recipient, which the entry deliberately omits.
-   * `readVoucher` runs the credential and deadline invariants, and it throws
-   * when the entry fails one of them.
+   * The contract inside the entry selects the configuration, and an entry for
+   * any other contract fails with `UnknownContractError`. `readVoucher` runs
+   * the credential and deadline invariants, and it throws when the entry
+   * fails one of them.
    */
   async redeem(
     entry: xdr.SorobanAuthorizationEntry,
     recipient: string,
   ): Promise<RedeemRecord> {
-    const voucher = readVoucher(this.config.voucher, entry);
-    // The ceiling and the channel check read the network, so the recipient
-    // check comes first. A refusal then costs no request.
+    const voucher = readAcceptedVoucher(this.config.vouchers, entry);
+    const contract = configForContract(this.config.vouchers, voucher.contractId);
+    // The trustline, the ceiling and the channel check read the network, so
+    // the recipient check comes first. A refusal then costs no request.
     assertRecipient(recipient);
+    await this.assertTrustline(contract, recipient);
     const ceiling = await this.payerCeiling(voucher.payer);
     const result = await this.withChannel((channel) =>
       new TransactionBuilder(channel.next(), {
         fee: INCLUSION_FEE_STROOPS.toString(),
-        networkPassphrase: this.config.voucher.network,
+        networkPassphrase: this.network,
       })
         .addOperation(
           Operation.invokeContractFunction({
-            contract: this.config.voucher.contractId,
+            contract: contract.contractId,
             function: REDEEM_FUNCTION,
             args: redeemArgs(voucher, recipient),
             auth: [entry],
@@ -259,7 +289,18 @@ export class FeePayer {
         .build(),
       ceiling,
     );
-    return { ...result, voucher };
+    return { ...result, voucher, contract };
+  }
+
+  /**
+   * Refuse a recipient that cannot receive the asset of one contract.
+   *
+   * It raises `TrustlineError` before any fee. The token contract would refuse
+   * the transfer on chain, and the simulation would name the token as the
+   * contract that refused.
+   */
+  async assertTrustline(contract: VoucherConfig, recipient: string): Promise<void> {
+    await assertTrustline(contract, recipient, this.readTrustline);
   }
 
   /**
@@ -297,7 +338,7 @@ export class FeePayer {
     return this.withChannel((channel) =>
       new TransactionBuilder(channel.next(), {
         fee: INCLUSION_FEE_STROOPS.toString(),
-        networkPassphrase: this.config.voucher.network,
+        networkPassphrase: this.network,
       })
         .addOperation(Operation.invokeHostFunction({ func: hostFunction, auth: [...auth] }))
         .setTimeout(TX_TIMEOUT_SECONDS)
@@ -482,6 +523,6 @@ export class FeePayer {
     detail: string,
     events: readonly xdr.DiagnosticEvent[] | null,
   ): Classification {
-    return classify(detail, events, this.config.voucher.tokenId);
+    return classify(detail, events, this.tokenIds);
   }
 }

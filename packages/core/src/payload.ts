@@ -1,13 +1,13 @@
 import { xdr } from '@stellar/stellar-sdk';
 import { NETWORK_ID_BYTES, PAYLOAD_PREFIX_BYTES, PAYLOAD_VERSION } from './constants.js';
-import { networkId, networkTag } from './config.js';
+import { networkId, networkOf, networkTag } from './config.js';
 import type { VoucherConfig } from './config.js';
 import {
   NetworkMismatchError,
   PayloadVersionError,
   VoucherFormatError,
 } from './errors.js';
-import { readVoucher } from './voucher.js';
+import { readAcceptedVoucher } from './voucher.js';
 import type { DecodedVoucher } from './voucher.js';
 
 /**
@@ -37,13 +37,17 @@ export function encodeVoucher(
  *
  * The reader refuses at the earliest point that it can. A version that it does
  * not know stops it at the first byte. A network that is not the configured
- * one stops it at the fifth. Both refusals happen at scan time, where the
- * merchant can still ask for another voucher, rather than on chain.
+ * one stops it at the fifth. A contract that is not on the accepted list stops
+ * it before any check of the terms. Each refusal happens at scan time, where
+ * the merchant can still ask for another voucher, rather than on chain.
  *
  * `readVoucher` then runs the credential and the deadline invariants. A
  * decoded voucher therefore meets every rule that the library holds.
  */
-export function decodeVoucher(config: VoucherConfig, payload: Uint8Array): DecodedVoucher {
+export function decodeVoucher(
+  configs: readonly VoucherConfig[],
+  payload: Uint8Array,
+): DecodedVoucher {
   if (payload.length <= PAYLOAD_PREFIX_BYTES) {
     throw new VoucherFormatError(
       `the code carries ${payload.length} bytes, and a voucher needs more than ` +
@@ -54,10 +58,11 @@ export function decodeVoucher(config: VoucherConfig, payload: Uint8Array): Decod
   if (version !== PAYLOAD_VERSION) {
     throw new PayloadVersionError(version ?? 0, PAYLOAD_VERSION);
   }
+  const network = networkOf(configs);
   const found = Buffer.from(payload.subarray(1, PAYLOAD_PREFIX_BYTES)).toString('hex');
-  const expected = networkTag(config.network);
+  const expected = networkTag(network);
   if (found !== expected) {
-    throw new NetworkMismatchError(found, expected, config.network);
+    throw new NetworkMismatchError(found, expected, network);
   }
 
   let entry: xdr.SorobanAuthorizationEntry;
@@ -68,5 +73,5 @@ export function decodeVoucher(config: VoucherConfig, payload: Uint8Array): Decod
   } catch {
     throw new VoucherFormatError('the code carries no authorization entry after the prefix');
   }
-  return readVoucher(config, entry);
+  return readAcceptedVoucher(configs, entry);
 }

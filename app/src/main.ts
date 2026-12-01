@@ -1,4 +1,6 @@
+import { TESTNET_CONFIGS, networkOf } from '@senet/core';
 import { fetchConfig, fetchLedger, fetchRelease } from './api.js';
+import type { ChainConfig } from './api.js';
 import { startAccountScreen } from './account.js';
 import { showBuildFact, showDeviceFact, showLedgerFact, showServiceFact } from './banner.js';
 import { LEDGER_REFRESH_MS } from './config.js';
@@ -98,22 +100,45 @@ function installWorker(): void {
 }
 
 /**
+ * Whether the service names the network and the voucher contracts that this
+ * build carries.
+ *
+ * The build reads and signs a voucher with its own list, and the service
+ * redeems with its own list. Each bundled contract must appear once in the
+ * service's list with the same asset and token, and the service may name no
+ * other contract.
+ */
+function contractsAgree(chain: ChainConfig): boolean {
+  if (chain.network !== networkOf(TESTNET_CONFIGS)) return false;
+  if (chain.contracts.length !== TESTNET_CONFIGS.length) return false;
+  return TESTNET_CONFIGS.every((bundled) =>
+    chain.contracts.some(
+      (named) =>
+        named.contractId === bundled.contractId &&
+        named.assetCode === bundled.assetCode &&
+        named.tokenId === bundled.tokenId,
+    ),
+  );
+}
+
+/**
  * Read the chain identities, and remember them.
  *
  * A payer mints with no network. The signer needs the account code to do
- * that, so the application keeps the last answer.
+ * that, so the application keeps the last answer. It also keeps the verdict
+ * on the contracts, so that a payer with no network still obeys it.
  */
 async function loadChain(): Promise<void> {
   try {
     const chain = await fetchConfig();
+    const agrees = contractsAgree(chain);
     setChain({
       network: chain.network,
-      contractId: chain.contractId,
-      tokenId: chain.tokenId,
       rpcUrl: chain.rpcUrl,
       walletWasmHash: chain.walletWasmHash,
+      agrees,
     });
-    showServiceFact(chain.contractId, true);
+    showServiceFact(agrees, true);
   } catch {
     showServiceFact(null, getChain() !== null);
   }

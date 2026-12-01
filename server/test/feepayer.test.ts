@@ -14,7 +14,14 @@ import {
   retryable,
 } from '../src/index.js';
 import type { SubmitResult, Stage } from '../src/index.js';
-import { TESTNET_CONTRACT_ID, nativeTokenId } from '@senet/core';
+import {
+  TESTNET_USDC_CONFIG,
+  TESTNET_XLM_CONFIG,
+  TESTNET_XLM_CONTRACT_ID,
+  USDC_CODE,
+  XLM_CODE,
+  nativeTokenId,
+} from '@senet/core';
 
 /**
  * The whole fees that requests declared on testnet on 4 October 2026, in
@@ -135,10 +142,10 @@ const OTHER_WASM = 'c93a39a97541555caf3136dfa13dc33e1592ce492a07ad2f00d050352f98
 test('only a passkey wallet gets the passkey ceiling', () => {
   const key = Keypair.random().publicKey();
   assert.equal(payerCeilingFor(key, null, WALLET_WASM), MAX_REDEEM_FEE_STROOPS);
-  assert.equal(payerCeilingFor(TESTNET_CONTRACT_ID, wasm(WALLET_WASM), WALLET_WASM), MAX_PASSKEY_REQUEST_FEE_STROOPS);
+  assert.equal(payerCeilingFor(TESTNET_XLM_CONTRACT_ID, wasm(WALLET_WASM), WALLET_WASM), MAX_PASSKEY_REQUEST_FEE_STROOPS);
   // A contract that runs code of its owner's choice spends no more than a key.
-  assert.equal(payerCeilingFor(TESTNET_CONTRACT_ID, wasm(OTHER_WASM), WALLET_WASM), MAX_REDEEM_FEE_STROOPS);
-  assert.equal(payerCeilingFor(TESTNET_CONTRACT_ID, null, WALLET_WASM), MAX_REDEEM_FEE_STROOPS);
+  assert.equal(payerCeilingFor(TESTNET_XLM_CONTRACT_ID, wasm(OTHER_WASM), WALLET_WASM), MAX_REDEEM_FEE_STROOPS);
+  assert.equal(payerCeilingFor(TESTNET_XLM_CONTRACT_ID, null, WALLET_WASM), MAX_REDEEM_FEE_STROOPS);
 });
 
 test('the deploy route pays only for a deployment of the wallet code', () => {
@@ -160,7 +167,7 @@ test('the deploy route pays only for a deployment of the wallet code', () => {
   // A call into any contract is not a deployment, whatever it does.
   const call = xdr.HostFunction.hostFunctionTypeInvokeContract(
     new xdr.InvokeContractArgs({
-      contractAddress: Address.fromString(TESTNET_CONTRACT_ID).toScAddress(),
+      contractAddress: Address.fromString(TESTNET_XLM_CONTRACT_ID).toScAddress(),
       functionName: 'redeem',
       args: [],
     }),
@@ -188,43 +195,70 @@ test('the configuration refuses one key that appears twice', () => {
   });
 });
 
-test('the configuration takes the testnet defaults', () => {
+test('the configuration takes the testnet defaults, XLM first and USDC second', () => {
   withEnv(
     {
       FEEPAYER_CHANNELS: Keypair.random().secret(),
       SEP7_SIGNING_SECRET: Keypair.random().secret(),
       NETWORK_PASSPHRASE: undefined,
-      CONTRACT_ID: undefined,
-      TOKEN_ID: undefined,
+      XLM_CONTRACT_ID: undefined,
+      USDC_CONTRACT_ID: undefined,
       RPC_URL: undefined,
       HORIZON_URL: undefined,
     },
     () => {
       const config = readConfig();
-      assert.equal(config.voucher.network, Networks.TESTNET);
       assert.equal(config.channelSecrets.length, 1);
-      assert.match(config.voucher.contractId, /^C[A-Z2-7]{55}$/);
-      assert.match(config.voucher.tokenId, /^C[A-Z2-7]{55}$/);
+      // The defaults are the library's own testnet contracts, field by field.
+      assert.deepEqual(config.vouchers, [TESTNET_XLM_CONFIG, TESTNET_USDC_CONFIG]);
+      assert.deepEqual(
+        config.vouchers.map((voucher) => voucher.assetCode),
+        [XLM_CODE, USDC_CODE],
+      );
     },
   );
 });
 
-test('the configuration takes an operator override', () => {
-  // A redeploy changes the contract, and an operator names the new one here
-  // without a code change. The value is any contract other than the default.
-  const redeployed = nativeTokenId(Networks.TESTNET);
+test('the configuration takes an operator override for each contract', () => {
+  // A redeploy changes a contract, and an operator names the new one here
+  // without a code change. The values are any contracts other than the defaults.
+  const redeployedXlm = nativeTokenId(Networks.TESTNET);
+  const redeployedUsdc = TESTNET_USDC_CONFIG.tokenId;
   withEnv(
     {
       FEEPAYER_CHANNELS: Keypair.random().secret(),
       SEP7_SIGNING_SECRET: Keypair.random().secret(),
-      CONTRACT_ID: redeployed,
+      XLM_CONTRACT_ID: redeployedXlm,
+      USDC_CONTRACT_ID: redeployedUsdc,
       RPC_URL: 'https://rpc.example.test',
     },
     () => {
       const config = readConfig();
-      assert.notEqual(redeployed, TESTNET_CONTRACT_ID);
-      assert.equal(config.voucher.contractId, redeployed);
+      assert.deepEqual(
+        config.vouchers.map((voucher) => voucher.contractId),
+        [redeployedXlm, redeployedUsdc],
+      );
+      // A new contract moves the same asset, so the token stays the one that
+      // the asset and the network name.
+      assert.deepEqual(
+        config.vouchers.map((voucher) => voucher.tokenId),
+        [TESTNET_XLM_CONFIG.tokenId, TESTNET_USDC_CONFIG.tokenId],
+      );
       assert.equal(config.rpcUrl, 'https://rpc.example.test');
+    },
+  );
+});
+
+test('the configuration refuses one contract under both assets', () => {
+  withEnv(
+    {
+      FEEPAYER_CHANNELS: Keypair.random().secret(),
+      SEP7_SIGNING_SECRET: Keypair.random().secret(),
+      XLM_CONTRACT_ID: undefined,
+      USDC_CONTRACT_ID: TESTNET_XLM_CONTRACT_ID,
+    },
+    () => {
+      assert.throws(() => readConfig(), /name one contract/);
     },
   );
 });

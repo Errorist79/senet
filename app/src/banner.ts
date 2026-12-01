@@ -1,3 +1,4 @@
+import { TESTNET_CONFIGS } from '@senet/core';
 import { BUILD_ID_LENGTH } from './config.js';
 import { element, short } from './dom.js';
 import { getAccount, getLedger } from './store.js';
@@ -37,10 +38,22 @@ export function showDeviceFact(): void {
   setFact('fact-device', `account ${short(account.contractId)}`, 'ready');
 }
 
-/** Say whether the service answered, and what it named. */
-export function showServiceFact(contractId: string | null, everAnswered: boolean): void {
-  if (contractId !== null) {
-    setFact('fact-service', `service on ${short(contractId)}`, 'ready');
+/**
+ * Say whether the service answered, and whether it names the voucher
+ * contracts that this build accepts.
+ *
+ * `agrees` is `null` when the service did not answer this time. A service that
+ * names other contracts is a configuration fault, and the fact says so in the
+ * same colour as a service that never answered.
+ */
+export function showServiceFact(agrees: boolean | null, everAnswered: boolean): void {
+  if (agrees === true) {
+    const assets = TESTNET_CONFIGS.map((config) => config.assetCode).join(' and ');
+    setFact('fact-service', `service on ${assets}`, 'ready');
+    return;
+  }
+  if (agrees === false) {
+    setFact('fact-service', 'the service names other contracts than this build', 'lost');
     return;
   }
   setFact(

@@ -19,7 +19,7 @@
 
 import { launch } from 'puppeteer-core';
 import {
-  Address, Contract, Keypair, Operation, TransactionBuilder, contract, rpc, xdr,
+  Address, Asset, Keypair, Operation, TransactionBuilder, contract, rpc, xdr,
 } from '@stellar/stellar-sdk';
 // The name that the deployed release declares. A commit is the only thing that
 // changes it, and that is why a check against the origin is worth having.
@@ -27,12 +27,14 @@ import {
 // numbers that the service enforces and keeps no copy of them.
 import {
   INCLUSION_FEE_STROOPS, MAX_DEPLOY_FEE_STROOPS, MAX_REDEEM_FEE_STROOPS, RP_ID,
-  TESTNET_FRIENDBOT_URL, friendbotFund,
+  TESTNET_FRIENDBOT_URL, friendbotFund, readContractLimits,
 } from '@senet/server';
 // The typed errors, so the check asks the bundle for the vocabulary that the
 // library declares rather than for a list written out here.
 import * as core from '@senet/core';
-import { ALARM_LEAD_LEDGERS, LEDGERS_PER_DAY, sharedEntries } from './ttl-policy.mjs';
+import { ALARM_LEAD_LEDGERS, LEDGERS_PER_DAY, readSharedEntries } from './ttl-policy.mjs';
+import { voucherConfigs } from './service-config.mjs';
+import { buyOperation, sendClassic, trustOperation } from '../scripts/classic-asset.mjs';
 import { generateKeyPairSync, randomBytes } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -236,13 +238,49 @@ async function readJson(path) {
   }
 }
 
-// The application reads the chain identities from the service, so the service
-// has to answer and to name the contract.
+// The application reads the chain identities from the service. The service
+// therefore has to answer, and it has to name a contract for every asset that
+// the library accepts.
 const config = await readJson('/api/config');
-check(typeof config.contractId === 'string' && config.contractId.startsWith('C'),
-  'the service names no contract');
+let vouchers = [];
+try {
+  vouchers = voucherConfigs(config);
+} catch (error) {
+  check(false, error instanceof Error ? error.message : String(error));
+}
+for (const { assetCode } of core.TESTNET_CONFIGS) {
+  check(vouchers.some((voucher) => voucher.assetCode === assetCode),
+    `the service names no voucher contract for ${assetCode}`);
+}
 const status = await readJson('/api/status');
 check(Object.keys(status.channels ?? {}).length > 0, 'the service holds no channel account');
+
+// The limits of each contract, read from the chain from outside the host.
+//
+// A payer signs against the limits that the service serves. A contract that
+// holds other limits refuses what the payer signed. The service asserts the
+// limits at start, and this asks again, so a contract that changed after the
+// start still fails here. The status route must report the same numbers,
+// because they are the numbers that the service read at start.
+const limitsChain = new rpc.Server(config.rpcUrl);
+for (const voucher of vouchers) {
+  let limits = null;
+  try {
+    limits = await readContractLimits(limitsChain, voucher);
+  } catch (error) {
+    check(false, `the limits of the ${voucher.assetCode} contract are unknown: `
+      + `${error instanceof Error ? error.message : String(error)}`);
+    continue;
+  }
+  check(limits.maxAmount === voucher.maxAmount && limits.maxTtlLedgers === voucher.maxTtlLedgers,
+    `the ${voucher.assetCode} contract holds max_amount ${limits.maxAmount} and max_ttl_ledgers `
+      + `${limits.maxTtlLedgers}, and the service serves ${voucher.maxAmount} and ${voucher.maxTtlLedgers}`);
+  const reported = (status.contracts ?? []).find((one) => one.contractId === voucher.contractId);
+  check(reported !== undefined && reported.maxAmount === limits.maxAmount.toString()
+    && reported.maxTtlLedgers === limits.maxTtlLedgers,
+  `the status route reports ${JSON.stringify(reported ?? null)} for the ${voucher.assetCode} contract, `
+    + `and the chain holds max_amount ${limits.maxAmount} and max_ttl_ledgers ${limits.maxTtlLedgers}`);
+}
 
 // The listener, as the origin reports it.
 //
@@ -310,40 +348,21 @@ if (listener !== null) {
 
 // The alarm for the extension timer.
 //
-// The voucher contract and every passkey wallet extend shared code during a
+// Each voucher contract and every passkey wallet extend shared code during a
 // user request. That extension costs more than any fee ceiling, so the request
 // fails. On 4 October 2026 the voucher contract archived, and every redemption
 // failed while every other check here passed.
 //
 // `deploy/ttl-policy.mjs` says when a request would pay, from the rules of both
-// contracts. The timer extends each entry two days before that. This fails one
-// day before that, so a failure here means that the timer missed a day of runs.
+// kinds of contract. The timer extends each entry two days before that. This
+// fails one day before that, so a failure here means that the timer missed a
+// day of runs. The policy also refuses voucher contracts that run different
+// code, because the timer extends one voucher code entry for all of them.
 //
 // This asks the RPC that the service names, from outside the host.
 async function readTtl() {
   const chain = new rpc.Server(config.rpcUrl);
-  const archival = (await chain.getLedgerEntries(xdr.LedgerKey.configSetting(new xdr.LedgerKeyConfigSetting({
-    configSettingId: xdr.ConfigSettingId.configSettingStateArchival(),
-  })))).entries[0]?.val.configSetting().stateArchivalSettings();
-  if (archival === undefined) throw new Error('the RPC holds no state archival settings');
-  const instanceKey = new Contract(config.contractId).getFootprint();
-  const [instance] = (await chain.getLedgerEntries(instanceKey)).entries;
-  if (instance === undefined) throw new Error(`the RPC holds no instance of ${config.contractId}`);
-  const entries = sharedEntries({
-    contractId: config.contractId,
-    voucherCodeHash: instance.val.contractData().val().instance().executable().wasmHash(),
-    walletWasmHash: config.walletWasmHash,
-  }, archival.maxEntryTtl());
-  const keyOf = (entry) => (entry.kind === 'instance'
-    ? instanceKey
-    : xdr.LedgerKey.contractCode(new xdr.LedgerKeyContractCode({ hash: Buffer.from(entry.id, 'hex') })));
-  const head = (await chain.getLatestLedger()).sequence;
-  const found = (await chain.getLedgerEntries(...entries.map(keyOf))).entries;
-  const liveUntil = new Map(found.map((one) => [one.key.toXDR('base64'), one.liveUntilLedgerSeq]));
-  return entries.map((entry) => {
-    const until = liveUntil.get(keyOf(entry).toXDR('base64'));
-    return { name: entry.name, until, left: until === undefined ? null : until - head, window: entry.window };
-  });
+  return (await readSharedEntries(chain, vouchers, config.walletWasmHash)).entries;
 }
 
 let ttl = [];
@@ -371,23 +390,40 @@ function days(ledgers) {
 // size, and nobody votes on that change. On 4 October 2026 a passkey account
 // deployment cost more than its ceiling, and no check had said so.
 //
-// This builds a wallet deployment and an ed25519 redemption the way that the
-// service submits them, and simulates both against the live network. This run
-// signs nothing for submission and sends nothing. Two throwaway accounts that
-// friendbot funds stand in for the payer and the merchant.
+// This builds a wallet deployment and an ed25519 redemption on each voucher
+// contract, in the form that the service submits. It simulates each one
+// against the live network. Two throwaway accounts that friendbot funds stand
+// in for the payer and the merchant. No simulated transaction reaches the
+// network.
+//
+// A redemption of a classic asset needs a payer that holds the asset and a
+// merchant with a trustline for it. For such an asset, the throwaway payer adds
+// a trustline and buys the voucher amount on the order book. The throwaway
+// merchant adds a trustline. Those are the only transactions that this run
+// sends, and they spend friendbot funds only.
 //
 // A passkey redemption and a SEP-7 payment run the wallet's `__check_auth`,
 // which needs a passkey signature, so this simulates neither of them.
 async function readFees() {
   const chain = new rpc.Server(config.rpcUrl);
-  const voucherConfig = { network: config.network, contractId: config.contractId, tokenId: config.tokenId };
   const payer = Keypair.random();
   const merchant = Keypair.random();
+  const amount = 1_000_000n;
   for (const account of [payer, merchant]) {
     if (!(await friendbotFund(TESTNET_FRIENDBOT_URL, account.publicKey()))) {
       throw new Error('friendbot did not fund an account for the simulation');
     }
   }
+  for (const voucherConfig of vouchers.filter((one) => one.assetIssuer !== null)) {
+    const asset = new Asset(voucherConfig.assetCode, voucherConfig.assetIssuer);
+    await sendClassic(chain, config.network, payer,
+      [trustOperation(asset), buyOperation(asset, payer.publicKey(), amount)],
+      `the ${voucherConfig.assetCode} holding of the throwaway payer`);
+    await sendClassic(chain, config.network, merchant, [trustOperation(asset)],
+      `the ${voucherConfig.assetCode} trustline of the throwaway merchant`);
+  }
+  // The source account comes after the trustlines, because each trustline
+  // moves the sequence number of the account that adds it.
   const source = await chain.getAccount(merchant.publicKey());
   const simulate = async (operation) => {
     const transaction = new TransactionBuilder(source, {
@@ -402,20 +438,26 @@ async function readFees() {
   };
 
   const head = (await chain.getLatestLedger()).sequence;
-  const voucher = {
-    payer: payer.publicKey(),
-    amount: 1_000_000n,
-    voucherId: core.randomVoucherId(),
-    expireAt: head + core.LIFETIMES['15m'],
-  };
-  const entry = await core.signVoucher(voucherConfig, voucher, core.randomNonce(),
-    core.ed25519Signer(voucherConfig, payer.secret()));
-  const redeem = await simulate(Operation.invokeContractFunction({
-    contract: config.contractId,
-    function: 'redeem',
-    args: core.redeemArgs(voucher, merchant.publicKey()),
-    auth: [entry],
-  }));
+  const redemptions = [];
+  for (const voucherConfig of vouchers) {
+    const voucher = {
+      payer: payer.publicKey(),
+      amount,
+      voucherId: core.randomVoucherId(),
+      expireAt: head + core.LIFETIMES['15m'],
+    };
+    const entry = await core.signVoucher(voucherConfig, voucher, core.randomNonce(),
+      core.ed25519Signer(voucherConfig, payer.secret()));
+    const fee = await simulate(Operation.invokeContractFunction({
+      contract: voucherConfig.contractId,
+      function: 'redeem',
+      args: core.redeemArgs(voucher, merchant.publicKey()),
+      auth: [entry],
+    }));
+    redemptions.push({
+      name: `an ed25519 ${voucherConfig.assetCode} redemption`, fee, ceiling: MAX_REDEEM_FEE_STROOPS,
+    });
+  }
 
   // The constructor arguments come from the wallet's own contract spec, with
   // the one Secp256r1 signer that the application registers.
@@ -440,7 +482,7 @@ async function readFees() {
     }),
   }));
   return [
-    { name: 'an ed25519 redemption', fee: redeem, ceiling: MAX_REDEEM_FEE_STROOPS },
+    ...redemptions,
     { name: 'a wallet deployment', fee: deploy, ceiling: MAX_DEPLOY_FEE_STROOPS },
   ];
 }
@@ -575,7 +617,10 @@ check(named.every((value) => value === host),
 
 console.log(`\n  commit   ${release.commit ?? 'the origin names none'}`);
 console.log(`  release  ${release.release ?? 'unnamed'}, published ${release.publishedAt ?? 'at an unknown time'}`);
-console.log(`  contract ${config.contractId}`);
+for (const voucher of vouchers) {
+  console.log(`  contract ${voucher.assetCode} ${voucher.contractId}, token ${voucher.tokenId}, `
+    + `max_amount ${voucher.maxAmount}, max_ttl_ledgers ${voucher.maxTtlLedgers}`);
+}
 console.log(`  channels ${Object.keys(status.channels ?? {}).length}`);
 if (existsSync(SERVED_NGINX)) {
   const served = readFileSync(SERVED_NGINX, 'utf8');

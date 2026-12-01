@@ -1,7 +1,7 @@
 import { strict as assert } from 'node:assert';
 import { test } from 'node:test';
 import { Keypair, Networks } from '@stellar/stellar-sdk';
-import { parseUri, requestNetwork, verifyUri } from '@senet/core';
+import { TESTNET_CONFIGS, parseUri, requestNetwork, verifyUri } from '@senet/core';
 import { payeeRoute } from '../src/http/payee.js';
 
 /**
@@ -18,7 +18,7 @@ const signer = Keypair.random();
 const config = {
   rpId: 'senet.hoodrun.io',
   sep7SigningSecret: signer.secret(),
-  voucher: { network: Networks.TESTNET },
+  vouchers: TESTNET_CONFIGS,
 };
 
 test('the request carries this domain, and its signature checks against the key', () => {

@@ -3,11 +3,12 @@
 //   ENV_FILE=/opt/senet/.env OPERATOR_SECRET=... node deploy/extend-ttl.mjs
 //
 // The timer `senet-extend-ttl.timer` runs this every hour. It reads the TTL of
-// the voucher instance, the voucher code and the shared wallet code. It extends
+// the instance of each voucher contract, the one voucher code entry that they
+// share, and the shared wallet code. It extends
 // each entry to the maximum TTL when a user request would pay for that
 // extension within two days.
 //
-// The voucher contract extends its instance and code to 30 days during a
+// Each voucher contract extends its instance and code to 30 days during a
 // redemption, when less than one day remains. Source:
 // `contracts/senet-voucher/src/lib.rs`, `INSTANCE_TTL_THRESHOLD_LEDGERS` and
 // `INSTANCE_TTL_EXTEND_TO_LEDGERS`. The passkey-kit wallet extends its instance
@@ -29,12 +30,13 @@
 // before a request would pay.
 
 import {
-  Contract, Keypair, Operation, SorobanDataBuilder, TransactionBuilder, rpc, xdr,
+  Keypair, Operation, SorobanDataBuilder, TransactionBuilder, rpc,
 } from '@stellar/stellar-sdk';
+import { networkOf } from '@senet/core';
 import {
   STROOPS_PER_XLM, accountBalanceStroops, friendbotFund, loadEnvFile, readConfig,
 } from '@senet/server';
-import { LEDGERS_PER_DAY, TIMER_LEAD_LEDGERS, maxTtl, sharedEntries } from './ttl-policy.mjs';
+import { LEDGERS_PER_DAY, TIMER_LEAD_LEDGERS, maxTtl, readSharedEntries } from './ttl-policy.mjs';
 
 /**
  * The balance below which the operator account gets a top-up, in stroops.
@@ -63,7 +65,7 @@ if (secret === undefined || secret === '') {
 }
 const operator = Keypair.fromSecret(secret);
 const chain = new rpc.Server(config.rpcUrl);
-const network = config.voucher.network;
+const network = networkOf(config.vouchers);
 console.log(`operator ${operator.publicKey()}`);
 
 /** Wait until the network knows an account. */
@@ -128,39 +130,18 @@ async function fundOperator() {
   await submit(merge, donor, 'top-up');
 }
 
-const archival = (await chain.getLedgerEntries(xdr.LedgerKey.configSetting(new xdr.LedgerKeyConfigSetting({
-  configSettingId: xdr.ConfigSettingId.configSettingStateArchival(),
-})))).entries[0]?.val.configSetting().stateArchivalSettings();
-if (archival === undefined) throw new Error('the RPC holds no state archival settings');
-const maxEntryTtl = archival.maxEntryTtl();
-
-const instanceKey = new Contract(config.voucher.contractId).getFootprint();
-const [instance] = (await chain.getLedgerEntries(instanceKey)).entries;
-if (instance === undefined) throw new Error(`the RPC holds no instance of ${config.voucher.contractId}`);
-const voucherCodeHash = instance.val.contractData().val().instance().executable().wasmHash();
-const entries = sharedEntries(
-  { contractId: config.voucher.contractId, voucherCodeHash, walletWasmHash: config.walletWasmHash },
-  maxEntryTtl,
-);
-const keyOf = (entry) => (entry.kind === 'instance'
-  ? instanceKey
-  : xdr.LedgerKey.contractCode(new xdr.LedgerKeyContractCode({ hash: Buffer.from(entry.id, 'hex') })));
-
-const head = (await chain.getLatestLedger()).sequence;
-const found = (await chain.getLedgerEntries(...entries.map(keyOf))).entries;
-const liveUntil = new Map(found.map((one) => [one.key.toXDR('base64'), one.liveUntilLedgerSeq]));
+// A difference between the code hashes of the voucher contracts stops the run
+// here, before it extends anything.
+const { maxEntryTtl, entries } = await readSharedEntries(chain, config.vouchers, config.walletWasmHash);
 const archived = [];
 const due = [];
 for (const entry of entries) {
-  const key = keyOf(entry);
-  const until = liveUntil.get(key.toXDR('base64'));
-  if (until === undefined) throw new Error(`the RPC holds no entry for ${entry.name}`);
-  const left = until - head;
-  const isDue = left < entry.window + TIMER_LEAD_LEDGERS;
-  console.log(`${entry.name.padEnd(22)} ${(left / LEDGERS_PER_DAY).toFixed(1)} days left, `
+  if (entry.left === null) throw new Error(`the RPC holds no entry for ${entry.name}`);
+  const isDue = entry.left < entry.window + TIMER_LEAD_LEDGERS;
+  console.log(`${entry.name.padEnd(26)} ${(entry.left / LEDGERS_PER_DAY).toFixed(1)} days left, `
     + `a request pays below ${(entry.window / LEDGERS_PER_DAY).toFixed(1)}, ${isDue ? 'due' : 'not due'}`);
-  if (left < 0) archived.push(key);
-  if (isDue) due.push(key);
+  if (entry.left < 0) archived.push(entry.key);
+  if (isDue) due.push(entry.key);
 }
 
 if (due.length === 0) {

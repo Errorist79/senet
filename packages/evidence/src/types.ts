@@ -136,6 +136,11 @@ export interface Manifest {
   readonly network: string;
   /** The contract that the rows call, unless a row names another. */
   readonly contractId: string;
+  /**
+   * The asset that the contract moves. A set that names none moves XLM,
+   * because every set before the USDC contract moved XLM.
+   */
+  readonly assetCode?: string;
   /** When the command produced the set. */
   readonly producedAt: string;
   /**

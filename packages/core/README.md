@@ -17,17 +17,29 @@ library gives the bytes, and the application draws them.
 
 ## Configuration
 
-Every function takes a `VoucherConfig` as its first argument. The type holds
-three values:
+A `VoucherConfig` describes one voucher contract and the asset that it moves:
 
 - `network`, the network passphrase;
 - `contractId`, the voucher contract;
-- `tokenId`, the token contract that moves the funds.
+- `tokenId`, the token contract that moves the funds;
+- `assetCode` and `assetIssuer`, the asset that a screen names, with a `null`
+  issuer for the native asset;
+- `maxAmount` and `maxTtlLedgers`, the limits that the contract stores.
 
-`TESTNET_CONFIG` holds the testnet values. `nativeTokenId(network)` derives the
-native asset's contract address for any network. `TESTNET_CONTRACT_ID` is the
-one place that names the deployed testnet contract, and a redeploy changes it
-here.
+A function that builds or signs one voucher takes one configuration. A function
+that reads a code takes the list of accepted configurations. The contract
+address inside the signed entry selects the configuration, and a contract that
+is not on the list raises `UnknownContractError`.
+
+`TESTNET_CONFIGS` holds the two testnet contracts, `TESTNET_XLM_CONFIG` and
+`TESTNET_USDC_CONFIG`. `TESTNET_XLM_CONTRACT_ID` and `TESTNET_USDC_CONTRACT_ID`
+are the one place that names each deployed contract. `nativeTokenId(network)`
+derives the native asset's contract address for any network.
+
+- `configForContract(configs, contractId)` returns one accepted configuration,
+  or raises `UnknownContractError`.
+- `configForAsset(configs, assetCode)` returns the configuration for one asset.
+- `networkOf(configs)` returns the one network of the list.
 
 ## Types
 
@@ -35,7 +47,7 @@ here.
 |---|---|
 | `Voucher` | `payer`, `amount`, `voucherId`, `expireAt` |
 | `DecodedVoucher` | a `Voucher`, plus `contractId`, `nonce`, `signatureExpirationLedger` and the entry |
-| `VoucherConfig` | `network`, `contractId`, `tokenId` |
+| `VoucherConfig` | `network`, `contractId`, `tokenId`, `assetCode`, `assetIssuer`, `maxAmount`, `maxTtlLedgers` |
 | `SignEntry` | `(entry, validUntilLedgerSeq) => Promise<entry>` |
 | `LifetimeName` | one key of `LIFETIMES` |
 
@@ -66,15 +78,21 @@ here.
 - `readVoucher(config, entry)` returns a `DecodedVoucher`. It checks the shape
   of the entry, and it runs both invariants. No caller can read an entry and
   skip them.
+- `readAcceptedVoucher(configs, entry)` selects the configuration by the
+  contract in the entry, and then calls `readVoucher`.
+- `decodeVoucher(configs, payload)` reads the bytes of a code. It checks the
+  version, the network and the contract before the terms.
 
 **Ledger estimation**
 
 - `estimateLedger(lastSeenLedger, elapsedSeconds)` counts forward from the last
   ledger that the device saw.
-- `offlineExpireAt(lastSeenLedger, elapsedSeconds, lifetimeLedgers)` returns the
-  `expire_at` of a voucher that a device mints offline.
-- `assertLifetime(lifetimeLedgers)` refuses a lifetime that the contract will
-  not accept.
+- `offlineExpireAt(config, lastSeenLedger, elapsedSeconds, lifetimeLedgers)`
+  returns the `expire_at` of a voucher that a device mints offline.
+- `assertLifetime(config, lifetimeLedgers)` refuses a lifetime that the
+  contract will not accept.
+- `assertAmount(config, amount)` refuses an amount that the contract will not
+  accept.
 - `LIFETIMES` holds the lifetimes that an application offers, in ledgers.
 
 **Invariants**
@@ -98,6 +116,7 @@ A consumer branches on a class, never on a message. Every class extends
 | `VoucherFormatError` | the entry does not hold a voucher of the expected shape |
 | `PayloadVersionError` | the payload starts with a version byte that this reader does not know |
 | `NetworkMismatchError` | the payload names another network |
+| `UnknownContractError` | the entry is for a contract that is not on the accepted list |
 | `CredentialTypeError` | the credentials are not CAP-71 address bound |
 | `DeadlineMismatchError` | `expire_at` and `signature_expiration_ledger` differ |
 | `ExpiryWindowError` | the lifetime falls outside the window that the contract accepts |

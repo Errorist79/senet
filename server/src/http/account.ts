@@ -1,4 +1,5 @@
 import { xdr } from '@stellar/stellar-sdk';
+import { XLM_CODE, configForAsset } from '@senet/core';
 import type { SubmitResult } from '../feepayer.js';
 import { readBalance, waitForFunds } from '../balance.js';
 import { MAX_DEPLOY_FEE_STROOPS } from '../constants.js';
@@ -98,11 +99,13 @@ export async function fundRoute(
   body: Record<string, unknown>,
 ): Promise<FundReply> {
   const address = requireString(body, 'address');
+  // The funding service hands out the native asset and nothing else.
+  const native = configForAsset(context.config.vouchers, XLM_CODE);
   const started = Date.now();
   const created = await friendbotFund(context.config.friendbotUrl, address);
   const held = await waitForFunds(async () => {
-    const balance = await readBalance(context.config, context.server, address);
-    return balance.stroops;
+    const balance = await readBalance(context.config.horizonUrl, context.server, native, address);
+    return balance.amount;
   });
   const waitedMs = Date.now() - started;
   console.log(`funded ${address} created=${created} held=${held ?? 'none'} in ${waitedMs}ms`);

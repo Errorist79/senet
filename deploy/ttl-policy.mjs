@@ -1,11 +1,12 @@
 // When a user request would pay to extend a shared ledger entry.
 //
-// Two contracts extend shared entries during a user request:
+// Two kinds of contract extend shared entries during a user request:
 //
-// - The voucher contract extends its instance and its code to 30 days during a
-//   redemption, when less than one day remains. Source:
+// - Each voucher contract extends its instance and its code to 30 days during
+//   a redemption, when less than one day remains. Source:
 //   `contracts/senet-voucher/src/lib.rs`, `INSTANCE_TTL_THRESHOLD_LEDGERS` and
-//   `INSTANCE_TTL_EXTEND_TO_LEDGERS`, applied in `redeem`.
+//   `INSTANCE_TTL_EXTEND_TO_LEDGERS`, applied in `redeem`. The XLM contract and
+//   the USDC contract run the same Wasm, so they share one code entry.
 // - The passkey-kit wallet extends its instance and its code to the maximum TTL
 //   during an authentication. It does so when the entry sits more than 120,960
 //   ledgers below that maximum. Source: passkey-kit
@@ -18,7 +19,9 @@
 // An extension of code costs more than any fee ceiling allows, so the request
 // that meets it fails. The timer that runs `deploy/extend-ttl.mjs` therefore
 // extends these entries before a request has to. `deploy/verify.mjs` fails when
-// the timer falls behind.
+// the timer falls behind. Both read the entries through `readSharedEntries`.
+
+import { Contract, xdr } from '@stellar/stellar-sdk';
 
 /** Ledgers in one day, at the target close time of five seconds. */
 export const LEDGERS_PER_DAY = 17_280;
@@ -58,18 +61,75 @@ export function maxTtl(maxEntryTtl) {
   return maxEntryTtl - 1;
 }
 
+/** The ledger key of one code entry, from its hash as hex. */
+function codeKey(hashHex) {
+  return xdr.LedgerKey.contractCode(new xdr.LedgerKeyContractCode({ hash: Buffer.from(hashHex, 'hex') }));
+}
+
 /**
- * The shared entries, each with the remaining TTL below which a user request
- * pays to extend it.
+ * The one code hash that every voucher instance runs.
  *
- * @param {{ contractId: string, voucherCodeHash: Buffer, walletWasmHash: string }} names
- * @param {number} maxEntryTtl the network setting `maxEntryTtl`
+ * The policy extends one voucher code entry for all the contracts. A contract
+ * that ran other code would leave that code entry to archive in silence. A
+ * difference therefore stops the caller with the hash of each contract.
  */
-export function sharedEntries(names, maxEntryTtl) {
+function sharedCodeHash(vouchers, hashes) {
+  const [first] = hashes;
+  if (first === undefined) throw new Error('the service names no voucher contract');
+  if (hashes.some((hash) => hash !== first)) {
+    const named = vouchers.map((voucher, index) => `${voucher.assetCode} ${voucher.contractId} runs ${hashes[index]}`);
+    throw new Error(
+      `the voucher contracts run different code: ${named.join('; ')}. This policy extends one voucher `
+        + 'code entry, so it stops here. Deploy every voucher contract from the same Wasm.',
+    );
+  }
+  return first;
+}
+
+/**
+ * Read every shared entry, each with its remaining TTL and the remaining TTL
+ * below which a user request pays to extend it.
+ *
+ * The shared entries are the instance of each voucher contract, the one
+ * voucher code entry, and the wallet code entry.
+ *
+ * @param {import('@stellar/stellar-sdk').rpc.Server} chain the RPC to read
+ * @param {readonly { contractId: string, assetCode: string }[]} vouchers the voucher contracts
+ * @param {string} walletWasmHash the code hash of the passkey wallet, as hex
+ */
+export async function readSharedEntries(chain, vouchers, walletWasmHash) {
+  const archival = (await chain.getLedgerEntries(xdr.LedgerKey.configSetting(new xdr.LedgerKeyConfigSetting({
+    configSettingId: xdr.ConfigSettingId.configSettingStateArchival(),
+  })))).entries[0]?.val.configSetting().stateArchivalSettings();
+  if (archival === undefined) throw new Error('the RPC holds no state archival settings');
+  const maxEntryTtl = archival.maxEntryTtl();
+
+  const instanceKeys = vouchers.map((voucher) => new Contract(voucher.contractId).getFootprint());
+  const instances = (await chain.getLedgerEntries(...instanceKeys)).entries;
+  const hashes = vouchers.map((voucher, index) => {
+    const wanted = instanceKeys[index].toXDR('base64');
+    const instance = instances.find((one) => one.key.toXDR('base64') === wanted);
+    if (instance === undefined) throw new Error(`the RPC holds no instance of ${voucher.contractId}`);
+    return instance.val.contractData().val().instance().executable().wasmHash().toString('hex');
+  });
+  const voucherCodeHash = sharedCodeHash(vouchers, hashes);
+
   const walletWindow = maxTtl(maxEntryTtl) - WALLET_EXTEND_LAG_LEDGERS;
-  return [
-    { name: 'the voucher instance', kind: 'instance', id: names.contractId, window: VOUCHER_EXTEND_THRESHOLD_LEDGERS },
-    { name: 'the voucher code', kind: 'code', id: names.voucherCodeHash.toString('hex'), window: VOUCHER_EXTEND_THRESHOLD_LEDGERS },
-    { name: 'the wallet code', kind: 'code', id: names.walletWasmHash, window: walletWindow },
+  const wanted = [
+    ...vouchers.map((voucher, index) => ({
+      name: `the ${voucher.assetCode} voucher instance`,
+      key: instanceKeys[index],
+      window: VOUCHER_EXTEND_THRESHOLD_LEDGERS,
+    })),
+    { name: 'the voucher code', key: codeKey(voucherCodeHash), window: VOUCHER_EXTEND_THRESHOLD_LEDGERS },
+    { name: 'the wallet code', key: codeKey(walletWasmHash), window: walletWindow },
   ];
+  const head = (await chain.getLatestLedger()).sequence;
+  const found = (await chain.getLedgerEntries(...wanted.map((entry) => entry.key))).entries;
+  const liveUntil = new Map(found.map((one) => [one.key.toXDR('base64'), one.liveUntilLedgerSeq]));
+  const entries = wanted.map((entry) => {
+    const until = liveUntil.get(entry.key.toXDR('base64'));
+    return { ...entry, until, left: until === undefined ? null : until - head };
+  });
+  return { maxEntryTtl, voucherCodeHash, entries };
 }

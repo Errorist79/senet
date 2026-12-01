@@ -1,6 +1,6 @@
 # Senet voucher protocol
 
-Senet transfers native XLM on Stellar testnet. A payer signs one authorization entry before the recipient is known.
+Senet transfers XLM or USDC on Stellar testnet. A payer signs one authorization entry before the recipient is known.
 The recipient can be any account address (`G`) or contract address (`C`) that the submitter selects. The fee-payer service submits the transaction and pays its network fee.
 
 The entry is a bearer instrument. Anyone with a copy can redeem it while it remains valid and unspent.
@@ -11,13 +11,42 @@ The payer needs the amount at redemption. Voucher creation does not reserve fund
 A reader needs these values before it accepts a voucher:
 
 - The network passphrase.
-- The voucher contract address.
-- The token contract address.
+- The list of accepted voucher contracts.
+- For each contract, the token contract, the asset code, the asset issuer and the two caps.
 
 The testnet passphrase is `Test SDF Network ; September 2015`.
 The native token address comes from `Asset.native().contractId(network)` in the pinned SDK.
+The USDC token address comes from `new Asset('USDC', issuer).contractId(network)`.
 The [configuration module](../packages/core/src/config.ts) supplies the deployment defaults.
-The service exposes its configuration at `GET /api/config`.
+The service exposes its configuration at `GET /api/config`, with one entry in `contracts` for each accepted contract.
+
+## Assets
+
+Two instances of one voucher contract Wasm run on testnet. Each instance moves one asset:
+
+| Asset | Voucher contract | Token contract |
+|---|---|---|
+| XLM | `CADGZVNCAFRHJ44P33RODTVXGXCX5EMVCYFHYFMGWNFYVILC556XGWBY` | The native asset contract. |
+| USDC | `CA4DG62YVXYBUMBVGX4D3VTDHLEIPXWA4TLWYKLOVWGTBGO53NPEMLXE` | `CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA` |
+
+The testnet USDC issuer is `GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5`.
+Each contract stores its token contract at initialization. `init` stores the native asset contract, and `init_with_token` stores the token contract that the caller names.
+
+The contract address inside the signed entry selects the asset.
+The payer signs that address in the root node, so a change of contract invalidates the signature.
+A reader accepts only the contracts on its list. It refuses any other contract with `UnknownContractError` before simulation.
+The QR payload format does not change. A USDC voucher and an XLM voucher differ only in the contract address and the token address inside the entry.
+
+A classic account (`G`) receives a classic asset, such as USDC, only through a trustline that the issuer authorized.
+Without it, the transfer to the recipient fails on chain.
+For a classic asset and a `G` recipient, the service therefore reads the trustline before simulation:
+
+- No trustline for the asset gives the refusal `RECIPIENT_NO_TRUSTLINE`.
+- A trustline that the issuer did not authorize gives the refusal `RECIPIENT_TRUSTLINE_NOT_AUTHORIZED`.
+
+The service applies the same rule to a payment through `POST /api/pay`.
+The rule does not apply to XLM, which needs no trustline.
+It does not apply to a contract recipient (`C`), which holds a classic asset inside the asset contract and needs no trustline.
 
 ## Authorization entry
 
@@ -58,8 +87,8 @@ voucher contract: redeem
       subInvocations: empty
 ```
 
-The amount in both nodes is the same integer.
-One XLM is 10,000,000 stroops.
+The amount in both nodes is the same integer, in the smallest unit of the asset.
+One XLM is 10,000,000 stroops. One USDC is also 10,000,000 units, because every classic asset carries seven decimal places.
 The voucher identifier is an unsigned 64-bit value, so a reader must preserve integers above JavaScript's safe integer range.
 The nonce is a signed 64-bit value. The identifier and nonce have different purposes.
 
@@ -136,7 +165,7 @@ The [QR tests](../packages/core/test/qr.test.ts) cover both sizes. A reader must
 4. Compare bytes 1 through 4 with the configured network tag.
 5. Decode all remaining bytes as one `SorobanAuthorizationEntry`.
 6. Require `ADDRESS_V2` credentials and the address-bound authorization preimage.
-7. Require a root contract call to `redeem` on the configured voucher contract.
+7. Require a root contract call to `redeem` on one of the accepted voucher contracts. Refuse any other contract with `UnknownContractError`. The contract selects the asset.
 8. Read the three root arguments in their declared order.
 9. Require the contract deadline and host deadline to be equal.
 10. Obtain the current ledger before an offer to the merchant.
@@ -144,7 +173,7 @@ The [QR tests](../packages/core/test/qr.test.ts) cover both sizes. A reader must
 12. Preserve the entry for submission.
 
 The [payload reader](../packages/core/src/payload.ts) converts malformed XDR into `VoucherFormatError`.
-Other early refusals include `PayloadVersionError`, `NetworkMismatchError`, `CredentialTypeError` and `DeadlineMismatchError`.
+Other early refusals include `PayloadVersionError`, `NetworkMismatchError`, `UnknownContractError`, `CredentialTypeError` and `DeadlineMismatchError`.
 
 The current reader checks the root argument count and converts the numeric values to whole numbers.
 It does not fully validate the signed subtree or require every numeric `SCVal` tag shown above.
@@ -183,9 +212,9 @@ It rejects `expire_at - current_ledger > max_ttl_ledgers` with `TtlTooLong`, cod
 The contract accepts equality at either boundary.
 The merchant's six-ledger requirement is stricter than the contract's expiry boundary.
 
-The application cap is 8,640 ledgers. The amount cap is 1,000,000,000 stroops, or 100 XLM.
-The admin can change the contract's stored caps through `set_limits`.
-The service compares both caps with its constants at startup. It does not continuously track later admin changes.
+The application cap is 8,640 ledgers. The amount cap is 1,000,000,000 in the smallest unit, which is 100 XLM on the XLM contract and 100 USDC on the USDC contract.
+The admin of each contract can change that contract's stored caps through `set_limits`.
+The service reads both caps of every accepted contract at startup and compares them with the configuration of that contract. It does not continuously track later admin changes.
 
 The client computes one deadline and uses it in both fields.
 `signVoucher` checks their equality after the signer returns. `readVoucher` checks it again.
@@ -202,7 +231,12 @@ The [host authorization source](https://docs.rs/crate/soroban-env-host/27.0.1/so
 
 The merchant sends the entry as base64 XDR with a recipient to `POST /api/redeem`.
 This HTTP representation omits the QR prefix. The service obtains the payment terms from the entry.
+The contract address in the entry selects the contract and the asset.
+The service refuses a contract that is not on its list with `UnknownContractError`.
+
+For a classic asset and a `G` recipient, the service applies the trustline rule in [Assets](#assets).
 It constructs the five-argument call, attaches the entry, simulates with authorization, then submits through a channel account.
+The reply names the contract and the asset code.
 
 The library refuses a muxed recipient (`M` or `W`) with `RecipientAddressError` before the simulation.
 The contract declares the recipient as a plain `Address`, and the host refuses a muxed address there.
@@ -214,12 +248,16 @@ The contract stores no state for an individual voucher.
 
 To void a voucher, submit the same entry with the payer as recipient.
 The two transfers return the amount to the payer and consume the nonce.
+The trustline rule does not stop a void of USDC. A `G` payer that holds the amount holds an authorized trustline, and a `C` payer needs none.
+
 The fee-payer service still pays a network fee.
 A void needs sufficient funds, a valid entry and network access. A copier can win the race before the void succeeds.
 
 A successful call emits one `Redeemed` event.
 Its topic includes `voucher_id`. Its fields include the payer, recipient, amount and `expire_at`.
 The event feed confirms the recipient that actually received the funds.
+
+The listener reads the events of every accepted contract with one filter. Each message names the contract (`contract_id`) and its asset (`asset_code`).
 The [security note](security.md) describes the trust limits and tests.
 
 ## Payee-presented request

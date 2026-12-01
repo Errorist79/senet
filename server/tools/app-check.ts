@@ -14,7 +14,15 @@ import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Keypair, rpc } from '@stellar/stellar-sdk';
-import { LIFETIMES, ed25519Signer, randomNonce, randomVoucherId, signVoucher } from '@senet/core';
+import {
+  LIFETIMES,
+  XLM_CODE,
+  configForAsset,
+  ed25519Signer,
+  randomNonce,
+  randomVoucherId,
+  signVoucher,
+} from '@senet/core';
 import type { Voucher } from '@senet/core';
 import { launch } from 'puppeteer-core';
 import { FeePayer, createApiHandler, loadEnvFile, readConfig } from '../src/index.js';
@@ -64,6 +72,8 @@ answerListing();
 async function main(): Promise<void> {
   loadEnvFile();
   const config = readConfig();
+  // The application shows XLM vouchers only, so the check signs on the XLM contract.
+  const xlm = configForAsset(config.vouchers, XLM_CODE);
   const payerSecret = required('PAYER_SECRET');
   // The address derives from the secret, so the environment never carries both.
   const payer = Keypair.fromSecret(payerSecret).publicKey();
@@ -98,10 +108,10 @@ async function main(): Promise<void> {
     expireAt: latest.sequence + LIFETIME_LEDGERS,
   };
   const entry = await signVoucher(
-    config.voucher,
+    xlm,
     voucher,
     randomNonce(),
-    ed25519Signer(config.voucher, payerSecret),
+    ed25519Signer(xlm, payerSecret),
   );
   console.log(`origin     ${origin}`);
   console.log(`voucher    ${voucher.voucherId} for ${voucher.amount} stroops`);
@@ -152,8 +162,8 @@ async function main(): Promise<void> {
     const record = {
       ranAt: new Date().toISOString(),
       origin,
-      contractId: config.voucher.contractId,
-      network: config.voucher.network,
+      contractId: xlm.contractId,
+      network: xlm.network,
       serviceWorkerActive: workerReady,
       voucherId: voucher.voucherId.toString(),
       amountStroops: voucher.amount.toString(),

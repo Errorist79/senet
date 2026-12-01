@@ -1,7 +1,13 @@
 import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { Networks } from '@stellar/stellar-sdk';
-import { TESTNET_CONTRACT_ID, nativeTokenId } from '@senet/core';
+import { Asset, Networks } from '@stellar/stellar-sdk';
+import {
+  TESTNET_USDC_CONFIG,
+  TESTNET_USDC_ISSUER,
+  TESTNET_XLM_CONFIG,
+  USDC_CODE,
+  nativeTokenId,
+} from '@senet/core';
 import type { VoucherConfig } from '@senet/core';
 
 /** The Soroban RPC that the service reads and submits through. */
@@ -41,8 +47,13 @@ export const RP_ID = 'senet.hoodrun.io';
 
 /** Everything that the service needs to run. */
 export interface ServerConfig {
-  /** The chain identities that the library binds a voucher to. */
-  readonly voucher: VoucherConfig;
+  /**
+   * The voucher contracts that the service accepts, XLM first and USDC second.
+   *
+   * The contract inside a signed entry selects one of them. The service never
+   * reads the asset from a request.
+   */
+  readonly vouchers: readonly VoucherConfig[];
   readonly rpcUrl: string;
   readonly horizonUrl: string;
   readonly friendbotUrl: string;
@@ -129,12 +140,30 @@ export function readConfig(): ServerConfig {
         'share a sequence number, and every second transaction fails.',
     );
   }
-  return {
-    voucher: {
+  // The token addresses follow from the asset and the network. No variable can
+  // then name a token that disagrees with the asset that a screen shows.
+  const vouchers: readonly VoucherConfig[] = [
+    {
+      ...TESTNET_XLM_CONFIG,
       network,
-      contractId: optional('CONTRACT_ID', TESTNET_CONTRACT_ID),
-      tokenId: optional('TOKEN_ID', nativeTokenId(network)),
+      contractId: optional('XLM_CONTRACT_ID', TESTNET_XLM_CONFIG.contractId),
+      tokenId: nativeTokenId(network),
     },
+    {
+      ...TESTNET_USDC_CONFIG,
+      network,
+      contractId: optional('USDC_CONTRACT_ID', TESTNET_USDC_CONFIG.contractId),
+      tokenId: new Asset(USDC_CODE, TESTNET_USDC_ISSUER).contractId(network),
+    },
+  ];
+  // One contract under two assets would move one token and show another. The
+  // service selects a configuration by its contract, so it would also select
+  // the first one for both.
+  if (new Set(vouchers.map((voucher) => voucher.contractId)).size !== vouchers.length) {
+    throw new Error('XLM_CONTRACT_ID and USDC_CONTRACT_ID name one contract');
+  }
+  return {
+    vouchers,
     rpcUrl: optional('RPC_URL', TESTNET_RPC_URL),
     horizonUrl: optional('HORIZON_URL', TESTNET_HORIZON_URL),
     friendbotUrl: optional('FRIENDBOT_URL', TESTNET_FRIENDBOT_URL),

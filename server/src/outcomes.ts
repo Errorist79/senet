@@ -100,7 +100,10 @@ export function hostErrors(events: readonly xdr.DiagnosticEvent[] | null): HostE
 }
 
 /** Read a set of typed errors into one outcome, or nothing when none matches. */
-function fromTypedErrors(errors: readonly HostError[], tokenId: string): Classification | null {
+function fromTypedErrors(
+  errors: readonly HostError[],
+  tokenIds: readonly string[],
+): Classification | null {
   const outermost = errors[errors.length - 1];
   const origin = errors[0];
   if (outermost === undefined || origin === undefined) return null;
@@ -115,8 +118,13 @@ function fromTypedErrors(errors: readonly HostError[], tokenId: string): Classif
     // belongs to whichever contract produced it. The voucher contract re-raises
     // the code that the token contract produced, so the outermost entry cannot
     // say whose code it is. The first entry names the contract that refused.
+    // A redemption moves one token, and each accepted contract moves one of
+    // these tokens. A refusal that starts in any of them reads as a short
+    // payer balance.
     const outcome: Outcome =
-      origin.contractId === tokenId ? 'PAYER_INSUFFICIENT_BALANCE' : 'CONTRACT_REJECTED';
+      origin.contractId !== null && tokenIds.includes(origin.contractId)
+        ? 'PAYER_INSUFFICIENT_BALANCE'
+        : 'CONTRACT_REJECTED';
     return { outcome, contractErrorCode: outermost.code, errorOrigin: origin.contractId };
   }
   return null;
@@ -136,9 +144,9 @@ function classification(outcome: Outcome): Classification {
 export function classify(
   text: string,
   events: readonly xdr.DiagnosticEvent[] | null,
-  tokenId: string,
+  tokenIds: readonly string[],
 ): Classification {
-  const typed = fromTypedErrors(hostErrors(events), tokenId);
+  const typed = fromTypedErrors(hostErrors(events), tokenIds);
   if (typed !== null) return typed;
 
   const head = text.split('\n', 1)[0] ?? '';

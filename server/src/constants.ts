@@ -55,6 +55,17 @@ export const INCLUSION_FEE_STROOPS = 10_000n;
  * stroops. A redemption can also extend the TTL of the native asset balance
  * that it touches by up to 30 days. That measured 1.134 stroops per ledger, or
  * 587,890 for 30 days. The derivation above turns the sum into 1,287,970.
+ *
+ * A USDC redemption gets the same ceiling. Both tokens are Stellar Asset
+ * Contracts, and each keeps the balance of a contract in a persistent entry of
+ * one shape. The first transfer to a contract creates that entry, and the
+ * token contract extends it to 30 days. The 30 days above therefore cover a
+ * new entry as they cover an old one. A `G` recipient of USDC changes its
+ * trustline in place of its account entry, and neither entry pays rent.
+ *
+ * One part of a USDC redemption costs more than the same XLM redemption. Before it
+ * creates a USDC balance for a contract, the token contract reads the issuer
+ * account for its flags. The margin of 10 percent must absorb that read.
  */
 export const MAX_REDEEM_FEE_STROOPS = 1_300_000n;
 

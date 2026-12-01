@@ -1,4 +1,3 @@
-import type { VoucherConfig } from '@senet/core';
 import { STORAGE } from './config.js';
 
 /**
@@ -41,18 +40,21 @@ export interface StoredLedger {
   readonly seenAtMs: number;
 }
 
-/** The chain identities, as the service last reported them. */
+/**
+ * The chain identities, as the service last reported them.
+ *
+ * The voucher contracts are not here. The build carries its own list, and it
+ * reads and signs every voucher with that list.
+ */
 export interface StoredChain {
   readonly network: string;
-  readonly contractId: string;
-  readonly tokenId: string;
   readonly rpcUrl: string;
   readonly walletWasmHash: string;
-}
-
-/** The chain identities that the library needs. */
-export function voucherConfig(chain: StoredChain): VoucherConfig {
-  return { network: chain.network, contractId: chain.contractId, tokenId: chain.tokenId };
+  /**
+   * Whether the service named the same voucher contracts and network as this
+   * build. When it did not, the two can read one code in two different ways.
+   */
+  readonly agrees: boolean;
 }
 
 /** Read one stored value, or nothing when it is absent or no longer fits. */
@@ -144,20 +146,18 @@ export function getChain(): StoredChain | null {
   const fields = read(STORAGE.chain);
   if (fields === null) return null;
   const network = text(fields, 'network');
-  const contractId = text(fields, 'contractId');
-  const tokenId = text(fields, 'tokenId');
   const rpcUrl = text(fields, 'rpcUrl');
   const walletWasmHash = text(fields, 'walletWasmHash');
+  const agrees = fields['agrees'];
   if (
     network === null ||
-    contractId === null ||
-    tokenId === null ||
     rpcUrl === null ||
-    walletWasmHash === null
+    walletWasmHash === null ||
+    typeof agrees !== 'boolean'
   ) {
     return null;
   }
-  return { network, contractId, tokenId, rpcUrl, walletWasmHash };
+  return { network, rpcUrl, walletWasmHash, agrees };
 }
 
 export function setChain(chain: StoredChain): void {

@@ -1,14 +1,22 @@
-import { LIFETIMES, SEP7_SCHEME, decodeVoucher, randomNonce, signPayment } from '@senet/core';
+import {
+  LIFETIMES,
+  SEP7_SCHEME,
+  TESTNET_CONFIGS,
+  TESTNET_XLM_CONFIG,
+  decodeVoucher,
+  randomNonce,
+  signPayment,
+} from '@senet/core';
 import { requestPayment, submitPayment } from './api.js';
 import { wireScanButton } from './camera.js';
 import { CODE_SIZE } from './config.js';
-import { detail, element, fill, make, short, toStroops, xlm } from './dom.js';
+import { detail, element, fill, formatAmount, make, short, toStroops } from './dom.js';
 import type { ScreenHooks } from './dom.js';
 import { passkeySigner } from './passkey.js';
 import { drawToCanvas, encodeBytes } from './qr.js';
 import type { Scanned } from './qr.js';
 import { transactionDetail } from './receipt.js';
-import { getAccount, getChain, getLedger, voucherConfig } from './store.js';
+import { getAccount, getChain, getLedger } from './store.js';
 import { judgeRequest, judgementText, mayPay, readRequest } from './verify.js';
 
 /**
@@ -36,16 +44,14 @@ function reason(caught: unknown): string {
 }
 
 /**
- * Whether a code carries a voucher for the chain that this device knows.
+ * Whether a code carries a voucher for a contract that this build accepts.
  *
  * The library is the one judge of what a voucher is, so this asks it. The
  * answer only chooses the words of a refusal, and it never lets anything pay.
  */
 function isVoucher(bytes: Uint8Array): boolean {
-  const chain = getChain();
-  if (chain === null) return false;
   try {
-    decodeVoucher(voucherConfig(chain), bytes);
+    decodeVoucher(TESTNET_CONFIGS, bytes);
     return true;
   } catch {
     return false;
@@ -225,7 +231,7 @@ export function startPayeeScreen(): ScreenHooks {
     try {
       const stroops = toStroops(asked);
       const entry = await signPayment(
-        voucherConfig(chain),
+        TESTNET_XLM_CONFIG,
         { from: account.contractId, to, amount: stroops, expireAt: seen.sequence + LIFETIMES['15m'] },
         randomNonce(),
         passkeySigner(chain),
@@ -233,13 +239,14 @@ export function startPayeeScreen(): ScreenHooks {
       const paid = await submitPayment({
         from: account.contractId,
         to,
-        amountStroops: stroops.toString(),
+        assetCode: TESTNET_XLM_CONFIG.assetCode,
+        amount: stroops.toString(),
         entryXdr: entry.toXDR('base64'),
       });
       const done = make('div', `result result-${paid.outcome === 'SUCCESS' ? 'good' : 'bad'}`);
       done.append(
         make('h2', 'result-title', paid.outcome === 'SUCCESS' ? 'Paid' : 'Not paid'),
-        make('p', 'result-advice', `${xlm(paid.amountStroops)} to ${short(paid.to)}.`),
+        make('p', 'result-advice', `${formatAmount(paid.amount, paid.assetCode)} to ${short(paid.to)}.`),
         detail('Outcome', paid.outcome),
       );
       if (paid.hash !== null) done.append(transactionDetail(paid.hash));

@@ -14,10 +14,13 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Address, Networks, StrKey, scValToNative, xdr } from '@stellar/stellar-sdk';
-import { parseUri, requestNetwork, verifyUri } from '@senet/core';
+import {
+  TESTNET_CONFIGS, configForAsset, parseUri, requestNetwork, verifyUri,
+} from '@senet/core';
 import {
   TESTNET_HORIZON_URL, TESTNET_RPC_URL, archiveRow, readArchivedRow, readManifest, writeManifest,
 } from '@senet/evidence';
+import { DEFAULT_ASSET, ROW_PREFIX, contractVariable } from './evidence-assets.mjs';
 
 export {
   archiveManifest, archiveRow, readArchivedRow, readManifest, writeManifest,
@@ -59,6 +62,34 @@ export function requireEnv(name) {
   const value = process.env[name];
   if (!value) throw new Error(`${name} is absent from the environment and from .env`);
   return value;
+}
+
+/**
+ * The voucher contracts that a command accepts, one for each asset.
+ *
+ * Each asset takes its contract from the variable that the service reads, or
+ * the library's testnet contract when that variable is empty. A command and the
+ * service then agree on the contracts. Call `loadEnv` first.
+ *
+ * The asset codes in `evidence-assets.mjs` stand there as text, so that a
+ * listing needs no built output. This holds them equal to the library's list
+ * before a command spends anything.
+ */
+export function acceptedConfigs() {
+  const named = Object.keys(ROW_PREFIX);
+  const held = TESTNET_CONFIGS.map((config) => config.assetCode);
+  if (named.length !== held.length || held.some((code) => !named.includes(code))) {
+    throw new Error(`evidence-assets.mjs names ${named.join(', ')}, and the library accepts ${held.join(', ')}`);
+  }
+  return TESTNET_CONFIGS.map((config) => {
+    const contractId = process.env[contractVariable(config.assetCode)];
+    return contractId === undefined || contractId === '' ? config : { ...config, contractId };
+  });
+}
+
+/** The voucher contract for one asset, as `acceptedConfigs` selects it. */
+export function voucherConfigFor(assetCode) {
+  return configForAsset(acceptedConfigs(), assetCode);
 }
 
 async function rpcTransaction(hash) {
@@ -178,6 +209,7 @@ export function redeemFromEnvelope(envelopeXdr) {
       voucherId: String(voucherId),
       expireAt: Number(expireAt),
       recipient: String(recipient),
+      contractId: Address.fromScAddress(invocation.contractAddress()).toString(),
     },
   };
 }
@@ -397,7 +429,17 @@ const DELIVERED_FIELDS = Object.freeze([
   ['payer', 'any', (redeem) => redeem.payer],
   ['recipient', 'any', (redeem) => redeem.recipient],
   ['expire_at', 'any', (redeem) => String(redeem.expireAt)],
+  ['contract_id', 'any', (redeem) => redeem.contractId],
+  // The chain carries the contract and not the asset. The asset is the one
+  // that the accepted list holds for that contract.
+  ['asset_code', 'any', (redeem) => assetOfContract(redeem.contractId)],
 ]);
+
+/** The asset of an accepted contract, or a text that no message can match. */
+function assetOfContract(contractId) {
+  const found = acceptedConfigs().find((config) => config.contractId === contractId);
+  return found === undefined ? `no asset, because ${contractId} is not an accepted contract` : found.assetCode;
+}
 
 /** The shape of an event identifier, which is the deduplication key. */
 const EVENT_ID_SHAPE = /^\d{19}-\d{10}$/;
@@ -809,7 +851,7 @@ export async function archiveScreenRow(settings) {
     process.exit(1);
   }
 
-  const configuredContract = process.env.CONTRACT_ID;
+  const accepted = acceptedConfigs();
   const { redeem } = described;
   // A redemption takes its name from the voucher that both parties share. A
   // deployment has no voucher, so it takes the first characters of its hash.
@@ -846,7 +888,7 @@ export async function archiveScreenRow(settings) {
     const voided = redeem.payer === redeem.recipient ? '   the payer voided it' : '';
     console.log(`  payer       ${redeem.payer}`);
     console.log(`  recipient   ${redeem.recipient}${voided}`);
-    console.log(`  amount      ${redeem.amount} stroops`);
+    console.log(`  amount      ${redeem.amount}, in the smallest unit of the asset`);
     console.log(`  voucher     ${redeem.voucherId}`);
   }
   console.log(`  ledger      ${horizon?.ledger ?? 'unknown'}`);
@@ -856,9 +898,9 @@ export async function archiveScreenRow(settings) {
   console.log(`  figures     ${shown.checked} compared against the chain`);
   for (const problem of shown.problems) console.log(`  PROBLEM     ${problem}`);
 
-  if (configuredContract !== undefined && described.contractId !== null
-    && described.contractId !== configuredContract) {
-    console.log(`  NOTE        this contract is not the one that .env names, ${configuredContract}`);
+  if (described.contractId !== null && !accepted.some((config) => config.contractId === described.contractId)) {
+    const named = accepted.map((config) => `${config.assetCode} ${config.contractId}`).join(', ');
+    console.log(`  NOTE        this contract is none of the ones that .env names: ${named}`);
   }
 
   if (shown.problems.length > 0) {
@@ -875,7 +917,7 @@ export async function archiveScreenRow(settings) {
     ? readManifest(dir)
     : {
         network: process.env.NETWORK_PASSPHRASE ?? Networks.TESTNET,
-        contractId: described.contractId ?? configuredContract ?? '',
+        contractId: described.contractId ?? configForAsset(accepted, DEFAULT_ASSET).contractId,
         producedAt: new Date().toISOString(),
         rows: [],
       };

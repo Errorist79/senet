@@ -167,10 +167,12 @@ export function readManifest(dir: string): Manifest {
     // every row must carry, and the reader keeps the rest as it found them.
     rows.push({ ...candidate, name, hash, note });
   }
+  const assetCode = readString(parsed, 'assetCode');
+  const base: Manifest = assetCode === null
+    ? { network, contractId, producedAt, rows }
+    : { network, contractId, assetCode, producedAt, rows };
   const summary = parsed['summary'];
-  const manifest: Manifest = isRecord(summary)
-    ? { network, contractId, producedAt, summary: readSummary(summary), rows }
-    : { network, contractId, producedAt, rows };
+  const manifest: Manifest = isRecord(summary) ? { ...base, summary: readSummary(summary) } : base;
   return manifest;
 }
 

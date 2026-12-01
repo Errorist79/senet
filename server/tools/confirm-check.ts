@@ -24,14 +24,15 @@ import { Keypair, Networks } from '@stellar/stellar-sdk';
 import { launch } from 'puppeteer-core';
 import {
   LIFETIMES,
-  TESTNET_CONTRACT_ID,
+  TESTNET_CONFIGS,
+  TESTNET_XLM_CONFIG,
   ed25519Signer,
   encodeVoucher,
-  nativeTokenId,
   randomNonce,
   randomVoucherId,
   signVoucher,
 } from '@senet/core';
+import { contractReply } from '../src/index.js';
 import { serveBuiltApplication } from './serve-build.js';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -77,11 +78,8 @@ async function main(): Promise<void> {
   // would prove that a drawing works. It would prove nothing about the path
   // that a merchant takes.
   const payer = Keypair.random();
-  const voucherConfig = {
-    network: Networks.TESTNET,
-    contractId: TESTNET_CONTRACT_ID,
-    tokenId: nativeTokenId(Networks.TESTNET),
-  };
+  // The merchant screen takes XLM vouchers only, so the check signs on the XLM contract.
+  const voucherConfig = TESTNET_XLM_CONFIG;
   const voucher = {
     payer: payer.publicKey(),
     amount: 5_000_000n,
@@ -102,6 +100,8 @@ async function main(): Promise<void> {
     payer: payer.publicKey(),
     recipient: RECIPIENT,
     amount: voucher.amount.toString(),
+    contract_id: voucherConfig.contractId,
+    asset_code: voucherConfig.assetCode,
     expire_at: voucher.expireAt,
     tx_hash: SUBMITTED_HASH,
     ledger: LEDGER + 1,
@@ -121,10 +121,9 @@ async function main(): Promise<void> {
       send({
         network: Networks.TESTNET,
         networkTag: 'testnet',
-        contractId: TESTNET_CONTRACT_ID,
-        tokenId: nativeTokenId(Networks.TESTNET),
         rpcUrl: 'https://soroban-testnet.stellar.org',
         walletWasmHash: '00',
+        contracts: TESTNET_CONFIGS.map(contractReply),
       });
       return;
     }
@@ -140,7 +139,9 @@ async function main(): Promise<void> {
         ledger: LEDGER + 1,
         feeChargedStroops: '47743',
         voucherId,
-        amountStroops: '5000000',
+        contractId: voucherConfig.contractId,
+        assetCode: voucherConfig.assetCode,
+        amount: '5000000',
         payer: payer.publicKey(),
         recipient: RECIPIENT,
       });

@@ -94,3 +94,27 @@ export function outcomeText(outcome: string): OutcomeText {
     }
   );
 }
+
+/**
+ * What a merchant does about a refusal that the service sends before it
+ * submits, for the refusals where the service's own message does not say.
+ *
+ * The service checks the account that receives the funds before it spends a
+ * fee. The voucher therefore stays unspent, and the merchant can fix the
+ * account and take the same code again.
+ */
+const REFUSAL_ADVICE: Readonly<Record<string, (assetCode: string) => string>> = {
+  RECIPIENT_NO_TRUSTLINE: (asset) =>
+    `The account that receives the funds has no ${asset} trustline. ` +
+    `Add a ${asset} trustline to that account, or name another account. ` +
+    'Then take the payment again. The voucher stays unspent.',
+  RECIPIENT_TRUSTLINE_NOT_AUTHORIZED: (asset) =>
+    `The account that receives the funds has a ${asset} trustline, and the issuer did not authorize it. ` +
+    'Ask the issuer to authorize it, or name another account. ' +
+    'Then take the payment again. The voucher stays unspent.',
+};
+
+/** The advice for one service refusal, or `null` when the service's message is enough. */
+export function refusalAdvice(code: string, assetCode: string): string | null {
+  return REFUSAL_ADVICE[code]?.(assetCode) ?? null;
+}

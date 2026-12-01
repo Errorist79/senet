@@ -1,5 +1,7 @@
 import { readFileSync, renameSync, writeFileSync } from 'node:fs';
 import type { rpc } from '@stellar/stellar-sdk';
+import { TESTNET_XLM_CONTRACT_ID, XLM_CODE } from '@senet/core';
+import type { VoucherConfig } from '@senet/core';
 import { EVENT_PAGE_LIMIT } from './constants.js';
 import { readRedemption } from './events.js';
 import type { RedemptionMessage } from './events.js';
@@ -62,6 +64,17 @@ export function readStore(path: string): readonly RedemptionMessage[] {
   }
 }
 
+/**
+ * The contract and the asset of a stored record that names neither.
+ *
+ * The service wrote such a record before it accepted a second asset. It then
+ * read the events of one contract, the XLM contract on testnet, so every such
+ * record is an XLM redemption on that contract. The reader fills in the two
+ * fields rather than drop the record. A dropped record would turn a payment
+ * that the chain took into one that a merchant screen can never confirm.
+ */
+const BEFORE_SECOND_ASSET = { contractId: TESTNET_XLM_CONTRACT_ID, assetCode: XLM_CODE } as const;
+
 /** One stored message, when the value on disk still fits the shape. */
 function readStoredMessage(value: unknown): RedemptionMessage | null {
   if (value === null || typeof value !== 'object' || Array.isArray(value)) return null;
@@ -78,16 +91,27 @@ function readStoredMessage(value: unknown): RedemptionMessage | null {
   const payer = text('payer');
   const recipient = text('recipient');
   const amount = text('amount');
+  const contractId = text('contract_id');
+  const assetCode = text('asset_code');
   const txHash = text('tx_hash');
   const closedAt = text('ledger_closed_at');
   const eventId = text('event_id');
   const expireAt = count('expire_at');
   const ledger = count('ledger');
+  // A record with one of the two fields is not an old record. It is a record
+  // that does not fit, and the reader guesses nothing for it.
+  const asset =
+    contractId !== null && assetCode !== null
+      ? { contractId, assetCode }
+      : contractId === null && assetCode === null
+        ? BEFORE_SECOND_ASSET
+        : null;
   if (
     voucherId === null ||
     payer === null ||
     recipient === null ||
     amount === null ||
+    asset === null ||
     txHash === null ||
     closedAt === null ||
     eventId === null ||
@@ -101,6 +125,8 @@ function readStoredMessage(value: unknown): RedemptionMessage | null {
     payer,
     recipient,
     amount,
+    contract_id: asset.contractId,
+    asset_code: asset.assetCode,
     expire_at: expireAt,
     tx_hash: txHash,
     ledger,
@@ -144,9 +170,10 @@ export function findRedemption(
 /**
  * Read one redemption from the chain, given a pointer to it.
  *
- * The lookup covers one ledger, because the pointer names it. The service
- * returns what the contract published, and a pointer that names no such event
- * returns nothing.
+ * The lookup covers one ledger, because the pointer names it. It reads the
+ * events of every accepted contract, because the pointer does not name the
+ * contract. The service returns what the contract published, and a pointer
+ * that names no such event returns nothing.
  *
  * This is what makes a confirmation true because the chain says so, rather
  * than true because a service that we trust said so. The difference is the
@@ -154,7 +181,7 @@ export function findRedemption(
  */
 export async function readFromChain(
   server: Pick<rpc.Server, 'getEvents'>,
-  contractId: string,
+  contracts: readonly VoucherConfig[],
   claim: RedemptionClaim,
 ): Promise<RedemptionMessage | null> {
   const page = await server.getEvents({
@@ -165,9 +192,9 @@ export async function readFromChain(
     // tries to deliver. Measured against this contract: a window ending at the
     // itself returns no events, and one ending at the next returns the event.
     endLedger: claim.ledger + 1,
-    filters: [{ type: 'contract', contractIds: [contractId] }],
+    filters: [{ type: 'contract', contractIds: contracts.map((one) => one.contractId) }],
     limit: EVENT_PAGE_LIMIT,
   });
   const found = page.events.find((one) => one.id === claim.eventId);
-  return found === undefined ? null : readRedemption(found);
+  return found === undefined ? null : readRedemption(contracts, found);
 }
