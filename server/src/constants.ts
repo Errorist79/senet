@@ -28,16 +28,17 @@ export const INCLUSION_FEE_STROOPS = 10_000n;
  * with a large footprint would turn into a large charge against a channel.
  *
  * Rent is most of every fee that the service pays. The network computes the
- * rent rate from the live Soroban state size, so the rate grows as testnet
- * grows, and no vote changes it. On 4 October 2026 the rate was 5,403 stroops
- * per KB.
+ * rent rate from the live Soroban state size. The rate therefore changes with
+ * the state of testnet, and no vote changes it. On 4 October 2026 the rate was
+ * 5,403 stroops per KB, and on 2 December 2026 it was 2,069.
  *
  * Each ceiling takes the most that a legitimate request of its kind cost at
- * that rate. It scales that sum to 10,000 stroops per KB, which is the network
- * setting `rentFee1KbSorobanStateSizeHigh`: the highest rate below the target
- * state size. The scale applies to the whole fee, so the part that is not rent
- * gets more room than it needs. A margin of 10 percent then covers the spread
- * between requests of one kind, which measured at most 3.15 percent.
+ * the rate of its measurement. It scales that sum to 10,000 stroops per KB,
+ * which is the network setting `rentFee1KbSorobanStateSizeHigh`: the highest
+ * rate below the target state size. The scale applies to the whole fee, so the
+ * part that is not rent gets more room than it needs. A margin of 10 percent
+ * then covers the spread between requests of one kind, which measured at most
+ * 3.15 percent.
  *
  * No ceiling covers an extension of shared contract code. The voucher contract
  * extends its code during a redemption, and every passkey wallet extends the
@@ -82,28 +83,33 @@ export const MAX_REDEEM_FEE_STROOPS = 1_400_000n;
  * service reads the payer's code from the network and checks that it is the
  * wallet code that it knows.
  *
- * Measured on 4 October 2026: a passkey redemption declared 52,035 stroops, a
- * passkey void 47,546, and a SEP-7 payment 45,411. A request can also carry
- * extensions that the network charges once:
+ * Measured on 2 December 2026, at a rent rate of 2,069 stroops per KB, with the
+ * wallet code of passkey-kit 0.20.1: a passkey XLM redemption declared 31,015
+ * stroops, and a passkey USDC redemption declared 31,415. A request can also
+ * carry extensions that the network charges once:
  *
- * - The wallet extends its own instance and signer to the maximum TTL once they
- *   sit more than one week below it. That measured 2.204 stroops per ledger, or
- *   6,855,319 for all 3,110,399 ledgers.
- * - The request can extend up to three native asset balances, each by up to 30
- *   days, at 587,890 each.
+ * - The wallet extends its instance, its signer and the record of the passkey
+ *   proof to the maximum TTL. A deployment writes those three entries, and the
+ *   meta of one deployment gives 1,204 bytes for them. At 10,000 stroops per
+ *   KB and the network setting `persistentRentRateDenominator` of 1,215, all
+ *   3,110,399 ledgers cost 30,099,990.
+ * - The request can extend up to three asset balances, each by up to 30 days.
+ *   One such extension measured 587,890 on 4 October 2026 at 5,403 stroops per
+ *   KB, which scales to 1,088,081.
  *
- * The derivation above turns the redemption into 17,644,031 and the payment
- * into 16,433,656.
+ * The USDC redemption scales to 151,837. The wallet extension, three balance
+ * extensions and that redemption sum to 33,516,070. The margin of 10 percent
+ * turns the sum into 36,867,677.
  *
  * The ceiling covers a wallet that sat idle for as long as the network keeps
  * it. A lower ceiling would refuse the next request of such a wallet. The
  * refusal leaves the extension undone. Every later request of that wallet would
  * then fail the same way, and the wallet would stay stuck for ever.
  *
- * It covers one account's own instance and signer. It never covers the shared
- * wallet code, which the timer keeps out of every request.
+ * It covers one account's own entries. It never covers the shared wallet code,
+ * which the timer keeps out of every request.
  */
-export const MAX_PASSKEY_REQUEST_FEE_STROOPS = 18_000_000n;
+export const MAX_PASSKEY_REQUEST_FEE_STROOPS = 37_000_000n;
 
 /**
  * The largest whole fee that the service pays for one account deployment.
@@ -112,17 +118,17 @@ export const MAX_PASSKEY_REQUEST_FEE_STROOPS = 18_000_000n;
  * holds the passkey proof of that signer. It pays rent for each of
  * them up to the maximum TTL. The constructor also verifies that proof.
  *
- * The passkey-kit 0.20.1 release notes give about 0.51 XLM, or 5,100,000
- * stroops, for one such deployment on testnet. They name no rent rate, so the
- * derivation above cannot use that figure. This value stays until a
- * deployment measured at a known rent rate sets it by that derivation.
+ * Measured on 2 December 2026, at a rent rate of 2,069 stroops per KB, with
+ * passkey-kit 0.20.1: one deployment declared 7,848,121 stroops, and another
+ * declared 7,204,493. The three new entries of the second held 1,204 bytes.
+ * The derivation above turns the larger figure into 41,725,148.
  * `deploy/verify.mjs` simulates the deployment against the live network, and
  * it fails when the fee passes three quarters of this ceiling.
  *
  * The deploy route has this ceiling to itself. A payment and a redemption go
  * through routes with their own ceilings, which follow from their own costs.
  */
-export const MAX_DEPLOY_FEE_STROOPS = 14_000_000n;
+export const MAX_DEPLOY_FEE_STROOPS = 42_000_000n;
 
 /**
  * The balance below which the service treats a channel account as spent, in

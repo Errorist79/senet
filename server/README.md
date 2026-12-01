@@ -112,7 +112,7 @@ careless retry could send one voucher twice.
   resource fee, and the sum is the whole bid.
 - The service refuses to submit above the ceiling of the request's kind. The
   whole fee may reach 1,400,000 stroops for a request that a key authorizes,
-  18,000,000 for a passkey wallet, and 14,000,000 for a deployment. Any other
+  37,000,000 for a passkey wallet, and 42,000,000 for a deployment. Any other
   contract gets the ceiling of a key. A hostile entry with a large footprint
   would otherwise turn one request into a large charge against a channel.
 - The deploy route accepts only a deployment of the current passkey wallet
@@ -287,6 +287,39 @@ time the service read no other contract.
 npm run build --workspace @senet/server
 npm test --workspace @senet/server
 ```
+
+## The application check
+
+`app-check` drives the built application in Chrome, with a virtual
+authenticator that answers each passkey prompt. One run does these steps:
+
+1. It creates a passkey account, which the service deploys.
+2. It funds the account with the asset of the run.
+3. It mints one voucher of 0.1 on the payer screen.
+4. It pastes the code into the merchant screen and takes the payment.
+
+```
+ENV_FILE=/path/to/.env CHROME_PATH=/path/to/chrome \
+  npm run app-check --workspace @senet/server -- --asset USDC out/app-check.json
+```
+
+`--asset` takes `XLM` or `USDC`, and the default is `XLM`. A USDC run writes
+its record under a name with the asset in it, such as `out/app-check-usdc.json`.
+One path therefore holds both records, and neither run overwrites the other.
+
+The run reads these variables:
+
+- `CHROME_PATH` names the browser.
+- `MERCHANT_ADDRESS` receives the payment. For USDC, a `G` merchant must hold
+  an authorized USDC trustline. The run stops before any fee when it holds
+  none.
+- `USDC_DISTRIBUTOR_SECRET` names a classic account that holds USDC, and only
+  a USDC run reads it. The run sends 1 USDC from it to the new account through
+  the USDC asset contract. It stops before any fee when the account holds less.
+
+The record keeps the screens and the service replies. It keeps the hash, the
+declared fee and the charged fee of the deployment and of the redemption. Each
+fee is in stroops of XLM. The record also names the asset of the run.
 
 ## Measured behaviour
 

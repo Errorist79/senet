@@ -43,6 +43,32 @@ const MEASURED_FIRST_USDC_REDEEM_BID_STROOPS = 254_650n;
 const MEASURED_USDC_REDEEM_NEW_BALANCE_BID_STROOPS = 253_512n;
 const RENT_RATE_1_DECEMBER_2026 = 2_068;
 
+/**
+ * The whole fees that passkey requests declared on testnet on 2 December 2026,
+ * at a rent rate of 2,069 stroops per KB. The wallet ran the code of
+ * passkey-kit 0.20.1, and the run for each asset deployed its own account.
+ */
+const MEASURED_PASSKEY_XLM_REDEEM_BID_STROOPS = 31_015n;
+const MEASURED_PASSKEY_USDC_REDEEM_BID_STROOPS = 31_415n;
+const MEASURED_DEPLOY_BID_STROOPS = 7_848_121n;
+const MEASURED_SECOND_DEPLOY_BID_STROOPS = 7_204_493n;
+const RENT_RATE_2_DECEMBER_2026 = 2_069;
+
+/**
+ * What an idle wallet extends in one request, and the network settings that
+ * price it.
+ *
+ * The meta of a deployment gives the three entries of a wallet 1,204 bytes. A
+ * request can also extend up to three asset balances by 30 days, and one such
+ * extension measured 587,890 stroops on 4 October 2026.
+ */
+const WALLET_ENTRY_BYTES = 1_204;
+const PERSISTENT_RENT_RATE_DENOMINATOR = 1_215;
+const MAX_EXTENSION_LEDGERS = 3_110_399;
+const MEASURED_BALANCE_EXTENSION_STROOPS = 587_890n;
+const BALANCES_PER_REQUEST = 3;
+const BYTES_PER_KB = 1_024;
+
 /** The network setting `rentFee1KbSorobanStateSizeHigh`, in stroops per KB. */
 const HIGHEST_RENT_RATE = 10_000;
 
@@ -133,13 +159,31 @@ test('every ceiling covers its measured request at the highest rent rate, below 
     [MAX_REDEEM_FEE_STROOPS, MEASURED_USDC_REDEEM_NEW_BALANCE_BID_STROOPS, RENT_RATE_1_DECEMBER_2026],
     [MAX_PASSKEY_REQUEST_FEE_STROOPS, MEASURED_PASSKEY_REDEEM_BID_STROOPS, RENT_RATE_4_OCTOBER_2026],
     [MAX_PASSKEY_REQUEST_FEE_STROOPS, MEASURED_PAY_BID_STROOPS, RENT_RATE_4_OCTOBER_2026],
+    [MAX_PASSKEY_REQUEST_FEE_STROOPS, MEASURED_PASSKEY_XLM_REDEEM_BID_STROOPS, RENT_RATE_2_DECEMBER_2026],
+    [MAX_PASSKEY_REQUEST_FEE_STROOPS, MEASURED_PASSKEY_USDC_REDEEM_BID_STROOPS, RENT_RATE_2_DECEMBER_2026],
+    [MAX_DEPLOY_FEE_STROOPS, MEASURED_DEPLOY_BID_STROOPS, RENT_RATE_2_DECEMBER_2026],
+    [MAX_DEPLOY_FEE_STROOPS, MEASURED_SECOND_DEPLOY_BID_STROOPS, RENT_RATE_2_DECEMBER_2026],
   ] as const) {
     assert.ok(Number(ceiling) > derived(bid, rate), `${ceiling} does not cover ${bid} at ${rate}`);
     assert.ok(ceiling < MIN_CHANNEL_BALANCE_STROOPS);
   }
-  // The deployment has no measured request yet, and its ceiling still must not
-  // let one deployment empty a channel account.
-  assert.ok(MAX_DEPLOY_FEE_STROOPS < MIN_CHANNEL_BALANCE_STROOPS);
+});
+
+test('the passkey ceiling covers a request from a wallet that sat idle for the longest TTL', () => {
+  // Such a request extends the entries of the wallet across the whole TTL. A
+  // lower ceiling refuses it, the extension never happens, and the wallet
+  // stays stuck.
+  const walletRent =
+    ((WALLET_ENTRY_BYTES * HIGHEST_RENT_RATE) / BYTES_PER_KB / PERSISTENT_RENT_RATE_DENOMINATOR) *
+    MAX_EXTENSION_LEDGERS;
+  const balances =
+    (BALANCES_PER_REQUEST * Number(MEASURED_BALANCE_EXTENSION_STROOPS) * HIGHEST_RENT_RATE) /
+    RENT_RATE_4_OCTOBER_2026;
+  const request =
+    (Number(MEASURED_PASSKEY_USDC_REDEEM_BID_STROOPS) * HIGHEST_RENT_RATE) / RENT_RATE_2_DECEMBER_2026;
+  assert.ok(
+    Number(MAX_PASSKEY_REQUEST_FEE_STROOPS) > (walletRent + balances + request) * DERIVATION_MARGIN,
+  );
 });
 
 test('a key never spends what a passkey account or a deployment may spend', () => {

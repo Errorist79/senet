@@ -143,8 +143,8 @@ The service refuses a request above the ceiling of its kind before it signs or s
 | Request | Ceiling in stroops | Ceiling in XLM |
 |---|---:|---:|
 | A redemption or a SEP-7 payment that a key authorizes | 1,400,000 | 0.14 |
-| A redemption, a void or a SEP-7 payment that a passkey wallet authorizes | 18,000,000 | 1.8 |
-| An account deployment | 14,000,000 | 1.4 |
+| A redemption, a void or a SEP-7 payment that a passkey wallet authorizes | 37,000,000 | 3.7 |
+| An account deployment | 42,000,000 | 4.2 |
 
 These are per-transaction ceilings, not an aggregate guarantee.
 
@@ -152,14 +152,19 @@ The passkey ceiling applies only to a payer that runs the passkey wallet code, w
 Any other contract runs code that its owner chose, so it gets the ceiling of a key.
 The deploy route accepts only a deployment of the current passkey wallet code. It refuses any other host function, and a deployment of older wallet code, before it simulates.
 
-The ceilings of key and passkey requests start from the most that a legitimate request of their kind cost on the day of a measurement.
-Each one scales that cost to the highest rent rate below the target state size, and it adds 10 percent.
+Each ceiling starts from the most that a legitimate request of its kind cost on the day of a measurement.
+It scales that cost to the highest rent rate below the target state size, and it adds 10 percent.
 The rent rate grows with the live state size of testnet.
-On 4 October 2026 it was 5,403 stroops per KB. On 1 December 2026 it was 2,068. The network setting `rentFee1KbSorobanStateSizeHigh` is 10,000.
+On 4 October 2026 it was 5,403 stroops per KB. On 1 December 2026 it was 2,068, and on 2 December 2026 it was 2,069.
+The network setting `rentFee1KbSorobanStateSizeHigh` is 10,000.
 
-The deployment ceiling has no measurement of the current wallet code yet.
-The `passkey-kit` 0.20.1 release notes give about 0.51 XLM for one deployment on testnet, and they name no rent rate.
-The ceiling of 14,000,000 stays until a deployment measured at a known rate sets it by the same derivation.
+All three ceilings stay below the channel floor of 50,000,000 stroops.
+
+The deployment ceiling comes from two deployments of the current wallet code on 2 December 2026, at 2,069 stroops per KB.
+The larger one declared 7,848,121 stroops, and the other declared 7,204,493.
+Scaled to 10,000 stroops per KB and with 10 percent added, the larger one gives about 41,725,148 stroops.
+The service rounds that up to 42,000,000.
+The three new wallet entries of a deployment hold 1,204 bytes.
 `deploy/verify.mjs` simulates a deployment with a valid GENESIS proof, and it prints the fee and the rent rate.
 
 The ceiling of a key request is the larger of two derivations:
@@ -169,16 +174,21 @@ The ceiling of a key request is the larger of two derivations:
 
 The service rounds the larger value up to 1,400,000 stroops.
 The USDC cases cost more, because each one creates a new USDC balance entry and pays rent for it.
-The ceiling stays far below the channel floor of 50,000,000 stroops.
 `deploy/verify.mjs` simulates an ed25519 redemption on each voucher contract against the same ceiling.
 
 The passkey ceiling covers a wallet that sat idle for as long as the network keeps it.
-Such a wallet extends its own instance and signer to the maximum TTL in its next request.
-The current wallet code also extends the proof record of that signer in the same request.
+Such a wallet extends its own instance, its signer and the proof record of that signer to the maximum TTL in its next request.
 A lower ceiling would refuse that request. The extension would then stay undone, and every later request of that wallet would fail the same way.
+The ceiling covers one account's own entries. It never covers the shared wallet code.
 
-The ceiling covers one account's own instance, signer and proof record. It never covers the shared wallet code.
-The measurement of 4 October 2026 ran on the earlier wallet code, which stores no proof record. The passkey ceiling therefore needs a new measurement on the current code.
+The passkey ceiling is the sum of three parts, at 10,000 stroops per KB:
+
+- The three wallet entries hold 1,204 bytes. Their extension to the maximum TTL of 3,110,399 ledgers costs about 30,099,990 stroops. The rent formula divides by the network setting `persistentRentRateDenominator`, which is 1,215.
+- Up to three asset balances extend to 30 days. Each one cost 587,890 stroops at 5,403 stroops per KB, which is 1,088,081 at 10,000.
+- A passkey USDC redemption declared 31,415 stroops on 2 December 2026, at 2,069 stroops per KB. That is 151,837 at 10,000.
+
+The sum is 33,516,070 stroops. With 10 percent added it is about 36,867,677, and the service rounds that up to 37,000,000.
+The earlier wallet code stored no proof record, so its figures do not apply to the current code.
 
 No ceiling covers an extension of shared contract code. Each such extension costs more than 100 million stroops.
 A timer extends the instance of each voucher contract, the shared voucher code and the shared wallet code before a user request has to.
@@ -265,7 +275,16 @@ The first redemption pays rent for a new entry: the USDC balance of the voucher 
 Later redemptions find that entry in place, as the void shows.
 Both fit the ceiling of 1,400,000 for a key payer.
 A `C` recipient with no USDC balance has a simulation only, and the ceiling derivation above covers it.
-The passkey payer has no USDC measurement yet.
+The passkey requests below ran on 2 December 2026, on the current wallet code, at 2,069 stroops per KB:
+
+| Request | Transaction | Declared fee | Charged fee |
+|---|---|---:|---:|
+| Passkey XLM redemption | `998f3aa11f902a505ffa2441eaa2bb58a87c2c2dab14f09887c682b21f37857b` | 31,015 | 15,875 |
+| Passkey USDC redemption | `a78d10653cf8619a07a7ec032d1b1712f805286287c26c258cbc23720ffbcec2` | 31,415 | 16,234 |
+| Passkey account deployment | `b545f14277c362881cf47ad86503418386d7976d5ab527ce43870a264bbf01d2` | 7,848,121 | 6,813,571 |
+| Passkey account deployment | `a3f10a0efc116fe3063780cb47ca9b27a55f4ca667465401ead01354308b9ed3` | 7,204,493 | 6,253,819 |
+
+The passkey requests ran through the application with the current wallet code. Each declared fee includes the service bid of 10,000.
 
 ## Evidence limits
 
