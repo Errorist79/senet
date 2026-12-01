@@ -23,7 +23,7 @@ The service exposes its configuration at `GET /api/config`.
 
 The body is the XDR serialization of one `SorobanAuthorizationEntry`.
 It contains `credentials` and `rootInvocation`.
-The project pins `@stellar/stellar-sdk` to `16.3.0`.
+The project pins `@stellar/stellar-sdk` to `16.4.1`.
 
 The credential arm must be `SOROBAN_CREDENTIALS_ADDRESS_V2`, with discriminant `2`.
 Its `SorobanAddressCredentials` contains these fields:
@@ -82,7 +82,7 @@ The second transfer needs no payer authorization because the voucher contract di
 
 The [contract](../contracts/senet-voucher/src/lib.rs) and [entry builder](../packages/core/src/voucher.ts) define this tree.
 The standard Stellar XDR representation applies, including its integer widths, union tags and four-byte alignment.
-The [pinned SDK XDR definitions](https://github.com/stellar/js-stellar-sdk/blob/v16.3.0/src/base/generated/curr_generated.js) define the wire types.
+The [pinned SDK XDR definitions](https://github.com/stellar/js-stellar-sdk/blob/v16.4.1/src/base/generated/curr_generated.js) define the wire types.
 
 ## What the signature binds
 
@@ -102,7 +102,7 @@ Neither the transaction source nor the fee payer is part of this authorization p
 The recipient is absent because it is outside the authorized tree.
 
 [CAP-71](https://github.com/stellar/stellar-protocol/blob/master/core/cap-0071.md) defines the address-bound preimage.
-The [SDK authorization code](https://github.com/stellar/js-stellar-sdk/blob/v16.3.0/src/base/auth.ts) constructs it.
+The [SDK authorization code](https://github.com/stellar/js-stellar-sdk/blob/v16.4.1/src/base/auth.ts) constructs it.
 Legacy `ADDRESS` credentials omit the payer address from that preimage. Senet rejects them.
 
 ## QR payload

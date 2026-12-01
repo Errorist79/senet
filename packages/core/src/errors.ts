@@ -175,8 +175,8 @@ export class SdkVersionError extends VoucherError {
       `@stellar/stellar-sdk ${found} is installed and this code needs ` +
         `${expectedMajor}.${expectedMinorMin} or a later ${expectedMajor}.x. ` +
         `Major ${expectedMajor + 1} changes XDR attribute access from a method ` +
-        `to a property, and a minor below ${expectedMinorMin} lacks part of the ` +
-        `CAP-71 surface.`,
+        `to a property, and a minor below ${expectedMinorMin} cannot decode a ` +
+        `protocol 30 ledger header.`,
     );
   }
 }

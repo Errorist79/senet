@@ -106,8 +106,14 @@ export const AUTH_ENVELOPE_TYPE_WITH_ADDRESS = 10;
  */
 export const EXPECTED_SDK_MAJOR = 16;
 
-/** The lowest minor version that carries the whole CAP-71 surface. */
-export const EXPECTED_SDK_MINOR_MIN = 3;
+/**
+ * The lowest minor version that decodes a protocol 30 ledger header.
+ *
+ * Protocol 30 added two `StellarValue` arms (CAP-88). Release 16.3 throws on
+ * them, so it cannot read the latest ledger from RPC. Release 16.4 also
+ * carries the whole CAP-71 surface that 16.3 introduced.
+ */
+export const EXPECTED_SDK_MINOR_MIN = 4;
 
 /**
  * The first byte of a voucher payload.

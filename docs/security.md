@@ -63,8 +63,8 @@ A lower amount cap can prevent both redemption and void for the rest of a vouche
 A lower lifetime cap can prevent redemption until the remaining life fits that cap.
 `a_lower_cap_strands_a_voucher_already_in_circulation` checks both refusals.
 
-The SDK pin is exactly `@stellar/stellar-sdk` `16.3.0`.
-In [the pinned assembly source](https://github.com/stellar/js-stellar-sdk/blob/v16.3.0/src/rpc/transaction.ts), a nonempty `existingAuth` replaces the authorization entries from simulation.
+The SDK pin is exactly `@stellar/stellar-sdk` `16.4.1`.
+In [the pinned assembly source](https://github.com/stellar/js-stellar-sdk/blob/v16.4.1/src/rpc/transaction.ts), a nonempty `existingAuth` replaces the authorization entries from simulation.
 The service uses that path after simulation with authorization checks.
 The pin is the source-based compatibility control. The version guard alone accepts a wider range within major version 16.
 
