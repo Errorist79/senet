@@ -21,6 +21,7 @@ import { rpc } from '@stellar/stellar-sdk';
 import { XLM_CODE } from 'senet';
 import { launch } from 'puppeteer-core';
 import { FeePayer, createApiHandler, loadEnvFile, payeeRoute, readConfig } from '../src/index.js';
+import { required } from './check-run.js';
 import { serveApplication } from './serve-build.js';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -29,12 +30,6 @@ const STEP_TIMEOUT_MS = 60_000;
 
 /** A funded testnet address, which is only ever the destination here. */
 const DESTINATION = 'GC45NTB4OWWPE5FTJ5DI3IHLLGVNB3VCGFANCFAHKFVIVRK6C2PHLSSZ';
-
-function required(name: string): string {
-  const value = process.env[name];
-  if (value === undefined || value === '') throw new Error(`${name} is not set`);
-  return value;
-}
 
 async function main(): Promise<void> {
   loadEnvFile();

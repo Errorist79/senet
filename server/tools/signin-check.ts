@@ -23,22 +23,11 @@ import { rpc } from '@stellar/stellar-sdk';
 import { launch } from 'puppeteer-core';
 import { FeePayer, createApiHandler, loadEnvFile, readConfig } from '../src/index.js';
 import { addPasskeyAuthenticator } from './browser.js';
+import { STEP_TIMEOUT_MS, required } from './check-run.js';
 import { serveApplication } from './serve-build.js';
-
-/** How long the check waits for a step that reaches the network. */
-const STEP_TIMEOUT_MS = 150_000;
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const DIST = resolve(HERE, '..', '..', '..', 'app', 'dist');
-
-/** Read a variable that the check cannot run without. */
-function required(name: string): string {
-  const value = process.env[name];
-  if (value === undefined || value === '') {
-    throw new Error(`${name} is not set, and the check needs it`);
-  }
-  return value;
-}
 
 async function main(): Promise<void> {
   loadEnvFile();
