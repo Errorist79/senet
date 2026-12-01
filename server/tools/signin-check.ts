@@ -22,6 +22,7 @@ import { fileURLToPath } from 'node:url';
 import { rpc } from '@stellar/stellar-sdk';
 import { launch } from 'puppeteer-core';
 import { FeePayer, createApiHandler, loadEnvFile, readConfig } from '../src/index.js';
+import { addPasskeyAuthenticator } from './browser.js';
 import { serveApplication } from './serve-build.js';
 
 /** How long the check waits for a step that reaches the network. */
@@ -54,18 +55,7 @@ async function main(): Promise<void> {
   });
   try {
     const page = await browser.newPage();
-    const session = await page.createCDPSession();
-    await session.send('WebAuthn.enable');
-    await session.send('WebAuthn.addVirtualAuthenticator', {
-      options: {
-        protocol: 'ctap2',
-        transport: 'internal',
-        hasResidentKey: true,
-        hasUserVerification: true,
-        isUserVerified: true,
-        automaticPresenceSimulation: true,
-      },
-    });
+    await addPasskeyAuthenticator(page);
     page.on('console', (message) => console.log(`  page: ${message.text()}`));
     page.on('pageerror', (failure: unknown) =>
       console.log(`  page error: ${failure instanceof Error ? failure.message : String(failure)}`),

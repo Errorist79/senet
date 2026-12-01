@@ -22,6 +22,7 @@ import { rpc, xdr } from '@stellar/stellar-sdk';
 import { PAYLOAD_PREFIX_BYTES } from '@senet/core';
 import { launch } from 'puppeteer-core';
 import { FeePayer, createApiHandler, loadEnvFile, readConfig } from '../src/index.js';
+import { addPasskeyAuthenticator } from './browser.js';
 import { serveBuiltApplication } from './serve-build.js';
 
 /** How many vouchers the check mints when the environment names no count. */
@@ -123,18 +124,7 @@ async function main(): Promise<void> {
   });
   try {
     const page = await browser.newPage();
-    const session = await page.createCDPSession();
-    await session.send('WebAuthn.enable');
-    await session.send('WebAuthn.addVirtualAuthenticator', {
-      options: {
-        protocol: 'ctap2',
-        transport: 'internal',
-        hasResidentKey: true,
-        hasUserVerification: true,
-        isUserVerified: true,
-        automaticPresenceSimulation: true,
-      },
-    });
+    await addPasskeyAuthenticator(page);
 
     await page.goto(origin, { waitUntil: 'load' });
     await page.waitForSelector('#account-create', { timeout: STEP_TIMEOUT_MS });

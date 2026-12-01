@@ -27,6 +27,7 @@ import {
   payeeRoute,
   readConfig,
 } from '../src/index.js';
+import { addPasskeyAuthenticator } from './browser.js';
 import { serveApplication } from './serve-build.js';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -71,18 +72,7 @@ async function main(): Promise<void> {
     const page = await browser.newPage();
     // deploy/scan-check.mjs holds a copy of this setup on purpose: that check is
     // a plain module in deploy, and this tool is TypeScript in the server tree.
-    const session = await page.createCDPSession();
-    await session.send('WebAuthn.enable');
-    await session.send('WebAuthn.addVirtualAuthenticator', {
-      options: {
-        protocol: 'ctap2',
-        transport: 'internal',
-        hasResidentKey: true,
-        hasUserVerification: true,
-        isUserVerified: true,
-        automaticPresenceSimulation: true,
-      },
-    });
+    await addPasskeyAuthenticator(page);
     page.on('pageerror', (failure: unknown) =>
       console.log(`  page error: ${failure instanceof Error ? failure.message : String(failure)}`),
     );

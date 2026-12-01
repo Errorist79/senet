@@ -33,6 +33,8 @@ import type { Voucher } from '@senet/core';
 import { launch } from 'puppeteer-core';
 import { FeePayer, createApiHandler, loadEnvFile, readConfig } from '../src/index.js';
 import { describeSymbol, writeSymbolVideo } from './fake-camera.js';
+import { readPanel } from './browser.js';
+import type { PanelText } from './browser.js';
 import { serveBuiltApplication } from './serve-build.js';
 
 /** The amount of the voucher, in stroops. One tenth of an XLM. */
@@ -208,7 +210,7 @@ async function scanOnce(
     await page.waitForSelector('#merchant-result .result', { timeout: STEP_TIMEOUT_MS });
 
     if (take) {
-      const offered = await readPanel(page);
+      const offered = await readPanel(page, 'merchant-result');
       if (offered === null) throw new Error('the screen showed no voucher');
       console.log(`scanned    ${offered.title}, ${offered.advice}`);
       await page.click('#merchant-result .submit');
@@ -216,41 +218,13 @@ async function scanOnce(
         timeout: STEP_TIMEOUT_MS,
       });
     }
-    const shown = await readPanel(page);
+    const shown = await readPanel(page, 'merchant-result');
     if (shown === null) throw new Error('the screen showed nothing');
     return shown;
   } finally {
     await browser.close();
     rmSync(videoPath, { force: true });
   }
-}
-
-/** What a panel shows, as a person reads it. */
-interface PanelText {
-  readonly title: string;
-  readonly advice: string;
-  readonly values: Record<string, string>;
-}
-
-/** What the merchant panel shows, as a person reads it. */
-async function readPanel(page: Awaited<ReturnType<Awaited<ReturnType<typeof launch>>['newPage']>>) {
-  return page.evaluate(() => {
-    const box = document.querySelector('#merchant-result .result');
-    if (box === null) return null;
-    const values: Record<string, string> = {};
-    for (const row of Array.from(box.querySelectorAll('.detail'))) {
-      const label = row.querySelector('.detail-label')?.textContent ?? '';
-      const shown = row.querySelector('.detail-value');
-      const value =
-        shown instanceof HTMLElement ? (shown.dataset['full'] ?? shown.textContent ?? '') : '';
-      if (label !== '') values[label] = value;
-    }
-    return {
-      title: box.querySelector('.result-title')?.textContent ?? '',
-      advice: box.querySelector('.result-advice')?.textContent ?? '',
-      values,
-    };
-  });
 }
 
 await main();

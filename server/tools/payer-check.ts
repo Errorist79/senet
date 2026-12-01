@@ -19,8 +19,8 @@ import { fileURLToPath } from 'node:url';
 import { rpc } from '@stellar/stellar-sdk';
 import { XLM_CODE, configForAsset } from '@senet/core';
 import { launch } from 'puppeteer-core';
-import type { Page } from 'puppeteer-core';
 import { FeePayer, createApiHandler, loadEnvFile, readConfig } from '../src/index.js';
+import { addPasskeyAuthenticator, readPanel } from './browser.js';
 import { serveBuiltApplication } from './serve-build.js';
 
 /** The amount that the check mints, in XLM, as a person types it. */
@@ -48,34 +48,6 @@ function required(name: string): string {
     throw new Error(`${name} is not set, and the check needs it`);
   }
   return value;
-}
-
-/** What a panel shows, as a person reads it. */
-interface PanelText {
-  readonly title: string;
-  readonly advice: string;
-  readonly values: Record<string, string>;
-}
-
-/** Read one result panel. */
-async function readPanel(page: Page, panelId: string): Promise<PanelText | null> {
-  return page.evaluate((id: string) => {
-    const box = document.querySelector(`#${id} .result`);
-    if (box === null) return null;
-    const values: Record<string, string> = {};
-    for (const row of Array.from(box.querySelectorAll('.detail'))) {
-      const label = row.querySelector('.detail-label')?.textContent ?? '';
-      const shown = row.querySelector('.detail-value');
-      const value =
-        shown instanceof HTMLElement ? (shown.dataset['full'] ?? shown.textContent ?? '') : '';
-      if (label !== '') values[label] = value;
-    }
-    return {
-      title: box.querySelector('.result-title')?.textContent ?? '',
-      advice: box.querySelector('.result-advice')?.textContent ?? '',
-      values,
-    };
-  }, panelId);
 }
 
 async function main(): Promise<void> {
@@ -116,18 +88,7 @@ async function main(): Promise<void> {
     page.on('pageerror', (failure: unknown) =>
       console.log(`  page error: ${failure instanceof Error ? failure.message : String(failure)}`),
     );
-    const session = await page.createCDPSession();
-    await session.send('WebAuthn.enable');
-    await session.send('WebAuthn.addVirtualAuthenticator', {
-      options: {
-        protocol: 'ctap2',
-        transport: 'internal',
-        hasResidentKey: true,
-        hasUserVerification: true,
-        isUserVerified: true,
-        automaticPresenceSimulation: true,
-      },
-    });
+    await addPasskeyAuthenticator(page);
 
     // One account, funded, so the payer holds something to spend.
     await page.goto(origin, { waitUntil: 'load' });
