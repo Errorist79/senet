@@ -19,7 +19,7 @@ import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { rpc, xdr } from '@stellar/stellar-sdk';
-import { PAYLOAD_PREFIX_BYTES } from 'senet';
+import { PAYLOAD_PREFIX_BYTES, STORAGE_KEYS } from 'senet';
 import { launch } from 'puppeteer-core';
 import { FeePayer, createApiHandler, loadEnvFile, readConfig } from '../src/index.js';
 import { addPasskeyAuthenticator } from './browser.js';
@@ -155,8 +155,8 @@ async function main(): Promise<void> {
       );
     }
 
-    const payloads = await page.evaluate(() => {
-      const raw = window.localStorage.getItem('senet.vouchers');
+    const payloads = await page.evaluate((key: string) => {
+      const raw = window.localStorage.getItem(key);
       if (raw === null) return [];
       const parsed: unknown = JSON.parse(raw);
       if (!Array.isArray(parsed)) return [];
@@ -164,7 +164,7 @@ async function main(): Promise<void> {
         const fields: Record<string, unknown> = { ...one };
         return typeof fields['payloadBase64'] === 'string' ? fields['payloadBase64'] : '';
       });
-    });
+    }, STORAGE_KEYS.vouchers);
 
     // The check takes every entry apart, because one entry shows no variance.
     const measured: { bytes: number; parts: Part[] }[] = [];

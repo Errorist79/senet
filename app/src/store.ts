@@ -1,5 +1,4 @@
-import { TESTNET_XLM_CONFIG } from 'senet';
-import { STORAGE } from './config.js';
+import { STORAGE_KEYS } from 'senet';
 import { isUnits } from './dom.js';
 
 /**
@@ -98,7 +97,7 @@ function count(fields: Record<string, unknown>, key: string): number | null {
 
 /** The account on this device. */
 export function getAccount(): StoredAccount | null {
-  const fields = read(STORAGE.account);
+  const fields = read(STORAGE_KEYS.account);
   if (fields === null) return null;
   const keyId = text(fields, 'keyId');
   const contractId = text(fields, 'contractId');
@@ -112,13 +111,13 @@ export function getAccount(): StoredAccount | null {
 }
 
 export function setAccount(account: StoredAccount): void {
-  write(STORAGE.account, account);
+  write(STORAGE_KEYS.account, account);
 }
 
 /** Forget the account on this device. The chain still holds the funds. */
 export function clearAccount(): void {
   try {
-    window.localStorage.removeItem(STORAGE.account);
+    window.localStorage.removeItem(STORAGE_KEYS.account);
   } catch {
     // Nothing to do. The screen reports what it can still read.
   }
@@ -126,7 +125,7 @@ export function clearAccount(): void {
 
 /** The last ledger that this device saw. */
 export function getLedger(): StoredLedger | null {
-  const fields = read(STORAGE.ledger);
+  const fields = read(STORAGE_KEYS.ledger);
   if (fields === null) return null;
   const sequence = count(fields, 'sequence');
   const seenAtMs = count(fields, 'seenAtMs');
@@ -135,7 +134,7 @@ export function getLedger(): StoredLedger | null {
 }
 
 export function setLedger(ledger: StoredLedger): void {
-  write(STORAGE.ledger, ledger);
+  write(STORAGE_KEYS.ledger, ledger);
 }
 
 /**
@@ -145,7 +144,7 @@ export function setLedger(ledger: StoredLedger): void {
  * needs the account code at that moment.
  */
 export function getChain(): StoredChain | null {
-  const fields = read(STORAGE.chain);
+  const fields = read(STORAGE_KEYS.chain);
   if (fields === null) return null;
   const network = text(fields, 'network');
   const rpcUrl = text(fields, 'rpcUrl');
@@ -163,7 +162,7 @@ export function getChain(): StoredChain | null {
 }
 
 export function setChain(chain: StoredChain): void {
-  write(STORAGE.chain, chain);
+  write(STORAGE_KEYS.chain, chain);
 }
 
 /** One voucher that this device minted. */
@@ -171,7 +170,7 @@ export interface StoredVoucher {
   /** The identifier that the payer and the merchant share. */
   readonly voucherId: string;
   /** The amount in the smallest unit of the asset that `contractId` moves. */
-  readonly amountStroops: string;
+  readonly amount: string;
   /** The voucher contract that the entry authorizes, and that a void submits to. */
   readonly contractId: string;
   /** The asset that the contract moves, as the screen shows it. */
@@ -187,43 +186,24 @@ export interface StoredVoucher {
   readonly voidHash: string | null;
 }
 
-/**
- * The contract and the asset of one stored voucher.
- *
- * An earlier version minted XLM vouchers only, and it stored no contract. Such
- * a voucher therefore belongs to the XLM contract. A voucher that names a
- * contract must also name its asset, or the screen cannot label its amount.
- */
-function voucherAsset(
-  fields: Record<string, unknown>,
-): { contractId: string; assetCode: string } | null {
-  const contractId = text(fields, 'contractId');
-  if (contractId === null) {
-    return {
-      contractId: TESTNET_XLM_CONFIG.contractId,
-      assetCode: TESTNET_XLM_CONFIG.assetCode,
-    };
-  }
-  const assetCode = text(fields, 'assetCode');
-  return assetCode === null ? null : { contractId, assetCode };
-}
-
 /** Read one stored voucher, or nothing when it no longer fits. */
 function readVoucher(value: unknown): StoredVoucher | null {
   if (value === null || typeof value !== 'object' || Array.isArray(value)) return null;
   const fields: Record<string, unknown> = { ...value };
   const voucherId = text(fields, 'voucherId');
-  const amountStroops = text(fields, 'amountStroops');
+  const amount = text(fields, 'amount');
+  const contractId = text(fields, 'contractId');
+  const assetCode = text(fields, 'assetCode');
   const payloadBase64 = text(fields, 'payloadBase64');
   const expireAt = count(fields, 'expireAt');
   const mintedAtMs = count(fields, 'mintedAtMs');
   const state = fields['state'];
-  const asset = voucherAsset(fields);
   if (
     voucherId === null ||
-    amountStroops === null ||
-    !isUnits(amountStroops) ||
-    asset === null ||
+    amount === null ||
+    !isUnits(amount) ||
+    contractId === null ||
+    assetCode === null ||
     payloadBase64 === null ||
     expireAt === null ||
     mintedAtMs === null
@@ -232,9 +212,9 @@ function readVoucher(value: unknown): StoredVoucher | null {
   }
   return {
     voucherId,
-    amountStroops,
-    contractId: asset.contractId,
-    assetCode: asset.assetCode,
+    amount,
+    contractId,
+    assetCode,
     expireAt,
     mintedAtMs,
     payloadBase64,
@@ -253,7 +233,7 @@ function readVoucher(value: unknown): StoredVoucher | null {
 export function getVouchers(): StoredVoucher[] {
   let text_: string | null = null;
   try {
-    text_ = window.localStorage.getItem(STORAGE.vouchers);
+    text_ = window.localStorage.getItem(STORAGE_KEYS.vouchers);
   } catch {
     return [];
   }
@@ -273,13 +253,13 @@ export function getVouchers(): StoredVoucher[] {
 }
 
 export function setVouchers(vouchers: readonly StoredVoucher[]): void {
-  write(STORAGE.vouchers, vouchers);
+  write(STORAGE_KEYS.vouchers, vouchers);
 }
 
 /** The account that a merchant sends funds to. */
 export function getMerchantAddress(): string {
   try {
-    return window.localStorage.getItem(STORAGE.merchant) ?? '';
+    return window.localStorage.getItem(STORAGE_KEYS.merchant) ?? '';
   } catch {
     return '';
   }
@@ -287,7 +267,7 @@ export function getMerchantAddress(): string {
 
 export function setMerchantAddress(address: string): void {
   try {
-    window.localStorage.setItem(STORAGE.merchant, address);
+    window.localStorage.setItem(STORAGE_KEYS.merchant, address);
   } catch {
     // A merchant retypes the address on the next visit, and nothing else breaks.
   }

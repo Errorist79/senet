@@ -26,18 +26,6 @@ export const CONTRACTS_DISAGREE = {
     'Do not mint or take a voucher. Tell the operator.',
 } as const;
 
-/** Keys in the browser's local storage. One place, so a rename orphans nothing. */
-export const STORAGE = {
-  // A record under the old key `senet.account` names an account on the old
-  // wallet code, and the service no longer accepts that code. The new key makes
-  // such a record read as absent, so the device offers a new account.
-  account: 'senet.account.v2',
-  chain: 'senet.chain',
-  ledger: 'senet.ledger',
-  merchant: 'senet.merchant',
-  vouchers: 'senet.vouchers',
-} as const;
-
 /**
  * How often the application reads the ledger while it has a network.
  *

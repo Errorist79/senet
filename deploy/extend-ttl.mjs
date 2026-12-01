@@ -33,9 +33,9 @@
 import {
   Keypair, Operation, SorobanDataBuilder, TransactionBuilder, rpc,
 } from '@stellar/stellar-sdk';
-import { networkOf } from 'senet';
+import { UNITS_PER_WHOLE, XLM_CODE, formatAmount, networkOf } from 'senet';
 import {
-  STROOPS_PER_XLM, accountBalanceStroops, friendbotFund, loadEnvFile, readConfig,
+  accountBalanceStroops, friendbotFund, loadEnvFile, readConfig,
 } from '@senet/server';
 import { LEDGERS_PER_DAY, TIMER_LEAD_LEDGERS, maxTtl, readSharedEntries } from './ttl-policy.mjs';
 
@@ -47,7 +47,7 @@ import { LEDGERS_PER_DAY, TIMER_LEAD_LEDGERS, maxTtl, readSharedEntries } from '
  * the target state size, that costs about 650 XLM. 2,000 XLM covers it three
  * times.
  */
-const OPERATOR_MIN_BALANCE_STROOPS = 2_000n * STROOPS_PER_XLM;
+const OPERATOR_MIN_BALANCE_STROOPS = 2_000n * UNITS_PER_WHOLE;
 
 /** The inclusion bid of each operator transaction, in stroops. */
 const OPERATOR_INCLUSION_FEE_STROOPS = '10000';
@@ -119,7 +119,7 @@ async function fundOperator() {
     console.log('friendbot created the operator account');
     return;
   }
-  console.log(`balance  ${balance / STROOPS_PER_XLM} XLM`);
+  console.log(`balance  ${formatAmount(balance)} ${XLM_CODE}`);
   if (balance >= OPERATOR_MIN_BALANCE_STROOPS) return;
   const donor = Keypair.random();
   if (!(await friendbotFund(config.friendbotUrl, donor.publicKey()))) {

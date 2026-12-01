@@ -184,9 +184,6 @@ export const FUND_CONFIRM_ATTEMPTS = 20;
 /** How long a caller waits between two of those questions, in milliseconds. */
 export const FUND_CONFIRM_INTERVAL_MS = 1000;
 
-/** Stroops in one XLM. Horizon reports a balance with seven decimal places. */
-export const STROOPS_PER_XLM = 10_000_000n;
-
 /**
  * How long the listener waits between two polls, in milliseconds.
  *

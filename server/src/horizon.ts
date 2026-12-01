@@ -1,4 +1,5 @@
 import { AmountFormatError, parseAmount } from 'senet';
+import { errorText } from './outcomes.js';
 
 /** One balance entry that Horizon reports for an account. */
 interface Balance {
@@ -78,10 +79,40 @@ function nativeBalanceStroops(body: unknown): bigint | null {
   return native === undefined ? null : horizonAmount(native.balance);
 }
 
-/** Fetch one account from Horizon, or nothing when Horizon does not know it. */
+/**
+ * Horizon gave no answer about an account, and a later request can give one.
+ *
+ * A rate limit, a server fault and a request that never reached Horizon say
+ * nothing about the account. A caller that waits for funds asks again. Any
+ * other failure is a definite answer, and the caller stops.
+ */
+export class HorizonUnavailableError extends Error {
+  constructor(
+    readonly address: string,
+    readonly detail: string,
+  ) {
+    super(`Horizon gave no answer for account ${address}: ${detail}`);
+    this.name = 'HorizonUnavailableError';
+  }
+}
+
+/**
+ * Fetch one account from Horizon, or nothing when Horizon does not know it.
+ *
+ * A 404 is a definite answer: the network holds no such account yet.
+ */
 async function fetchAccount(horizonUrl: string, address: string): Promise<unknown> {
-  const response = await fetch(`${horizonUrl}/accounts/${address}`);
+  let response: Response;
+  try {
+    response = await fetch(`${horizonUrl}/accounts/${address}`);
+  } catch (caught) {
+    throw new HorizonUnavailableError(address, errorText(caught));
+  }
   if (response.status === 404) return null;
+  // 429 is a rate limit and 5xx is a server fault.
+  if (response.status === 429 || response.status >= 500) {
+    throw new HorizonUnavailableError(address, `Horizon answered ${response.status}`);
+  }
   if (!response.ok) {
     throw new Error(`Horizon answered ${response.status} for account ${address}`);
   }
@@ -93,7 +124,8 @@ async function fetchAccount(horizonUrl: string, address: string): Promise<unknow
  * Read an account's native balance, in stroops.
  *
  * The reply is `null` when Horizon does not know the account, and when the
- * account carries no native balance. Any other failure of Horizon raises.
+ * account carries no native balance. A transient failure of Horizon raises
+ * `HorizonUnavailableError`, and any other failure raises a plain `Error`.
  */
 export async function accountBalanceStroops(
   horizonUrl: string,

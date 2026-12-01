@@ -15,7 +15,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Address, Networks, StrKey, scValToNative, xdr } from '@stellar/stellar-sdk';
 import {
-  TESTNET_CONFIGS, configForAsset, parseUri, requestNetwork, verifyUri,
+  AmountFormatError, TESTNET_CONFIGS, XLM_CODE, configForAsset, formatAmount, parseAmount, parseUri,
+  requestNetwork, verifyUri,
 } from 'senet';
 import {
   TESTNET_HORIZON_URL, TESTNET_RPC_URL, archiveRow, readArchivedRow, readManifest, writeManifest,
@@ -315,31 +316,6 @@ export function deriveLoadClaims(dir, manifest) {
   return { derived: { successful, sequential, concurrent }, problems };
 }
 
-/** Seven decimal places separate one XLM from one stroop. */
-const STROOPS_IN_ONE_XLM = 10_000_000n;
-
-/**
- * Read a decimal amount as stroops.
- *
- * An amount carries seven decimal places exactly, so the conversion runs
- * through text and BigInt. A number would lose the last place on a large
- * amount, and it would give no sign that it did.
- */
-function xlmAsStroops(amount) {
-  if (!/^\d+(\.\d{1,7})?$/.test(amount)) return null;
-  const [whole, fraction = ''] = amount.split('.');
-  return BigInt(whole) * STROOPS_IN_ONE_XLM + BigInt(fraction.padEnd(7, '0'));
-}
-
-/** The amount that a screen shows for a figure that the chain holds in stroops. */
-function stroopsAsXlm(stroops) {
-  if (stroops === null || stroops === undefined) return null;
-  const value = BigInt(stroops);
-  const whole = value / STROOPS_IN_ONE_XLM;
-  const fraction = (value % STROOPS_IN_ONE_XLM).toString().padStart(7, '0');
-  return `${whole}.${fraction} XLM`;
-}
-
 /**
  * Whether a value that a screen shortened still names the same text.
  *
@@ -377,7 +353,9 @@ export function compareShownToChain(values, horizon, hash) {
     }
   };
   compare('the ledger', values.Ledger, String(horizon.ledger));
-  compare('the fee', values['Fee charged'], stroopsAsXlm(horizon.fee_charged));
+  const fee = horizon.fee_charged;
+  compare('the fee', values['Fee charged'],
+    fee === null || fee === undefined ? null : `${formatAmount(BigInt(fee))} ${XLM_CODE}`);
   compare('the outcome', values.Outcome, horizon.successful ? 'SUCCESS' : 'FAILED');
   const transaction = values.Transaction;
   if (transaction !== undefined) {
@@ -602,12 +580,12 @@ export function paymentFromEnvelope(envelopeXdr) {
   const destination = payment.destination();
   const kind = destination.switch().name;
   if (kind !== 'keyTypeEd25519') {
-    return { destination: null, muxedKind: kind, amountStroops: payment.amount().toString(), assetType: asset.switch().name };
+    return { destination: null, muxedKind: kind, amount: payment.amount().toString(), assetType: asset.switch().name };
   }
   return {
     destination: StrKey.encodeEd25519PublicKey(destination.ed25519()),
     muxedKind: kind,
-    amountStroops: payment.amount().toString(),
+    amount: payment.amount().toString(),
     assetType: asset.switch().name,
   };
 }
@@ -679,16 +657,20 @@ export function compareRequestToChain(request, payment, horizon, network) {
     const askedAmount = fields['amount'];
     if (askedAmount !== undefined) {
       checked += 1;
-      // Compare in stroops rather than in decimal text. An amount carries seven
-      // decimal places, and a comparison through a floating point number loses
-      // the smallest of them silently. The display formatter is not usable
-      // here either, because it appends the name of the asset.
-      const wantedStroops = xlmAsStroops(askedAmount);
-      if (wantedStroops === null) {
+      // Compare in the smallest unit rather than in decimal text. A request may
+      // write fewer places than the screen shows, so two texts of one amount
+      // can differ.
+      let wantedUnits = null;
+      try {
+        wantedUnits = parseAmount(askedAmount);
+      } catch (caught) {
+        if (!(caught instanceof AmountFormatError)) throw caught;
+      }
+      if (wantedUnits === null) {
         problems.push(`the request asks for ${askedAmount}, which is not an amount`);
-      } else if (wantedStroops !== BigInt(payment.amountStroops)) {
+      } else if (wantedUnits !== BigInt(payment.amount)) {
         problems.push(
-          `the request asks for ${wantedStroops} stroops and the payment carried ${payment.amountStroops}`,
+          `the request asks for ${wantedUnits} units and the payment carried ${payment.amount}`,
         );
       }
     }

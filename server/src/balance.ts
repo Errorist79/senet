@@ -10,7 +10,7 @@ import {
 import { TX_TIMEOUT_SECONDS } from 'senet';
 import type { VoucherConfig } from 'senet';
 import { FUND_CONFIRM_ATTEMPTS, FUND_CONFIRM_INTERVAL_MS } from './constants.js';
-import { accountBalanceStroops, accountTrustline } from './horizon.js';
+import { HorizonUnavailableError, accountBalanceStroops, accountTrustline } from './horizon.js';
 import { errorText } from './outcomes.js';
 
 /** The token function that reports what an address holds. */
@@ -126,6 +126,11 @@ async function tokenBalance(
  * reaches a ledger a few seconds later. A caller that reads at once reads the
  * balance from before the funds arrive. It then reports nothing to a person
  * who just added funds. This waits instead, and it gives up in the end.
+ *
+ * A transient failure of Horizon says nothing about the balance, so the next
+ * attempt asks again. When the last attempt fails that way, the error goes to
+ * the caller, because a balance from an earlier attempt is no longer current.
+ * Any other failure stops the wait at once.
  */
 export async function waitForFunds(
   read: () => Promise<bigint | null>,
@@ -133,10 +138,18 @@ export async function waitForFunds(
   intervalMs = FUND_CONFIRM_INTERVAL_MS,
 ): Promise<bigint | null> {
   let seen: bigint | null = null;
+  let unavailable: HorizonUnavailableError | null = null;
   for (let attempt = 1; attempt <= attempts; attempt += 1) {
-    seen = await read();
-    if (seen !== null && seen > 0n) return seen;
+    try {
+      seen = await read();
+      unavailable = null;
+    } catch (caught) {
+      if (!(caught instanceof HorizonUnavailableError)) throw caught;
+      unavailable = caught;
+    }
+    if (unavailable === null && seen !== null && seen > 0n) return seen;
     await new Promise((wake) => setTimeout(wake, intervalMs));
   }
+  if (unavailable !== null) throw unavailable;
   return seen;
 }

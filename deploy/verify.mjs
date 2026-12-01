@@ -161,7 +161,7 @@ const STORED_VOUCHER_EXPIRE_AT = 0xffff_ffff;
 function passkeySizeVoucher(siteOrigin) {
   const config = core.TESTNET_XLM_CONFIG;
   const payer = StrKey.encodeContract(Buffer.alloc(32, 7));
-  const voucher = { payer, amount: 10_000_000n, voucherId: 1n, expireAt: STORED_VOUCHER_EXPIRE_AT };
+  const voucher = { payer, amount: core.UNITS_PER_WHOLE, voucherId: 1n, expireAt: STORED_VOUCHER_EXPIRE_AT };
   const entry = core.buildVoucherEntry(config, voucher, 1n);
   const credentials = entry.credentials().addressV2();
   credentials.signature(xdr.ScVal.scvBytes(Buffer.alloc(0)));
@@ -176,7 +176,7 @@ function passkeySizeVoucher(siteOrigin) {
     account: { keyId: 'verify', contractId: payer, deployHash: null, origin: siteOrigin },
     voucher: {
       voucherId: voucher.voucherId.toString(),
-      amountStroops: voucher.amount.toString(),
+      amount: voucher.amount.toString(),
       contractId: config.contractId,
       assetCode: config.assetCode,
       expireAt: voucher.expireAt,
@@ -802,10 +802,10 @@ if (chromePath === undefined || chromePath === '') {
     // service that is older than the application answers without some of them,
     // and the page then loads and looks healthy while account creation refuses.
     // Only an application that runs shows that, so the check reads its own words.
-    const started = await page.evaluate(() => ({
+    const started = await page.evaluate((chainKey) => ({
       text: document.body.innerText,
-      chain: window.localStorage.getItem('senet.chain'),
-    }));
+      chain: window.localStorage.getItem(chainKey),
+    }), core.STORAGE_KEYS.chain);
     check(!/did not answer/i.test(started.text),
       'the application says the service did not answer, so the two releases disagree');
     check(started.chain !== null,
@@ -836,10 +836,11 @@ if (chromePath === undefined || chromePath === '') {
     // accept, because the screen draws a code and never checks a signature.
     const stored = passkeySizeVoucher(origin);
     await page.evaluate(
-      (account, voucher) => {
-        window.localStorage.setItem('senet.account.v2', JSON.stringify(account));
-        window.localStorage.setItem('senet.vouchers', JSON.stringify([voucher]));
+      (keys, account, voucher) => {
+        window.localStorage.setItem(keys.account, JSON.stringify(account));
+        window.localStorage.setItem(keys.vouchers, JSON.stringify([voucher]));
       },
+      core.STORAGE_KEYS,
       stored.account,
       stored.voucher,
     );
