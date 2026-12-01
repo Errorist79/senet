@@ -3,14 +3,16 @@ import {
   SEP7_SCHEME,
   TESTNET_CONFIGS,
   TESTNET_XLM_CONFIG,
+  assertRecipient,
   decodeVoucher,
+  parseAmount,
   randomNonce,
   signPayment,
 } from '@senet/core';
 import { requestPayment, submitPayment } from './api.js';
 import { wireScanButton } from './camera.js';
 import { CODE_SIZE } from './config.js';
-import { detail, element, fill, formatAmount, make, short, toStroops } from './dom.js';
+import { assetAmount, detail, element, fill, make, short } from './dom.js';
 import type { ScreenHooks } from './dom.js';
 import { passkeySigner } from './passkey.js';
 import { drawToCanvas, encodeBytes } from './qr.js';
@@ -179,7 +181,13 @@ export function startPayeeScreen(): ScreenHooks {
     );
   }
 
-  /** Offer to pay a request, from this device's account. */
+  /**
+   * Offer to pay a request, from this device's account.
+   *
+   * The destination check runs here, before the button exists. A muxed
+   * address can never receive the funds, so a button for it could only fail
+   * after the passkey prompt.
+   */
   function addPayButton(
     box: HTMLElement,
     uri: string,
@@ -188,6 +196,18 @@ export function startPayeeScreen(): ScreenHooks {
     const to = fields['destination'];
     const asked = fields['amount'];
     if (to === undefined || asked === undefined || asked === '') return;
+    try {
+      assertRecipient(to);
+    } catch (caught) {
+      box.append(
+        make(
+          'p',
+          'confirming confirming-late',
+          `This application does not pay this request, because ${reason(caught)}`,
+        ),
+      );
+      return;
+    }
     const button = document.createElement('button');
     button.className = 'submit';
     button.type = 'button';
@@ -229,10 +249,10 @@ export function startPayeeScreen(): ScreenHooks {
     }
     box.append(make('p', 'confirming', `Paying ${asked} XLM. Your device will ask you to confirm.`));
     try {
-      const stroops = toStroops(asked);
+      const units = parseAmount(asked);
       const entry = await signPayment(
         TESTNET_XLM_CONFIG,
-        { from: account.contractId, to, amount: stroops, expireAt: seen.sequence + LIFETIMES['15m'] },
+        { from: account.contractId, to, amount: units, expireAt: seen.sequence + LIFETIMES['15m'] },
         randomNonce(),
         passkeySigner(chain),
       );
@@ -240,13 +260,13 @@ export function startPayeeScreen(): ScreenHooks {
         from: account.contractId,
         to,
         assetCode: TESTNET_XLM_CONFIG.assetCode,
-        amount: stroops.toString(),
+        amount: units.toString(),
         entryXdr: entry.toXDR('base64'),
       });
       const done = make('div', `result result-${paid.outcome === 'SUCCESS' ? 'good' : 'bad'}`);
       done.append(
         make('h2', 'result-title', paid.outcome === 'SUCCESS' ? 'Paid' : 'Not paid'),
-        make('p', 'result-advice', `${formatAmount(paid.amount, paid.assetCode)} to ${short(paid.to)}.`),
+        make('p', 'result-advice', `${assetAmount(paid.amount, paid.assetCode)} to ${short(paid.to)}.`),
         detail('Outcome', paid.outcome),
       );
       if (paid.hash !== null) done.append(transactionDetail(paid.hash));

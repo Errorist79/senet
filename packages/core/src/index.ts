@@ -6,6 +6,7 @@
  * application that uses it.
  */
 export * from './constants.js';
+export * from './amount.js';
 export * from './config.js';
 export * from './errors.js';
 export * from './ledger.js';

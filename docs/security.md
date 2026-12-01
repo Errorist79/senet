@@ -25,7 +25,7 @@ The Rust tests below reside in [the contract suite](../contracts/senet-voucher/s
 | A hostile symbol reaches the decoder and XDR reader. | `zxing-wasm` 3.1.3 uses WebAssembly, with its bytes inside the application bundle. The reader checks the prefix, XDR, credential arm, root call and equal deadlines. It does not verify the signature. The payee screen gives the decoded text to the SEP-7 parser only when the text starts with `web+stellar:`. | [Hostile-input tests](../packages/core/test/hostile.test.ts): `the reader refuses correct framing around something else`; `the reader refuses an entry with legacy credentials`; `the reader refuses or reads whole a voucher with mutated bytes`. These start with bytes, not malformed images. They permit structurally valid mutations to decode. |
 | A caller sends hostile HTTP input. | The service checks JSON shape, required fields and entry XDR. It runs `readVoucher` before network work. HTTP is a separate input boundary from the camera. | [Route tests](../server/test/routes.test.ts): `the service refuses a body that is a JSON array`; `the service refuses an entry that is not base64 XDR`; `the service names deadlines that disagree DeadlineMismatchError`. |
 | A person presents a code for a contract that is not on the list. Such a contract can move another asset, or nothing, under the name of Senet. | The contract address inside the signed entry selects the asset. The library accepts only the listed contracts, and it refuses any other with `UnknownContractError` before any network request. The service applies the same list on `POST /api/redeem` and answers 400 with that code, before it simulates. A listed contract still trusts the token contract that its initializer named. | [Payload tests](../packages/core/test/payload.test.ts): `a code for a contract that is not on the list raises UnknownContractError`. [Configuration tests](../packages/core/test/config.test.ts): `the list refuses a contract that it does not hold, and names the list`. [Route tests](../server/test/routes.test.ts): `the service names an entry for a contract that it does not accept UnknownContractError`. |
-| A merchant names a classic recipient (`G`) that holds no authorized USDC trustline. The simulation then fails, and the refusal does not say why. | For a classic asset and a `G` recipient, the service reads the trustline from Horizon before it simulates. No trustline gives 400 `RECIPIENT_NO_TRUSTLINE`. A trustline that the issuer did not authorize gives 400 `RECIPIENT_TRUSTLINE_NOT_AUTHORIZED`. `POST /api/pay` applies the same rule. XLM and a contract recipient (`C`) need no trustline, so the rule does not apply to them. When Horizon does not answer, the check refuses nothing and the simulation judges the transfer, so no fee is paid for a failed transfer. The issuer can still revoke a trustline between the check and the submission. | [Trustline tests](../server/test/trustline.test.ts): `the check refuses a G recipient with no USDC trustline as RECIPIENT_NO_TRUSTLINE`; `the check refuses a trustline without the issuer authorization, with its own code`; `a contract recipient skips the check and the read`; `the native asset skips the check and the read`; `a reader that fails refuses nothing, and the simulation judges the transfer`. [Route tests](../server/test/routes.test.ts): `a signed USDC voucher passes every check before the network, up to the trustline`; `the payment route refuses USDC to an account with no trustline, before the network`. The USDC evidence run checks the same trustlines before its first submission. |
+| A merchant names a classic recipient (`G`) that holds no authorized USDC trustline. The simulation then fails, and the refusal does not say why. | For a classic asset and a `G` recipient, the service reads the trustline from Horizon before it simulates. No trustline gives 400 `RECIPIENT_NO_TRUSTLINE`. A trustline that the issuer did not authorize gives 400 `RECIPIENT_TRUSTLINE_NOT_AUTHORIZED`. `POST /api/pay` applies the same rule. XLM and a contract recipient (`C`) need no trustline, so the rule does not apply to them. When Horizon does not answer, the check refuses nothing and the simulation judges the transfer. A missing trustline in the simulation gives the outcome `RECIPIENT_NO_TRUSTLINE` at the stage `simulate`. A trustline without authorization stays `UNKNOWN` there, because the token contract raises the same error for the payer and for the recipient and names neither. In both cases the service submits nothing, so it pays no fee for a failed transfer. The issuer can still revoke a trustline between the check and the submission. | [Trustline tests](../server/test/trustline.test.ts): `the check refuses a G recipient with no USDC trustline as RECIPIENT_NO_TRUSTLINE`; `the check refuses a trustline without the issuer authorization, with its own code`; `a contract recipient skips the check and the read`; `the native asset skips the check and the read`; `a reader that fails refuses nothing, and the simulation judges the transfer`. [Outcome tests](../server/test/outcomes.test.ts): `a missing trustline of the recipient is RECIPIENT_NO_TRUSTLINE`; `a missing trustline of the payer is not a refusal of the recipient`; `a deauthorized balance stays UNKNOWN, because its event names neither side`; `the reader takes the account out of the data of a trustline error event`. [Route tests](../server/test/routes.test.ts): `a signed USDC voucher passes every check before the network, up to the trustline`; `the payment route refuses USDC to an account with no trustline, before the network`. The USDC evidence run checks the same trustlines before its first submission. |
 | A caller drains fee-payer funds through requests. | The service compares the whole assembled fee with a ceiling before it signs. Request budgets limit bursts per client address. These controls do not impose a global spend budget. | [Fee-payer tests](../server/test/feepayer.test.ts): `the redeem ceiling sits above a redeem and below the channel floor`; `a redeem never spends what a deployment costs`. These compare constants. [Route tests](../server/test/routes.test.ts): `the budget on a paying route refuses a burst`. |
 | A caller fabricates a payment confirmation. | The service reads the referenced event from RPC and uses the event's fields. It does not accept payment terms from the webhook caller. The RPC and service remain trusted. | [Redemption tests](../server/test/redemptions.test.ts): `the chain decides what a redemption says, and not the caller`; `a pointer to an event that the chain does not hold gives nothing`. |
 
@@ -80,7 +80,7 @@ The service refuses a request above the ceiling of its kind before it signs or s
 
 | Request | Ceiling in stroops | Ceiling in XLM |
 |---|---:|---:|
-| A redemption or a SEP-7 payment that a key authorizes | 1,300,000 | 0.13 |
+| A redemption or a SEP-7 payment that a key authorizes | 1,400,000 | 0.14 |
 | A redemption, a void or a SEP-7 payment that a passkey wallet authorizes | 18,000,000 | 1.8 |
 | An account deployment | 14,000,000 | 1.4 |
 
@@ -96,9 +96,15 @@ The rent rate grows with the live state size of testnet.
 On 4 October 2026 it was 5,403 stroops per KB. The network setting `rentFee1KbSorobanStateSizeHigh` is 10,000.
 On that day a deployment cost 6,644,266 stroops, above the ceiling of 5,000,000 that applied then, so the service refused every new passkey account.
 
-Those measurements cover XLM requests only. The service applies the same ceilings to a USDC request.
-A USDC redemption moves a classic asset, so its footprint holds trustline entries where an XLM redemption holds account entries.
-`deploy/verify.mjs` therefore simulates an ed25519 redemption on the USDC contract as well, against the same ceiling.
+The ceiling of a key request is the larger of two derivations:
+
+- From XLM: the most expensive XLM request with a key on 4 October 2026 gives 1,287,970 stroops.
+- From USDC: the first USDC redemption on the contract declared 254,650 stroops on 1 December 2026, at 2,068 stroops per KB. Scaled to 10,000 stroops per KB and with 10 percent added, that gives about 1,354,522 stroops. A simulated redemption to a contract recipient with no USDC balance declared 253,512 stroops, which gives about 1,348,468.
+
+The service rounds the larger value up to 1,400,000 stroops.
+The USDC cases cost more, because each one creates a new USDC balance entry and pays rent for it.
+The ceiling stays far below the channel floor of 50,000,000 stroops.
+`deploy/verify.mjs` simulates an ed25519 redemption on each voucher contract against the same ceiling.
 
 The passkey ceiling covers a wallet that sat idle for as long as the network keeps it.
 Such a wallet extends its own instance and signer to the maximum TTL in its next request.
@@ -186,8 +192,9 @@ Both ran through the evidence script with an ed25519 payer and a `G` recipient t
 The declared fee is the resource fee plus the service bid of 10,000.
 The first redemption pays rent for a new entry: the USDC balance of the voucher contract, which the funds pass through.
 Later redemptions find that entry in place, as the void shows.
-Both fit the ceiling of 1,300,000 for a key payer.
-The passkey payer and a `C` recipient with no USDC balance have no measurement yet.
+Both fit the ceiling of 1,400,000 for a key payer.
+A `C` recipient with no USDC balance has a simulation only, and the ceiling derivation above covers it.
+The passkey payer has no USDC measurement yet.
 
 ## Evidence limits
 

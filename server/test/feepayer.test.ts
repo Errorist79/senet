@@ -31,9 +31,22 @@ const MEASURED_REDEEM_BID_STROOPS = 49_334n;
 const MEASURED_PASSKEY_REDEEM_BID_STROOPS = 52_035n;
 const MEASURED_PAY_BID_STROOPS = 45_411n;
 const MEASURED_DEPLOY_BID_STROOPS = 6_644_266n;
+const RENT_RATE_4_OCTOBER_2026 = 5_403;
 
-/** The network setting `rentFee1KbSorobanStateSizeHigh` over the measured rate. */
-const RENT_RATE_GROWTH = 10_000 / 5_403;
+/**
+ * The whole fees that USDC redemptions from a key declared on testnet on
+ * 1 December 2026, at a rent rate of 2,068 stroops per KB. Each one created a
+ * persistent `Balance` entry in the USDC asset contract.
+ */
+const MEASURED_FIRST_USDC_REDEEM_BID_STROOPS = 254_650n;
+const MEASURED_USDC_REDEEM_NEW_BALANCE_BID_STROOPS = 253_512n;
+const RENT_RATE_1_DECEMBER_2026 = 2_068;
+
+/** The network setting `rentFee1KbSorobanStateSizeHigh`, in stroops per KB. */
+const HIGHEST_RENT_RATE = 10_000;
+
+/** The margin that the derivation adds for the spread between requests of one kind. */
+const DERIVATION_MARGIN = 1.1;
 
 /** A result with only the two fields that the retry rule reads. */
 function resultOf(outcome: SubmitResult['outcome'], stage: Stage): SubmitResult {
@@ -105,21 +118,23 @@ test('the attempt count leaves room for one retry and stays small', () => {
   assert.ok(MAX_ATTEMPTS <= 5);
 });
 
-/** A measured fee at the highest rent rate below the target state size. */
-function atHighestRate(bid: bigint): number {
-  return Number(bid) * RENT_RATE_GROWTH;
+/** A measured fee at the highest rent rate below the target state size, with the margin. */
+function derived(bid: bigint, measuredRate: number): number {
+  return (Number(bid) * HIGHEST_RENT_RATE * DERIVATION_MARGIN) / measuredRate;
 }
 
 test('every ceiling covers its measured request at the highest rent rate, below the channel floor', () => {
   // A ceiling under the cost of a request refuses that request. A ceiling at
   // or above the floor would let one request empty a channel account.
-  for (const [ceiling, bid] of [
-    [MAX_REDEEM_FEE_STROOPS, MEASURED_REDEEM_BID_STROOPS],
-    [MAX_PASSKEY_REQUEST_FEE_STROOPS, MEASURED_PASSKEY_REDEEM_BID_STROOPS],
-    [MAX_PASSKEY_REQUEST_FEE_STROOPS, MEASURED_PAY_BID_STROOPS],
-    [MAX_DEPLOY_FEE_STROOPS, MEASURED_DEPLOY_BID_STROOPS],
+  for (const [ceiling, bid, rate] of [
+    [MAX_REDEEM_FEE_STROOPS, MEASURED_REDEEM_BID_STROOPS, RENT_RATE_4_OCTOBER_2026],
+    [MAX_REDEEM_FEE_STROOPS, MEASURED_FIRST_USDC_REDEEM_BID_STROOPS, RENT_RATE_1_DECEMBER_2026],
+    [MAX_REDEEM_FEE_STROOPS, MEASURED_USDC_REDEEM_NEW_BALANCE_BID_STROOPS, RENT_RATE_1_DECEMBER_2026],
+    [MAX_PASSKEY_REQUEST_FEE_STROOPS, MEASURED_PASSKEY_REDEEM_BID_STROOPS, RENT_RATE_4_OCTOBER_2026],
+    [MAX_PASSKEY_REQUEST_FEE_STROOPS, MEASURED_PAY_BID_STROOPS, RENT_RATE_4_OCTOBER_2026],
+    [MAX_DEPLOY_FEE_STROOPS, MEASURED_DEPLOY_BID_STROOPS, RENT_RATE_4_OCTOBER_2026],
   ] as const) {
-    assert.ok(Number(ceiling) > atHighestRate(bid));
+    assert.ok(Number(ceiling) > derived(bid, rate), `${ceiling} does not cover ${bid} at ${rate}`);
     assert.ok(ceiling < MIN_CHANNEL_BALANCE_STROOPS);
   }
 });

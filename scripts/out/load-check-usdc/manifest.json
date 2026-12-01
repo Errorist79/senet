@@ -1,0 +1,245 @@
+{
+  "network": "Test SDF Network ; September 2015",
+  "contractId": "CA4DG62YVXYBUMBVGX4D3VTDHLEIPXWA4TLWYKLOVWGTBGO53NPEMLXE",
+  "assetCode": "USDC",
+  "producedAt": "2026-12-01T20:28:02.772Z",
+  "producedBy": "scripts/run-load-check.mjs",
+  "producedArgs": [
+    "--asset",
+    "USDC"
+  ],
+  "summary": {
+    "sequential": 20,
+    "concurrent": 5,
+    "succeeded": 25,
+    "channelCount": 6,
+    "concurrentLedger": 6026647
+  },
+  "rows": [
+    {
+      "name": "usdc-sequential-01",
+      "hash": "9b443155151b50c70bfc98b349176c2e3baa9a727271051b573a283506953eae",
+      "note": "One of twenty redemptions that run one after another. They reuse one channel account, so they occupy one ledger each.",
+      "producer": "script",
+      "batch": "sequential",
+      "attempt": 1,
+      "elapsedMs": 3762
+    },
+    {
+      "name": "usdc-sequential-02",
+      "hash": "ac8cef8cfd98fe8e8955dc68a7e9b700e8b33471f3cea51f97042ecbbb0b61c6",
+      "note": "One of twenty redemptions that run one after another. They reuse one channel account, so they occupy one ledger each.",
+      "producer": "script",
+      "batch": "sequential",
+      "attempt": 1,
+      "elapsedMs": 3771
+    },
+    {
+      "name": "usdc-sequential-03",
+      "hash": "1965968404752ad157de33be9c24cdfd80fd1cf12270385daa00f0f2fe0f019d",
+      "note": "One of twenty redemptions that run one after another. They reuse one channel account, so they occupy one ledger each.",
+      "producer": "script",
+      "batch": "sequential",
+      "attempt": 1,
+      "elapsedMs": 4892
+    },
+    {
+      "name": "usdc-sequential-04",
+      "hash": "41ba8139ae6e756e790fdd9123b93b9f45d27701c469f9537e4d5a4274d336ae",
+      "note": "One of twenty redemptions that run one after another. They reuse one channel account, so they occupy one ledger each.",
+      "producer": "script",
+      "batch": "sequential",
+      "attempt": 1,
+      "elapsedMs": 4873
+    },
+    {
+      "name": "usdc-sequential-05",
+      "hash": "bc57c731edcabe94ce1f3bef1127ccfc37d42ef4dfc52c4b0fc10b6d650adc9b",
+      "note": "One of twenty redemptions that run one after another. They reuse one channel account, so they occupy one ledger each.",
+      "producer": "script",
+      "batch": "sequential",
+      "attempt": 1,
+      "elapsedMs": 4878
+    },
+    {
+      "name": "usdc-sequential-06",
+      "hash": "b736383faece85ad0333187b951b65c6d373aa21f17b92bd595719cba70f0628",
+      "note": "One of twenty redemptions that run one after another. They reuse one channel account, so they occupy one ledger each.",
+      "producer": "script",
+      "batch": "sequential",
+      "attempt": 1,
+      "elapsedMs": 4866
+    },
+    {
+      "name": "usdc-sequential-07",
+      "hash": "c20233ebc9978d1b8bcd9ab4c714e7b32581b5bb4f89573cdd7348ccd4d11a9d",
+      "note": "One of twenty redemptions that run one after another. They reuse one channel account, so they occupy one ledger each.",
+      "producer": "script",
+      "batch": "sequential",
+      "attempt": 1,
+      "elapsedMs": 4881
+    },
+    {
+      "name": "usdc-sequential-08",
+      "hash": "660b3905bc380cc68482b4d5f4c0552b4bf7c58dceba9f7f6839a09ba1cbe384",
+      "note": "One of twenty redemptions that run one after another. They reuse one channel account, so they occupy one ledger each.",
+      "producer": "script",
+      "batch": "sequential",
+      "attempt": 1,
+      "elapsedMs": 3746
+    },
+    {
+      "name": "usdc-sequential-09",
+      "hash": "de173fc2d1b09e1e1f0c8716ada4490da70fcbabc93ec57a924606f5723fa1c1",
+      "note": "One of twenty redemptions that run one after another. They reuse one channel account, so they occupy one ledger each.",
+      "producer": "script",
+      "batch": "sequential",
+      "attempt": 1,
+      "elapsedMs": 4876
+    },
+    {
+      "name": "usdc-sequential-10",
+      "hash": "31945cb83118e90bd9319a27df47a65ef9410b88af821fb4bd18e08c045fab3d",
+      "note": "One of twenty redemptions that run one after another. They reuse one channel account, so they occupy one ledger each.",
+      "producer": "script",
+      "batch": "sequential",
+      "attempt": 1,
+      "elapsedMs": 4884
+    },
+    {
+      "name": "usdc-sequential-11",
+      "hash": "32a632bd594279a24eac607238f8895d726aa1da2913e482ed7af575fd113604",
+      "note": "One of twenty redemptions that run one after another. They reuse one channel account, so they occupy one ledger each.",
+      "producer": "script",
+      "batch": "sequential",
+      "attempt": 1,
+      "elapsedMs": 4875
+    },
+    {
+      "name": "usdc-sequential-12",
+      "hash": "9faa6f62be2a4af30378388f7d07006e4b25de50809de73e2a9c78747200f012",
+      "note": "One of twenty redemptions that run one after another. They reuse one channel account, so they occupy one ledger each.",
+      "producer": "script",
+      "batch": "sequential",
+      "attempt": 1,
+      "elapsedMs": 4873
+    },
+    {
+      "name": "usdc-sequential-13",
+      "hash": "b4f9e0c883a352d35edac1f4ce7be9c954423fd2beff76b6661aa20637f66adc",
+      "note": "One of twenty redemptions that run one after another. They reuse one channel account, so they occupy one ledger each.",
+      "producer": "script",
+      "batch": "sequential",
+      "attempt": 1,
+      "elapsedMs": 4868
+    },
+    {
+      "name": "usdc-sequential-14",
+      "hash": "9dcce83ac1aac629587d7087ae2f8c3fba53eae183cb10b535173065cfc36845",
+      "note": "One of twenty redemptions that run one after another. They reuse one channel account, so they occupy one ledger each.",
+      "producer": "script",
+      "batch": "sequential",
+      "attempt": 1,
+      "elapsedMs": 3749
+    },
+    {
+      "name": "usdc-sequential-15",
+      "hash": "5890cbd26e4c94ffad27449985a037cb1094a8b125fbefbb3715d195cf74342c",
+      "note": "One of twenty redemptions that run one after another. They reuse one channel account, so they occupy one ledger each.",
+      "producer": "script",
+      "batch": "sequential",
+      "attempt": 1,
+      "elapsedMs": 4867
+    },
+    {
+      "name": "usdc-sequential-16",
+      "hash": "d452f238b1b208a41866a21119a6782183acd7d0b7876b84f52470cb3ca705b1",
+      "note": "One of twenty redemptions that run one after another. They reuse one channel account, so they occupy one ledger each.",
+      "producer": "script",
+      "batch": "sequential",
+      "attempt": 1,
+      "elapsedMs": 4873
+    },
+    {
+      "name": "usdc-sequential-17",
+      "hash": "77eb1b3a7d3fcc8ec0aa4c44c1a4955b4c8555fe943491df634863e14293e46b",
+      "note": "One of twenty redemptions that run one after another. They reuse one channel account, so they occupy one ledger each.",
+      "producer": "script",
+      "batch": "sequential",
+      "attempt": 1,
+      "elapsedMs": 3759
+    },
+    {
+      "name": "usdc-sequential-18",
+      "hash": "552914e2c402442b248e49accf0c19d287d6f8dbdccdbe81b5dfd3663edbbf58",
+      "note": "One of twenty redemptions that run one after another. They reuse one channel account, so they occupy one ledger each.",
+      "producer": "script",
+      "batch": "sequential",
+      "attempt": 1,
+      "elapsedMs": 4877
+    },
+    {
+      "name": "usdc-sequential-19",
+      "hash": "9fd5112ce5cb51a033db67bd20c38423653ac127b7ceb0f53aafb8ebb6296f6c",
+      "note": "One of twenty redemptions that run one after another. They reuse one channel account, so they occupy one ledger each.",
+      "producer": "script",
+      "batch": "sequential",
+      "attempt": 1,
+      "elapsedMs": 4881
+    },
+    {
+      "name": "usdc-sequential-20",
+      "hash": "fdb5a8826df66ce9c84cec62f81ea76fa3b98118f4bdcef9278ff6653553e8fe",
+      "note": "One of twenty redemptions that run one after another. They reuse one channel account, so they occupy one ledger each.",
+      "producer": "script",
+      "batch": "sequential",
+      "attempt": 1,
+      "elapsedMs": 4879
+    },
+    {
+      "name": "usdc-concurrent-1",
+      "hash": "ac700ea15f9912001440b57a798fc329c1ad04bc21bf238f888a20519e1ff123",
+      "note": "One of five redemptions that run at the same time. They use one channel account each, so one ledger carries all five.",
+      "producer": "script",
+      "batch": "concurrent",
+      "attempt": 1,
+      "elapsedMs": 4919
+    },
+    {
+      "name": "usdc-concurrent-2",
+      "hash": "8a874b6e34b7d552aee2e7d3c63f7626de9cee7e88a9da0062bec362a6f17712",
+      "note": "One of five redemptions that run at the same time. They use one channel account each, so one ledger carries all five.",
+      "producer": "script",
+      "batch": "concurrent",
+      "attempt": 1,
+      "elapsedMs": 4867
+    },
+    {
+      "name": "usdc-concurrent-3",
+      "hash": "a61a90ca110deeb25e1dad3d582ebc3def1c84b9416c65e63283d71eacdad009",
+      "note": "One of five redemptions that run at the same time. They use one channel account each, so one ledger carries all five.",
+      "producer": "script",
+      "batch": "concurrent",
+      "attempt": 1,
+      "elapsedMs": 4878
+    },
+    {
+      "name": "usdc-concurrent-4",
+      "hash": "bf02ffd405a360562afde10a6427753a6ccdc15c85df604f8d7d1bda5e40150b",
+      "note": "One of five redemptions that run at the same time. They use one channel account each, so one ledger carries all five.",
+      "producer": "script",
+      "batch": "concurrent",
+      "attempt": 1,
+      "elapsedMs": 4879
+    },
+    {
+      "name": "usdc-concurrent-5",
+      "hash": "4dbd177e6a7093a43431f1c5922033fc3da87dcccd2b9068baefc4362c92eac3",
+      "note": "One of five redemptions that run at the same time. They use one channel account each, so one ledger carries all five.",
+      "producer": "script",
+      "batch": "concurrent",
+      "attempt": 1,
+      "elapsedMs": 4890
+    }
+  ]
+}

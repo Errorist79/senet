@@ -1,7 +1,8 @@
 import { readFileSync, renameSync, writeFileSync } from 'node:fs';
 import type { rpc } from '@stellar/stellar-sdk';
-import { TESTNET_XLM_CONTRACT_ID, XLM_CODE } from '@senet/core';
+import { XLM_CODE, configForAsset } from '@senet/core';
 import type { VoucherConfig } from '@senet/core';
+import type { ServerConfig } from './config.js';
 import { EVENT_PAGE_LIMIT } from './constants.js';
 import { readRedemption } from './events.js';
 import type { RedemptionMessage } from './events.js';
@@ -37,11 +38,37 @@ interface Stored {
   readonly redemptions: readonly RedemptionMessage[];
 }
 
+/** One store file, and the contract of the records in it that name none. */
+export interface RedemptionStore {
+  readonly path: string;
+  /**
+   * The contract of a stored record that names no contract and no asset.
+   *
+   * The service wrote such a record before it accepted a second asset. It then
+   * read the events of the XLM contract of its configuration, and of no other.
+   * Every such record is therefore an XLM redemption on that contract. The
+   * reader fills in the two fields rather than drop the record. A dropped
+   * record would turn a payment that the chain took into one that a merchant
+   * screen can never confirm.
+   */
+  readonly beforeSecondAsset: VoucherConfig;
+}
+
+/** The store of one service configuration. */
+export function redemptionStore(
+  config: Pick<ServerConfig, 'redemptionStorePath' | 'vouchers'>,
+): RedemptionStore {
+  return {
+    path: config.redemptionStorePath,
+    beforeSecondAsset: configForAsset(config.vouchers, XLM_CODE),
+  };
+}
+
 /** Read the store, or nothing when no file exists yet. */
-export function readStore(path: string): readonly RedemptionMessage[] {
+export function readStore(store: RedemptionStore): readonly RedemptionMessage[] {
   let raw: string;
   try {
-    raw = readFileSync(path, 'utf8');
+    raw = readFileSync(store.path, 'utf8');
   } catch {
     return [];
   }
@@ -53,7 +80,7 @@ export function readStore(path: string): readonly RedemptionMessage[] {
     if (!Array.isArray(held)) return [];
     const kept: RedemptionMessage[] = [];
     for (const one of held) {
-      const message = readStoredMessage(one);
+      const message = readStoredMessage(one, store.beforeSecondAsset);
       if (message !== null) kept.push(message);
     }
     return kept;
@@ -64,19 +91,11 @@ export function readStore(path: string): readonly RedemptionMessage[] {
   }
 }
 
-/**
- * The contract and the asset of a stored record that names neither.
- *
- * The service wrote such a record before it accepted a second asset. It then
- * read the events of one contract, the XLM contract on testnet, so every such
- * record is an XLM redemption on that contract. The reader fills in the two
- * fields rather than drop the record. A dropped record would turn a payment
- * that the chain took into one that a merchant screen can never confirm.
- */
-const BEFORE_SECOND_ASSET = { contractId: TESTNET_XLM_CONTRACT_ID, assetCode: XLM_CODE } as const;
-
 /** One stored message, when the value on disk still fits the shape. */
-function readStoredMessage(value: unknown): RedemptionMessage | null {
+function readStoredMessage(
+  value: unknown,
+  beforeSecondAsset: VoucherConfig,
+): RedemptionMessage | null {
   if (value === null || typeof value !== 'object' || Array.isArray(value)) return null;
   const fields: Record<string, unknown> = { ...value };
   const text = (key: string): string | null => {
@@ -104,7 +123,7 @@ function readStoredMessage(value: unknown): RedemptionMessage | null {
     contractId !== null && assetCode !== null
       ? { contractId, assetCode }
       : contractId === null && assetCode === null
-        ? BEFORE_SECOND_ASSET
+        ? { contractId: beforeSecondAsset.contractId, assetCode: beforeSecondAsset.assetCode }
         : null;
   if (
     voucherId === null ||
@@ -144,27 +163,27 @@ function readStoredMessage(value: unknown): RedemptionMessage | null {
  * way as the first.
  */
 export function addRedemption(
-  path: string,
+  store: RedemptionStore,
   message: RedemptionMessage,
 ): { held: readonly RedemptionMessage[]; added: boolean } {
-  const held = readStore(path);
+  const held = readStore(store);
   if (held.some((one) => one.event_id === message.event_id)) {
     return { held, added: false };
   }
   const next: Stored = { redemptions: [...held, message] };
-  const temporary = `${path}.writing`;
+  const temporary = `${store.path}.writing`;
   writeFileSync(temporary, `${JSON.stringify(next)}\n`);
-  renameSync(temporary, path);
+  renameSync(temporary, store.path);
   return { held: next.redemptions, added: true };
 }
 
 /** Read the event for one voucher in the specified transaction. */
 export function findRedemption(
-  path: string,
+  store: RedemptionStore,
   voucherId: string,
   txHash: string,
 ): RedemptionMessage | null {
-  return readStore(path).find((one) => one.voucher_id === voucherId && one.tx_hash === txHash) ?? null;
+  return readStore(store).find((one) => one.voucher_id === voucherId && one.tx_hash === txHash) ?? null;
 }
 
 /**

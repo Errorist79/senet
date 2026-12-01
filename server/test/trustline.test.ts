@@ -67,6 +67,13 @@ test('the native asset skips the check and the read', async () => {
   assert.equal(calls(), 0);
 });
 
+test('the issuer of the asset skips the check and the read', async () => {
+  // The issuer holds no trustline for its own asset, and it still receives it.
+  const { read, calls } = reader(null);
+  assert.equal(await trustlineRefusal(TESTNET_USDC_CONFIG, TESTNET_USDC_ISSUER, read), null);
+  assert.equal(calls(), 0);
+});
+
 test('a reader that fails refuses nothing, and the simulation judges the transfer', async () => {
   const failing: TrustlineReader = () => Promise.reject(new Error('Horizon answered 503'));
   assert.equal(await trustlineRefusal(TESTNET_USDC_CONFIG, RECIPIENT, failing), null);
@@ -129,4 +136,17 @@ test('a trustline that Horizon marks as not authorized reads as such', () => {
 test('an account that Horizon does not know has no trustline', () => {
   // The reader turns a 404 into an empty body, and the body names nothing.
   assert.equal(readTrustline(null, USDC_CODE, TESTNET_USDC_ISSUER), null);
+});
+
+test('a trustline whose balance Horizon writes in no amount form reads as no trustline', () => {
+  const body = account([
+    {
+      asset_type: 'credit_alphanum4',
+      asset_code: USDC_CODE,
+      asset_issuer: TESTNET_USDC_ISSUER,
+      balance: 'twelve',
+      is_authorized: true,
+    },
+  ]);
+  assert.equal(readTrustline(body, USDC_CODE, TESTNET_USDC_ISSUER), null);
 });

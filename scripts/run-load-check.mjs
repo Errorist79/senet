@@ -83,7 +83,7 @@ loadEnv();
 const config = readConfig();
 const voucherConfig = configForAsset(config.vouchers, assetCode);
 const payer = Keypair.fromSecret(requireEnv('PAYER_SECRET'));
-// A merchant receives an amount and signs nothing, so it is an address.
+// A merchant signs no payment, only its own trustline, so here it is an address.
 const recipient = requireEnv('MERCHANT_ADDRESS');
 const signPayer = ed25519Signer(voucherConfig, payer.secret());
 

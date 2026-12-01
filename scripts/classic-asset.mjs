@@ -5,11 +5,8 @@
 // operations and wait for them the same way.
 
 import { Asset, Operation, TransactionBuilder } from '@stellar/stellar-sdk';
-import { TX_TIMEOUT_SECONDS } from '@senet/core';
+import { TX_TIMEOUT_SECONDS, formatAmount } from '@senet/core';
 import { INCLUSION_FEE_STROOPS, POLL_ATTEMPTS, POLL_INTERVAL_MS } from '@senet/server';
-
-/** A classic amount carries seven decimal places, for every asset. */
-export const UNITS_PER_WHOLE = 10_000_000n;
 
 /**
  * The most XLM that a purchase pays for one whole USDC.
@@ -19,22 +16,6 @@ export const UNITS_PER_WHOLE = 10_000_000n;
  * and a fill at a price far from the book fails instead.
  */
 export const MAX_XLM_PER_USDC = 1n;
-
-/** An amount in the smallest unit, as the decimal text that an operation takes. */
-export function amountText(units) {
-  const whole = units / UNITS_PER_WHOLE;
-  const fraction = (units % UNITS_PER_WHOLE).toString().padStart(7, '0');
-  return `${whole}.${fraction}`;
-}
-
-/** Decimal text with up to seven places, as an amount in the smallest unit. */
-export function parseAmount(text) {
-  const match = /^(\d+)(?:\.(\d{1,7}))?$/.exec(text);
-  if (match === null) throw new Error(`${text} is not an amount with at most seven decimal places`);
-  const units = BigInt(match[1]) * UNITS_PER_WHOLE + BigInt((match[2] ?? '').padEnd(7, '0'));
-  if (units === 0n) throw new Error('the amount is zero');
-  return units;
-}
 
 /** The operation that adds a trustline for an asset, with the largest limit. */
 export function trustOperation(asset) {
@@ -50,10 +31,10 @@ export function trustOperation(asset) {
 export function buyOperation(asset, destination, units) {
   return Operation.pathPaymentStrictReceive({
     sendAsset: Asset.native(),
-    sendMax: amountText(units * MAX_XLM_PER_USDC),
+    sendMax: formatAmount(units * MAX_XLM_PER_USDC),
     destination,
     destAsset: asset,
-    destAmount: amountText(units),
+    destAmount: formatAmount(units),
     path: [],
   });
 }

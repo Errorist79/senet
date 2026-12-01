@@ -1,7 +1,7 @@
 import { XLM_CODE } from '@senet/core';
 import { ServiceError, fetchBalance, fundAddress } from './api.js';
 import { showDeviceFact } from './banner.js';
-import { detail, element, fill, formatAmount, make, short } from './dom.js';
+import { assetAmount, detail, element, fill, make, short } from './dom.js';
 import { PasskeyKitError, PasskeyKitErrorCode } from 'passkey-kit';
 import { createAccount, restoreAccount, signInAccount } from './passkey.js';
 import { clearAccount, getAccount, getChain } from './store.js';
@@ -169,7 +169,7 @@ export function startAccountScreen(): void {
   function writeBalance(row: HTMLElement, stroops: string | null): void {
     const value = row.querySelector('.detail-value');
     if (value === null) return;
-    value.textContent = stroops === null ? 'nothing yet' : formatAmount(stroops, XLM_CODE);
+    value.textContent = stroops === null ? 'nothing yet' : assetAmount(stroops, XLM_CODE);
   }
 
   /** Read the balance and write it into the row that shows it. */

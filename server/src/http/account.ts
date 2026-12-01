@@ -77,7 +77,7 @@ export async function deployRoute(
     }
   }
   return {
-    ...(await context.feePayer.invoke(hostFunction, auth, MAX_DEPLOY_FEE_STROOPS)),
+    ...(await context.feePayer.invoke(hostFunction, auth, MAX_DEPLOY_FEE_STROOPS, null)),
     contractId,
   };
 }

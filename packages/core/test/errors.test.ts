@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  AmountFormatError,
   AmountWindowError,
   VOUCHER_ERROR_NAMES,
   CredentialTypeError,
@@ -35,6 +36,7 @@ const errors: readonly VoucherError[] = [
   new SdkVersionError('17.0.1', 16, 3),
   new RecipientAddressError('MAAA', 'a muxed account address'),
   new UnknownContractError('CAAA', ['CBBB']),
+  new AmountFormatError('1.5x', 7),
 ];
 
 test('every error is a VoucherError and an Error', () => {
@@ -61,6 +63,7 @@ test('every error states its own name as text', () => {
       'SdkVersionError',
       'RecipientAddressError',
       'UnknownContractError',
+      'AmountFormatError',
     ],
   );
 });

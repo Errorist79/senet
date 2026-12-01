@@ -31,7 +31,7 @@ import path from 'node:path';
 import { tmpdir } from 'node:os';
 import { Asset, Keypair, Operation, TransactionBuilder, rpc } from '@stellar/stellar-sdk';
 import {
-  LIFETIMES, STELLAR_TOML_PATH, buildPayUri, ed25519Signer, parseUri,
+  LIFETIMES, STELLAR_TOML_PATH, buildPayUri, ed25519Signer, formatAmount, parseUri,
   randomNonce, randomVoucherId, readVoucher, redeemArgs, requestNetwork, signUri, signVoucher,
   TX_TIMEOUT_SECONDS, verifyUri,
 } from '@senet/core';
@@ -45,7 +45,6 @@ import {
   loadEnv, publishesTheKey, refusalReasons, requireEnv, voucherConfigFor, writeManifest,
 } from './evidence-set.mjs';
 import { ASSET_FLAG, DEFAULT_ASSET, ROW_PREFIX, takeAsset } from './evidence-assets.mjs';
-import { amountText } from './classic-asset.mjs';
 
 /**
  * The value of one voucher in the smallest unit of its asset. That is 0.5 XLM
@@ -207,9 +206,9 @@ const submitter = Keypair.fromSecret(requireEnv('SUBMITTER_SECRET'));
 // A missing SEP-7 key must stop a full run before it spends transaction fees.
 // Later failures retain the archive of each confirmed row.
 if (fullRun) requireEnv('SEP7_SIGNING_SECRET');
-// A merchant receives an amount and signs nothing, so each merchant here is an
-// address and not a secret. Every use below passes the address to the contract
-// as the recipient argument.
+// A merchant signs no payment. It signs only its own trustline, which the USDC
+// setup adds. Each merchant here is therefore an address and not a secret.
+// Every use below passes the address to the contract as the recipient argument.
 /** The first recipient, who stands for a merchant. */
 const merchant = requireEnv('MERCHANT_ADDRESS');
 /** The second recipient, who receives a refused attempt. */
@@ -257,8 +256,8 @@ async function assertClassicHoldings() {
   } else if (!payerLine.authorized) {
     problems.push(`the issuer did not authorize the ${code} trustline of the payer ${payer.publicKey()}`);
   } else if (payerLine.balance < needed) {
-    problems.push(`the payer ${payer.publicKey()} holds ${amountText(payerLine.balance)} ${code}, `
-      + `and the run needs ${amountText(needed)} ${code}`);
+    problems.push(`the payer ${payer.publicKey()} holds ${formatAmount(payerLine.balance)} ${code}, `
+      + `and the run needs ${formatAmount(needed)} ${code}`);
   }
   for (const [role, address] of [['merchant', merchant], ['second merchant', otherMerchant]]) {
     // A contract address holds the asset inside the asset contract, and it
@@ -430,7 +429,7 @@ async function record(baseName, outcome, note, request) {
 async function payeePresentedPayment() {
   const signingKey = Keypair.fromSecret(requireEnv('SEP7_SIGNING_SECRET'));
   const merchant = requireEnv('MERCHANT_ADDRESS');
-  const amount = amountText(AMOUNT);
+  const amount = formatAmount(AMOUNT);
 
   const request = signUri(
     buildPayUri({

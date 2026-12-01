@@ -12,7 +12,7 @@ import { ServiceError, fetchLedger, fetchRedemption, submitRedeem } from './api.
 import type { RedeemReply, Redemption } from './api.js';
 import { CameraError, wireScanButton } from './camera.js';
 import { CONFIRM_POLL_MS, CONFIRM_TIMEOUT_MS, CONTRACTS_DISAGREE } from './config.js';
-import { detail, element, fill, formatAmount, lifeLeft, make, short } from './dom.js';
+import { assetAmount, detail, element, fill, lifeLeft, make, short } from './dom.js';
 import type { ScreenHooks } from './dom.js';
 import { outcomeText, refusalAdvice } from './outcomes.js';
 import { redeemDetails } from './receipt.js';
@@ -63,7 +63,7 @@ function showRefusal(panel: HTMLElement, code: string, message: string): void {
 
 /** Show what the service answered. */
 function showResult(panel: HTMLElement, reply: RedeemReply): void {
-  const text = outcomeText(reply.outcome);
+  const text = outcomeText(reply.outcome, reply.assetCode);
   const box = make('div', `result result-${text.tone}`);
   box.append(
     make('h2', 'result-title', text.title),
@@ -111,7 +111,7 @@ async function confirmFromFeed(box: HTMLElement, reply: RedeemReply): Promise<vo
       found.amount === reply.amount
     ) {
       line.className = 'confirmed';
-      line.textContent = `The chain confirms this payment of ${formatAmount(found.amount, found.asset_code)}.`;
+      line.textContent = `The chain confirms this payment of ${assetAmount(found.amount, found.asset_code)}.`;
       box.append(detail('Confirmed in ledger', String(found.ledger)));
       box.append(detail('Confirmed hash', short(found.tx_hash), found.tx_hash));
       return;
@@ -247,7 +247,7 @@ export function startMerchantScreen(): ScreenHooks {
   function offer(held: Held): void {
     const box = make('div', 'result result-wait');
     box.append(
-      make('h2', 'result-title', formatAmount(held.voucher.amount.toString(), held.assetCode)),
+      make('h2', 'result-title', assetAmount(held.voucher.amount.toString(), held.assetCode)),
       make('p', 'result-advice', lifeLeft(held.remaining, LEDGER_MEAN_CLOSE_SECONDS)),
       detail('Payer', short(held.voucher.payer), held.voucher.payer),
       detail('Voucher', held.voucher.voucherId.toString()),

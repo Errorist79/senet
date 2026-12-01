@@ -248,10 +248,14 @@ The contract stores no state for an individual voucher.
 
 To void a voucher, submit the same entry with the payer as recipient.
 The two transfers return the amount to the payer and consume the nonce.
-The trustline rule does not stop a void of USDC. A `G` payer that holds the amount holds an authorized trustline, and a `C` payer needs none.
-
 The fee-payer service still pays a network fee.
 A void needs sufficient funds, a valid entry and network access. A copier can win the race before the void succeeds.
+
+A `C` payer needs no trustline, so the trustline rule never stops its void.
+A `G` payer receives the amount back through its own USDC trustline.
+The issuer can freeze that trustline, because the testnet USDC issuer has `auth_revocable` set.
+The service then refuses the void before simulation with `RECIPIENT_TRUSTLINE_NOT_AUTHORIZED`, and the payer cannot void the voucher.
+A frozen payer trustline also stops the first transfer of every redemption of that payer, so nobody else can redeem the voucher either.
 
 A successful call emits one `Redeemed` event.
 Its topic includes `voucher_id`. Its fields include the payer, recipient, amount and `expire_at`.

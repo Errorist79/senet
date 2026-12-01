@@ -1,4 +1,5 @@
 import { API_BASE, RELEASE_PATH, REQUEST_TIMEOUT_MS } from './config.js';
+import { isUnits } from './dom.js';
 
 /**
  * The client for the service.
@@ -101,6 +102,20 @@ function textOrNothing(fields: Record<string, unknown>, key: string): string | n
   return typeof value === 'string' ? value : null;
 }
 
+/** An amount in the smallest unit. A screen converts it to a number, so it must hold one. */
+function units(fields: Record<string, unknown>, key: string): string {
+  const value = text(fields, key);
+  if (!isUnits(value)) {
+    throw new ServiceError('MALFORMED_REPLY', `the reply carries no whole number for ${key}`);
+  }
+  return value;
+}
+
+function unitsOrNothing(fields: Record<string, unknown>, key: string): string | null {
+  const value = textOrNothing(fields, key);
+  return value !== null && isUnits(value) ? value : null;
+}
+
 function count(fields: Record<string, unknown>, key: string): number {
   const value = fields[key];
   if (typeof value !== 'number' || !Number.isFinite(value)) {
@@ -170,7 +185,7 @@ function contractReply(value: unknown): ContractReply {
     assetIssuer,
     contractId: text(fields, 'contractId'),
     tokenId: text(fields, 'tokenId'),
-    maxAmount: text(fields, 'maxAmount'),
+    maxAmount: units(fields, 'maxAmount'),
     maxTtlLedgers: count(fields, 'maxTtlLedgers'),
   };
 }
@@ -208,7 +223,7 @@ export async function submitDeploy(request: {
 /** Ask the test network to fund an address, and wait for the funds. */
 export async function fundAddress(address: string): Promise<string | null> {
   const fields = await call('/fund', { address });
-  return textOrNothing(fields, 'balanceStroops');
+  return unitsOrNothing(fields, 'balanceStroops');
 }
 
 /** Read what one address holds. */
@@ -219,7 +234,7 @@ export async function fetchBalance(address: string, assetCode: string): Promise<
   return {
     address: text(fields, 'address'),
     assetCode: text(fields, 'assetCode'),
-    amount: textOrNothing(fields, 'amount'),
+    amount: unitsOrNothing(fields, 'amount'),
     source: text(fields, 'source'),
   };
 }
@@ -238,11 +253,11 @@ export async function submitRedeem(entryXdr: string, recipient: string): Promise
     stage: text(fields, 'stage'),
     hash: textOrNothing(fields, 'hash'),
     ledger: countOrNothing(fields, 'ledger'),
-    feeChargedStroops: textOrNothing(fields, 'feeChargedStroops'),
+    feeChargedStroops: unitsOrNothing(fields, 'feeChargedStroops'),
     voucherId: text(fields, 'voucherId'),
     contractId: text(fields, 'contractId'),
     assetCode: text(fields, 'assetCode'),
-    amount: text(fields, 'amount'),
+    amount: units(fields, 'amount'),
     payer: text(fields, 'payer'),
     recipient: text(fields, 'recipient'),
     detail: textOrNothing(fields, 'detail') ?? '',
@@ -318,6 +333,7 @@ export async function fetchRedemption(voucherId: string, transactionHash: string
     payer === null ||
     recipient === null ||
     amount === null ||
+    !isUnits(amount) ||
     contractId === null ||
     assetCode === null ||
     txHash === null ||
@@ -384,6 +400,6 @@ export async function submitPayment(request: {
     ledger: countOrNothing(fields, 'ledger'),
     to: text(fields, 'to'),
     assetCode: text(fields, 'assetCode'),
-    amount: text(fields, 'amount'),
+    amount: units(fields, 'amount'),
   };
 }

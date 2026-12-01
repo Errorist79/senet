@@ -1,10 +1,4 @@
-/**
- * The decimal places of every amount that Horizon reports.
- *
- * Horizon writes each balance as a decimal string with seven places, for the
- * native asset and for a classic asset alike.
- */
-const HORIZON_DECIMAL_PLACES = 7;
+import { AmountFormatError, parseAmount } from '@senet/core';
 
 /** One balance entry that Horizon reports for an account. */
 interface Balance {
@@ -56,17 +50,21 @@ function balanceEntries(body: unknown): Balance[] {
 }
 
 /**
- * A Horizon amount in the smallest unit of its asset.
+ * A Horizon amount in the smallest unit of its asset, or nothing when the text
+ * is not an amount.
  *
- * The conversion multiplies rather than parses a float, because a float loses
- * the last places.
+ * Horizon writes seven places, which is the precision of every asset that the
+ * library moves. A value that does not parse reads as no amount. Horizon is a
+ * source outside this service, and a malformed field in its reply must not
+ * turn into a failure of the route that asked.
  */
-function smallestUnits(text: string): bigint | null {
-  const [whole, fraction] = text.split('.');
-  if (whole === undefined || !/^[0-9]+$/.test(whole)) return null;
-  const places = (fraction ?? '').padEnd(HORIZON_DECIMAL_PLACES, '0').slice(0, HORIZON_DECIMAL_PLACES);
-  if (!/^[0-9]+$/.test(places)) return null;
-  return BigInt(whole) * 10n ** BigInt(HORIZON_DECIMAL_PLACES) + BigInt(places);
+function horizonAmount(text: string): bigint | null {
+  try {
+    return parseAmount(text);
+  } catch (caught) {
+    if (caught instanceof AmountFormatError) return null;
+    throw caught;
+  }
 }
 
 /**
@@ -77,7 +75,7 @@ function smallestUnits(text: string): bigint | null {
  */
 function nativeBalanceStroops(body: unknown): bigint | null {
   const native = balanceEntries(body).find((entry) => entry.asset_type === 'native');
-  return native === undefined ? null : smallestUnits(native.balance);
+  return native === undefined ? null : horizonAmount(native.balance);
 }
 
 /** Fetch one account from Horizon, or nothing when Horizon does not know it. */
@@ -95,16 +93,13 @@ async function fetchAccount(horizonUrl: string, address: string): Promise<unknow
  * Read an account's native balance, in stroops.
  *
  * The reply is `null` when Horizon does not know the account, and when the
- * account carries no native balance.
+ * account carries no native balance. Any other failure of Horizon raises.
  */
 export async function accountBalanceStroops(
   horizonUrl: string,
   address: string,
 ): Promise<bigint | null> {
-  const response = await fetch(`${horizonUrl}/accounts/${address}`);
-  if (!response.ok) return null;
-  const body: unknown = await response.json();
-  return nativeBalanceStroops(body);
+  return nativeBalanceStroops(await fetchAccount(horizonUrl, address));
 }
 
 /** One account's trustline for one classic asset. */
@@ -135,7 +130,7 @@ export function readTrustline(
     (one) => one.asset_code === assetCode && one.asset_issuer === assetIssuer,
   );
   if (entry === undefined) return null;
-  const balance = smallestUnits(entry.balance);
+  const balance = horizonAmount(entry.balance);
   if (balance === null) return null;
   return { authorized: entry.is_authorized === true, balance };
 }

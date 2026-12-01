@@ -1,4 +1,5 @@
 import { STORAGE } from './config.js';
+import { isUnits } from './dom.js';
 
 /**
  * What the browser remembers between visits.
@@ -193,6 +194,7 @@ function readVoucher(value: unknown): StoredVoucher | null {
   if (
     voucherId === null ||
     amountStroops === null ||
+    !isUnits(amountStroops) ||
     payloadBase64 === null ||
     expireAt === null ||
     mintedAtMs === null

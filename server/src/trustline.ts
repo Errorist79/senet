@@ -37,9 +37,16 @@ export class TrustlineError extends Error {
 /**
  * Find why a recipient cannot receive the asset of one contract, or give nothing.
  *
- * The check applies only to a classic asset and a `G` recipient. The native
- * asset needs no trustline. A contract address keeps its balance inside the
- * token contract, with no trustline.
+ * The check applies only to a classic asset and a `G` recipient that is not
+ * the issuer:
+ *
+ * - The native asset needs no trustline.
+ * - A contract address keeps its balance inside the token contract, with no
+ *   trustline.
+ * - The issuer holds no trustline for its own asset, and the asset contract
+ *   accepts a transfer to it. Release v30.0.1 of `rs-soroban-env` does this in
+ *   `soroban-env-host/src/builtin_contracts/stellar_asset_contract/balance.rs`,
+ *   lines 382 to 386 and 787 to 793.
  *
  * A reader that fails proves nothing, so the check then gives nothing. The
  * simulation still judges the transfer. A refusal on a Horizon outage would
@@ -51,7 +58,8 @@ export async function trustlineRefusal(
   read: TrustlineReader,
 ): Promise<TrustlineRefusalCode | null> {
   const issuer = voucher.assetIssuer;
-  if (issuer === null || !StrKey.isValidEd25519PublicKey(recipient)) return null;
+  if (issuer === null || recipient === issuer) return null;
+  if (!StrKey.isValidEd25519PublicKey(recipient)) return null;
   let trustline: Trustline | null;
   try {
     trustline = await read(recipient, voucher.assetCode, issuer);

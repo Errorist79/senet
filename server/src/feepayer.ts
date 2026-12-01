@@ -12,8 +12,9 @@ import {
   TX_TIMEOUT_SECONDS,
   assertRecipient,
   configForContract,
+  entryContractId,
   networkOf,
-  readAcceptedVoucher,
+  readVoucher,
   redeemArgs,
 } from '@senet/core';
 import type { DecodedVoucher, VoucherConfig } from '@senet/core';
@@ -33,7 +34,7 @@ import type { TrustlineReader } from './horizon.js';
 import { readDeployedLimits } from './limits.js';
 import type { DeployedLimits } from './limits.js';
 import { classify, errorText } from './outcomes.js';
-import type { Classification, Outcome, Stage } from './outcomes.js';
+import type { Outcome, Stage, TransferContext } from './outcomes.js';
 import { assertTrustline } from './trustline.js';
 
 /** The contract function that a voucher authorizes. */
@@ -265,8 +266,10 @@ export class FeePayer {
     entry: xdr.SorobanAuthorizationEntry,
     recipient: string,
   ): Promise<RedeemRecord> {
-    const voucher = readAcceptedVoucher(this.config.vouchers, entry);
-    const contract = configForContract(this.config.vouchers, voucher.contractId);
+    // The contract that the entry names selects the configuration, and the
+    // terms are then read against that one configuration.
+    const contract = configForContract(this.config.vouchers, entryContractId(entry));
+    const voucher = readVoucher(contract, entry);
     // The trustline, the ceiling and the channel check read the network, so
     // the recipient check comes first. A refusal then costs no request.
     assertRecipient(recipient);
@@ -288,6 +291,7 @@ export class FeePayer {
         .setTimeout(TX_TIMEOUT_SECONDS)
         .build(),
       ceiling,
+      { tokenIds: this.tokenIds, recipient },
     );
     return { ...result, voucher, contract };
   }
@@ -329,11 +333,15 @@ export class FeePayer {
    * that authorized the call holds no account of its own, so this service
    * supplies the source account and the fee. The caller names the ceiling of
    * its route, because a deployment and a payment cost different amounts.
+   *
+   * @param recipient the address that receives the funds, or `null` for a call
+   *   that moves none
    */
   async invoke(
     hostFunction: xdr.HostFunction,
     auth: readonly xdr.SorobanAuthorizationEntry[],
     maxFeeStroops: bigint,
+    recipient: string | null,
   ): Promise<SubmitResult> {
     return this.withChannel((channel) =>
       new TransactionBuilder(channel.next(), {
@@ -344,6 +352,7 @@ export class FeePayer {
         .setTimeout(TX_TIMEOUT_SECONDS)
         .build(),
       maxFeeStroops,
+      { tokenIds: this.tokenIds, recipient },
     );
   }
 
@@ -351,6 +360,7 @@ export class FeePayer {
   private async withChannel(
     build: (channel: Channel) => Transaction,
     maxFeeStroops: bigint,
+    transfer: TransferContext,
   ): Promise<SubmitResult> {
     if (!(await this.hasFundedChannel())) {
       return {
@@ -383,7 +393,7 @@ export class FeePayer {
         detail: 'no attempt ran',
       };
       for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt += 1) {
-        const result = await this.attempt(channel, build, maxFeeStroops);
+        const result = await this.attempt(channel, build, maxFeeStroops, transfer);
         last = {
           ...result,
           attempt,
@@ -406,6 +416,7 @@ export class FeePayer {
     channel: Channel,
     build: (channel: Channel) => Transaction,
     maxFeeStroops: bigint,
+    transfer: TransferContext,
   ): Promise<SubmitResult> {
     const raw = build(channel);
 
@@ -416,10 +427,10 @@ export class FeePayer {
     try {
       simulation = await this.server.simulateTransaction(raw);
     } catch (caught) {
-      return this.failed('simulate', errorText(caught), null);
+      return this.failed('simulate', errorText(caught), null, transfer);
     }
     if (rpc.Api.isSimulationError(simulation)) {
-      return this.failed('simulate', simulation.error, simulation.events);
+      return this.failed('simulate', simulation.error, simulation.events, transfer);
     }
 
     const prepared = rpc.assembleTransaction(raw, simulation).build();
@@ -437,25 +448,26 @@ export class FeePayer {
       };
     }
     prepared.sign(channel.keypair);
-    return this.submit(prepared, declaredFeeStroops.toString());
+    return this.submit(prepared, declaredFeeStroops.toString(), transfer);
   }
 
   /** Send one prepared transaction, and wait for the ledger to judge it. */
   private async submit(
     prepared: Transaction,
     declaredFeeStroops: string,
+    transfer: TransferContext,
   ): Promise<SubmitResult> {
     let sent: rpc.Api.SendTransactionResponse;
     try {
       sent = await this.server.sendTransaction(prepared);
     } catch (caught) {
-      return { ...this.failed('send', errorText(caught), null), declaredFeeStroops };
+      return { ...this.failed('send', errorText(caught), null, transfer), declaredFeeStroops };
     }
     if (sent.status === 'ERROR') {
       const resultCode = resultCodeOf(sent.errorResult);
       const detail = resultCode ?? sent.status;
       return {
-        ...this.failed('send', detail, null),
+        ...this.failed('send', detail, null, transfer),
         hash: sent.hash,
         resultCode,
         declaredFeeStroops,
@@ -505,7 +517,7 @@ export class FeePayer {
     const detail = base.resultCode ?? applied.status;
     return {
       ...base,
-      ...this.classified(detail, applied.diagnosticEventsXdr ?? null),
+      ...classify(detail, applied.diagnosticEventsXdr ?? null, transfer),
       detail,
     };
   }
@@ -515,14 +527,8 @@ export class FeePayer {
     stage: Stage,
     detail: string,
     events: readonly xdr.DiagnosticEvent[] | null,
+    transfer: TransferContext,
   ): SubmitResult {
-    return { ...EMPTY, ...this.classified(detail, events), stage, detail };
-  }
-
-  private classified(
-    detail: string,
-    events: readonly xdr.DiagnosticEvent[] | null,
-  ): Classification {
-    return classify(detail, events, this.tokenIds);
+    return { ...EMPTY, ...classify(detail, events, transfer), stage, detail };
   }
 }

@@ -105,8 +105,9 @@ function installWorker(): void {
  *
  * The build reads and signs a voucher with its own list, and the service
  * redeems with its own list. Each bundled contract must appear once in the
- * service's list with the same asset and token, and the service may name no
- * other contract.
+ * service's list, and the service may name no other contract. The asset, the
+ * token and both limits must match. The payer signs against the limits of
+ * the build, and the service reads the limits on chain at start.
  */
 function contractsAgree(chain: ChainConfig): boolean {
   if (chain.network !== networkOf(TESTNET_CONFIGS)) return false;
@@ -116,7 +117,9 @@ function contractsAgree(chain: ChainConfig): boolean {
       (named) =>
         named.contractId === bundled.contractId &&
         named.assetCode === bundled.assetCode &&
-        named.tokenId === bundled.tokenId,
+        named.tokenId === bundled.tokenId &&
+        named.maxAmount === bundled.maxAmount.toString() &&
+        named.maxTtlLedgers === bundled.maxTtlLedgers,
     ),
   );
 }

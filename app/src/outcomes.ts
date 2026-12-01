@@ -84,37 +84,55 @@ const TEXTS: Readonly<Record<string, OutcomeText>> = {
   },
 };
 
-/** The text for one outcome, and a safe text for a name that this build lacks. */
-export function outcomeText(outcome: string): OutcomeText {
-  return (
-    TEXTS[outcome] ?? {
-      tone: 'bad',
-      title: 'Unknown result',
-      advice: `The service answered ${outcome}, which this version does not know.`,
-    }
-  );
-}
+/**
+ * The two refusals about the account that receives the funds.
+ *
+ * The service sends each one in two forms. A 400 code comes when its trustline
+ * read refuses the account. An outcome comes when the simulation refuses it,
+ * after that read could not run. Neither form submits a transaction. The
+ * voucher therefore stays unspent, and the merchant can fix the account and
+ * take the same code again. One text serves both forms.
+ */
+const ACCOUNT_REFUSALS: Readonly<
+  Record<string, { readonly title: string; readonly advice: (assetCode: string) => string }>
+> = {
+  RECIPIENT_NO_TRUSTLINE: {
+    title: 'No trustline',
+    advice: (asset) =>
+      `The account that receives the funds has no ${asset} trustline. ` +
+      `Add a ${asset} trustline to that account, or name another account. ` +
+      'Then take the payment again. The voucher stays unspent.',
+  },
+  RECIPIENT_TRUSTLINE_NOT_AUTHORIZED: {
+    title: 'Trustline not authorized',
+    advice: (asset) =>
+      `The account that receives the funds has a ${asset} trustline, and the issuer did not authorize it. ` +
+      'Ask the issuer to authorize it, or name another account. ' +
+      'Then take the payment again. The voucher stays unspent.',
+  },
+};
 
 /**
- * What a merchant does about a refusal that the service sends before it
- * submits, for the refusals where the service's own message does not say.
+ * The text for one outcome, and a safe text for a name that this build lacks.
  *
- * The service checks the account that receives the funds before it spends a
- * fee. The voucher therefore stays unspent, and the merchant can fix the
- * account and take the same code again.
+ * `assetCode` names the asset that the voucher moves, which the refusals about
+ * a trustline need.
  */
-const REFUSAL_ADVICE: Readonly<Record<string, (assetCode: string) => string>> = {
-  RECIPIENT_NO_TRUSTLINE: (asset) =>
-    `The account that receives the funds has no ${asset} trustline. ` +
-    `Add a ${asset} trustline to that account, or name another account. ` +
-    'Then take the payment again. The voucher stays unspent.',
-  RECIPIENT_TRUSTLINE_NOT_AUTHORIZED: (asset) =>
-    `The account that receives the funds has a ${asset} trustline, and the issuer did not authorize it. ` +
-    'Ask the issuer to authorize it, or name another account. ' +
-    'Then take the payment again. The voucher stays unspent.',
-};
+export function outcomeText(outcome: string, assetCode: string): OutcomeText {
+  const fixed = TEXTS[outcome];
+  if (fixed !== undefined) return fixed;
+  const refusal = ACCOUNT_REFUSALS[outcome];
+  if (refusal !== undefined) {
+    return { tone: 'bad', title: refusal.title, advice: refusal.advice(assetCode) };
+  }
+  return {
+    tone: 'bad',
+    title: 'Unknown result',
+    advice: `The service answered ${outcome}, which this version does not know.`,
+  };
+}
 
 /** The advice for one service refusal, or `null` when the service's message is enough. */
 export function refusalAdvice(code: string, assetCode: string): string | null {
-  return REFUSAL_ADVICE[code]?.(assetCode) ?? null;
+  return ACCOUNT_REFUSALS[code]?.advice(assetCode) ?? null;
 }

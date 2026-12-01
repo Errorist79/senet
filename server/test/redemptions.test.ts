@@ -6,9 +6,17 @@ import { after, test } from 'node:test';
 import { Contract, nativeToScVal } from '@stellar/stellar-sdk';
 import type { rpc } from '@stellar/stellar-sdk';
 import { TESTNET_CONFIGS, TESTNET_USDC_CONFIG, TESTNET_XLM_CONFIG } from '@senet/core';
+import type { VoucherConfig } from '@senet/core';
 import { REDEEMED_TOPIC } from '../src/events.js';
 import type { RedemptionMessage } from '../src/events.js';
-import { addRedemption, findRedemption, readFromChain, readStore } from '../src/redemptions.js';
+import {
+  addRedemption,
+  findRedemption,
+  readFromChain,
+  readStore,
+  redemptionStore,
+} from '../src/redemptions.js';
+import type { RedemptionStore } from '../src/redemptions.js';
 
 /**
  * The store that a merchant screen confirms from.
@@ -22,9 +30,10 @@ const work = mkdtempSync(join(tmpdir(), 'senet-redemptions-'));
 after(() => rmSync(work, { recursive: true, force: true }));
 
 let files = 0;
-function storePath(): string {
+/** A new store file under a service that runs the testnet contracts. */
+function newStore(vouchers: readonly VoucherConfig[] = TESTNET_CONFIGS): RedemptionStore {
   files += 1;
-  return join(work, `store-${files}.json`);
+  return redemptionStore({ redemptionStorePath: join(work, `store-${files}.json`), vouchers });
 }
 
 const PAYER = 'GAF5LEIT3GWHRMYX2UEOVOGCQMDSJVM3A7WSXO3TCC2GRND6EHCLGFXJ';
@@ -91,71 +100,73 @@ function chain(events: readonly rpc.Api.EventResponse[]): Pick<rpc.Server, 'getE
 }
 
 test('a lookup finds the right voucher among others', () => {
-  const path = storePath();
-  addRedemption(path, message('e1', '111'));
-  addRedemption(path, message('e2', '222'));
-  addRedemption(path, message('e3', '333'));
-  assert.equal(findRedemption(path, '222', 'hash-of-e2')?.event_id, 'e2');
-  assert.equal(findRedemption(path, '999', 'hash-of-e2'), null);
+  const store = newStore();
+  addRedemption(store, message('e1', '111'));
+  addRedemption(store, message('e2', '222'));
+  addRedemption(store, message('e3', '333'));
+  assert.equal(findRedemption(store, '222', 'hash-of-e2')?.event_id, 'e2');
+  assert.equal(findRedemption(store, '999', 'hash-of-e2'), null);
 });
 
 test('a repeated voucher identifier confirms only its own transaction', () => {
-  const path = storePath();
+  const store = newStore();
   const first = message('e1', '111');
   const second = { ...message('e2', '111'), recipient: PAYER };
-  addRedemption(path, first);
-  assert.equal(findRedemption(path, '111', second.tx_hash), null);
-  addRedemption(path, second);
-  assert.deepEqual(findRedemption(path, '111', second.tx_hash), second);
-  assert.deepEqual(findRedemption(path, '111', first.tx_hash), first);
-  assert.equal(readStore(path).length, 2);
+  addRedemption(store, first);
+  assert.equal(findRedemption(store, '111', second.tx_hash), null);
+  addRedemption(store, second);
+  assert.deepEqual(findRedemption(store, '111', second.tx_hash), second);
+  assert.deepEqual(findRedemption(store, '111', first.tx_hash), first);
+  assert.equal(readStore(store).length, 2);
 });
 
 test('the same event twice stores one record and answers the same way', () => {
-  const path = storePath();
-  addRedemption(path, message('e1', '111'));
-  const again = addRedemption(path, message('e1', '111'));
+  const store = newStore();
+  addRedemption(store, message('e1', '111'));
+  const again = addRedemption(store, message('e1', '111'));
   assert.equal(again.added, false);
-  assert.equal(readStore(path).length, 1);
-  assert.equal(findRedemption(path, '111', 'hash-of-e1')?.event_id, 'e1');
+  assert.equal(readStore(store).length, 1);
+  assert.equal(findRedemption(store, '111', 'hash-of-e1')?.event_id, 'e1');
 });
 
 test('a store survives a restart, because it is a file', () => {
-  const path = storePath();
-  addRedemption(path, message('e1', '111'));
+  const store = newStore();
+  addRedemption(store, message('e1', '111'));
   // No memory carries a value between these two calls, which is the point.
-  assert.equal(findRedemption(path, '111', 'hash-of-e1')?.tx_hash, 'hash-of-e1');
+  assert.equal(findRedemption(store, '111', 'hash-of-e1')?.tx_hash, 'hash-of-e1');
 });
 
 test('a truncated store reads as empty rather than as a wrong answer', () => {
-  const path = storePath();
-  writeFileSync(path, '{"redemptions":[{"voucher_id":"1');
-  assert.deepEqual(readStore(path), []);
+  const store = newStore();
+  writeFileSync(store.path, '{"redemptions":[{"voucher_id":"1');
+  assert.deepEqual(readStore(store), []);
 });
 
 test('the reader drops a record that no longer fits the shape', () => {
-  const path = storePath();
-  writeFileSync(path, '{"redemptions":[{"voucher_id":"111"},{"nothing":true}]}');
-  assert.deepEqual(readStore(path), []);
+  const store = newStore();
+  writeFileSync(store.path, '{"redemptions":[{"voucher_id":"111"},{"nothing":true}]}');
+  assert.deepEqual(readStore(store), []);
 });
 
-test('a record from before the second asset reads as an XLM redemption on the XLM contract', () => {
+test('a record from before the second asset reads as XLM on the XLM contract of the configuration', () => {
   // The record on disk carries neither the contract nor the asset, as every
-  // record did before the service accepted USDC.
-  const path = storePath();
+  // record did before the service accepted USDC. The service then read the
+  // XLM contract that its configuration named, which need not be the default.
+  const configured = { ...TESTNET_XLM_CONFIG, contractId: TESTNET_XLM_CONFIG.tokenId };
+  const store = newStore([configured, TESTNET_USDC_CONFIG]);
   const { contract_id: _contract, asset_code: _asset, ...old } = message('e1', '111');
-  writeFileSync(path, `${JSON.stringify({ redemptions: [old] })}\n`);
-  assert.deepEqual(readStore(path), [
-    { ...old, contract_id: TESTNET_XLM_CONFIG.contractId, asset_code: 'XLM' },
+  writeFileSync(store.path, `${JSON.stringify({ redemptions: [old] })}\n`);
+  assert.deepEqual(readStore(store), [
+    { ...old, contract_id: configured.contractId, asset_code: 'XLM' },
   ]);
-  assert.equal(findRedemption(path, '111', 'hash-of-e1')?.asset_code, 'XLM');
+  assert.equal(findRedemption(store, '111', 'hash-of-e1')?.asset_code, 'XLM');
 });
 
 test('a record that names only one of the two new fields does not fit', () => {
-  const path = storePath();
+  const store = newStore();
   const { asset_code: _asset, ...half } = message('e1', '111');
-  writeFileSync(path, `${JSON.stringify({ redemptions: [half] })}\n`);
-  assert.deepEqual(readStore(path), []);
+  writeFileSync(store.path, `${JSON.stringify({ redemptions: [half] })}\n`);
+  assert.deepEqual(readStore(store), []);
 });
 
 test('the chain decides what a redemption says, and not the caller', async () => {

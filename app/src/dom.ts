@@ -1,3 +1,5 @@
+import { formatAmount } from '@senet/core';
+
 /**
  * The document helpers.
  *
@@ -63,43 +65,21 @@ export function fill(node: Element, ...children: readonly Node[]): void {
   node.replaceChildren(...children);
 }
 
-/**
- * The decimal places of every asset that this build moves.
- *
- * XLM and testnet USDC both carry seven, so one value serves both. An asset
- * with another count needs its own value here.
- */
-const ASSET_DECIMALS = 7;
+/** Text that holds a whole number of smallest units, as the service and the store write it. */
+const UNITS_TEXT = /^-?\d+$/;
 
-/** Stroops in one XLM. */
-export const STROOPS_PER_XLM = 10n ** BigInt(ASSET_DECIMALS);
-
-/** A decimal amount with up to `ASSET_DECIMALS` places. */
-const DECIMAL_AMOUNT = new RegExp(`^\\d+(\\.\\d{1,${ASSET_DECIMALS}})?$`);
-
-/**
- * An amount in XLM, as stroops.
- *
- * A person types a decimal amount, or a payment request carries one, and the
- * ledger counts stroops. The reader multiplies rather than parsing a float,
- * because a float loses stroops.
- */
-export function toStroops(typed: string): bigint {
-  if (!DECIMAL_AMOUNT.test(typed.trim())) {
-    throw new Error(`the amount must be a number with up to ${ASSET_DECIMALS} decimal places`);
-  }
-  const [whole, fraction] = typed.trim().split('.');
-  const places = (fraction ?? '').padEnd(ASSET_DECIMALS, '0');
-  return BigInt(whole ?? '0') * STROOPS_PER_XLM + BigInt(places);
+/** Whether a text holds a whole number of smallest units. */
+export function isUnits(text: string): boolean {
+  return UNITS_TEXT.test(text);
 }
 
-/** An amount in the smallest unit of an asset, as a decimal figure with the asset code. */
-export function formatAmount(units: string, assetCode: string): string {
-  const negative = units.startsWith('-');
-  const digits = (negative ? units.slice(1) : units).padStart(ASSET_DECIMALS + 1, '0');
-  const whole = digits.slice(0, -ASSET_DECIMALS);
-  const fraction = digits.slice(-ASSET_DECIMALS);
-  return `${negative ? '-' : ''}${whole}.${fraction} ${assetCode}`;
+/**
+ * An amount in the smallest unit of an asset, as decimal text with the asset
+ * code. Every reader checks the text with `isUnits`, so the conversion cannot
+ * fail here.
+ */
+export function assetAmount(units: string, assetCode: string): string {
+  return `${formatAmount(BigInt(units))} ${assetCode}`;
 }
 
 /** A long identifier, shortened for a screen but never for a copy. */

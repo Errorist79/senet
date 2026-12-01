@@ -95,6 +95,13 @@ derives the native asset's contract address for any network.
   accept.
 - `LIFETIMES` holds the lifetimes that an application offers, in ledgers.
 
+**Amounts**
+
+- `parseAmount(text)` reads decimal text with at most `ASSET_DECIMALS` places
+  as whole smallest units. It raises `AmountFormatError` for any other text.
+- `formatAmount(units)` writes smallest units as decimal text with every place.
+- `ASSET_DECIMALS` is 7 and `UNITS_PER_WHOLE` is 10,000,000, for XLM and USDC.
+
 **Invariants**
 
 - `assertSdkVersion(version)` refuses an SDK release that this code cannot
@@ -125,6 +132,7 @@ A consumer branches on a class, never on a message. Every class extends
 | `RecipientAddressError` | the recipient is not an account or a contract address |
 | `UriFormatError` | a SEP-7 request does not hold the shape that the standard names |
 | `SdkVersionError` | the installed `@stellar/stellar-sdk` is the wrong release |
+| `AmountFormatError` | a text is not a decimal amount with at most seven places |
 
 ## The two invariants
 

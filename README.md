@@ -143,15 +143,20 @@ number of channels, and the default is six.
 | `PAYER_SECRET` | Signs every voucher. |
 | `SUBMITTER_SECRET` | Submits the evidence transactions and pays their fee. |
 | `MERCHANT_ADDRESS` | Receives a redemption. |
+| `MERCHANT_SECRET` | Signs the USDC trustline of the merchant, and nothing else. |
 | `SECOND_MERCHANT_ADDRESS` | Receives a refused attempt. |
+| `SECOND_MERCHANT_SECRET` | Signs the USDC trustline of the second merchant, and nothing else. |
 | `FEEPAYER_CHANNELS` | The channel accounts, as secret keys separated by commas. |
 | `SEP7_SIGNING_SECRET` | A fresh key for signed payment requests. Its public key needs publication before use. |
 | `XLM_CONTRACT_ID` | The XLM voucher contract. Step 4 prints it. Empty takes the deployed testnet contract. |
 | `USDC_CONTRACT_ID` | The USDC voucher contract. Step 4 prints it. Empty takes the deployed testnet contract. |
 | `RPC_URL`, `HORIZON_URL` | The servers. Keep the values that the tool writes. |
 
-A merchant receives an amount and signs no payment, so the file keeps an
-address for each one. The address of the payer derives from its secret, so the
+A merchant signs no payment. It signs only its own USDC trustline, because a
+classic account receives USDC only through a trustline that the account itself
+adds. Every command reads the merchant address. Only `scripts/usdc-setup.mjs`
+reads a merchant secret, and it refuses a secret whose address differs from the
+address in the file. The address of the payer derives from its secret, so the
 file carries the secret alone.
 
 A USDC run needs more values, which the tool does not write. Step 7 names
@@ -264,27 +269,43 @@ to choose another directory. The command refuses an existing directory.
 ### 7. Redeem USDC
 
 A classic account receives USDC only through an authorized trustline. The
-payer also needs USDC. Circle's testnet faucet asks for a reCAPTCHA, so a
-script buys USDC on the testnet order book instead. Set these values in `.env`:
+payer also needs USDC. Test accounts take their USDC from one distributor
+account. Set these values in `.env`:
 
 | Variable | Role |
 |---|---|
-| `USDC_DISTRIBUTOR_SECRET` | A funded classic account that sends USDC to the others. |
-| `MERCHANT_SECRET`, `SECOND_MERCHANT_SECRET` | Each merchant signs its own trustline. The setup reads these for that step alone. Empty them after it. |
+| `USDC_DISTRIBUTOR_SECRET` | A funded classic account that holds USDC and sends it to the others. |
 | `PASSKEY_WALLET_ADDRESS` | A passkey wallet, as its contract address. Optional. |
+
+The merchant secrets come from step 3. The setup uses them only to add each
+merchant trustline.
+
+The distributor gets its USDC in one of two ways:
+
+1. Circle's testnet faucet at https://faucet.circle.com. Select USDC and Stellar
+   testnet, and give the distributor address. The faucet allows one request for
+   each asset and network every two hours. It asks for a reCAPTCHA, so a person
+   makes the request.
+2. A purchase on the testnet order book with XLM:
+   `node scripts/usdc-setup.mjs --buy 20`. This is the scripted way. Use it when
+   the faucet limit stops a run.
+
+The faucet pays the distributor only through a USDC trustline. The setup
+command below adds that trustline on its first run, and it then names the
+amount that the distributor lacks. `--buy` also adds the trustline when it is
+missing.
 
 Then run these commands in this order:
 
 ```bash
-node scripts/usdc-setup.mjs --buy 20
 node scripts/usdc-setup.mjs
 node scripts/run-sow-evidence.mjs --asset USDC
 ```
 
-The first command buys 20 USDC for the distributor with XLM. The second adds
-each missing trustline, and it brings the payer to 10 USDC and the wallet to
-5 USDC. A second run of it finds everything in place and sends nothing. The
-third command produces five rows, each with the prefix `usdc-`:
+The first command adds each missing trustline, and it brings the payer to
+10 USDC and the wallet to 5 USDC. A second run of it finds everything in place
+and sends nothing. The second command produces five rows, each with the prefix
+`usdc-`:
 
 | Row | What it shows |
 |---|---|

@@ -39,7 +39,10 @@ with its own list. The check passes only when all of these hold:
 - the service runs on the same network as the list;
 - the service names as many contracts as the list holds;
 - each contract on the list appears in the reply with the same asset code,
-  contract address and token address.
+  contract address, token address, largest amount and longest lifetime.
+
+The payer signs against the limits of the build, so a service with other
+limits fails the check.
 
 When the check fails, the service fact at the bottom of the screen names the
 fault. The payer screen then mints nothing, and the merchant screen takes no
@@ -57,6 +60,10 @@ the signature against the key that the named domain publishes.
 A code that is not a payment request gets a refusal in words. A voucher gets
 its own sentence, which names the screen that takes vouchers.
 
+A request whose destination is a muxed address, which starts with `M` or `W`,
+gets no pay button. The screen states the refusal at the judgement, before a
+passkey prompt, because a muxed address cannot receive the funds.
+
 ## The outcome that a merchant reads
 
 The service answers one outcome from a fixed list. `src/outcomes.ts` maps each
@@ -67,17 +74,18 @@ a blank screen.
 The two lists must hold the same names. A new outcome in the service needs a
 new sentence here.
 
-The service can also refuse a voucher before it submits. The refusal screen
-shows the typed code and the service's message. For two codes the screen
-writes its own sentence, because the merchant must change the account:
+The service can also refuse a voucher before it submits, as a 400 code or as
+an outcome. The refusal screen shows the typed code and the service's message.
+For two codes the screen writes its own sentence in both forms, because the
+merchant must change the account:
 
 - `RECIPIENT_NO_TRUSTLINE`: the account that receives the funds has no
   trustline for the asset, such as USDC.
 - `RECIPIENT_TRUSTLINE_NOT_AUTHORIZED`: the trustline exists, and the issuer
   did not authorize it.
 
-The service checks the account before it pays a fee, so the voucher stays
-unspent after either refusal.
+Neither form submits a transaction, so the voucher stays unspent after either
+refusal.
 
 ## Offline
 

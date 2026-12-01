@@ -14,25 +14,31 @@
 //   call on that contract rather than a classic payment.
 //
 // The distributor sends every amount. It is a classic account that holds USDC,
-// and its secret is `USDC_DISTRIBUTOR_SECRET`. The script adds only what is
-// missing, so a second run finds everything in place and sends nothing.
-// The script reads every account before it sends anything. A problem that it
-// cannot repair stops it there, and it names the account and what it lacks.
+// and its secret is `USDC_DISTRIBUTOR_SECRET`. The faucet and the order book
+// both pay the distributor through its USDC trustline. The script therefore
+// adds that trustline first when it is missing.
+//
+// The script then reads every other account before it sends anything. A
+// problem that it cannot repair stops it there, and it names the account and
+// what it lacks. The script adds only what is missing, so a second run finds
+// everything in place and sends nothing.
 //
 // The submitter needs no USDC. It pays network fees in XLM, and no run moves
 // USDC from it.
 //
-// The second form buys AMOUNT USDC for the distributor on the testnet order
-// book, with a path payment that pays XLM. Circle's testnet faucet asks for a
-// reCAPTCHA, so no script can use it. On 2026-12-01, 10 USDC cost about
-// 3.98 XLM through an empty path.
+// The distributor gets USDC from Circle's testnet faucet, which a person uses,
+// because it asks for a reCAPTCHA. It allows one request for each asset and
+// network every two hours. The second form is the scripted way, for a run that
+// the faucet limit stops. It buys AMOUNT USDC for the distributor on the testnet
+// order book, with a path payment that pays XLM. On 2026-12-01, 10 USDC cost
+// about 3.98 XLM through an empty path.
 
 import { Address, Asset, Keypair, Operation, TransactionBuilder, nativeToScVal, rpc, StrKey } from '@stellar/stellar-sdk';
-import { TX_TIMEOUT_SECONDS, USDC_CODE } from '@senet/core';
+import { TX_TIMEOUT_SECONDS, USDC_CODE, formatAmount, parseAmount } from '@senet/core';
 import { INCLUSION_FEE_STROOPS, accountTrustline, readBalance } from '@senet/server';
 import { HORIZON_URL, RPC_URL, loadEnv, requireEnv, voucherConfigFor } from './evidence-set.mjs';
 import {
-  amountText, buyOperation, parseAmount, sendClassic, submit, trustOperation,
+  buyOperation, sendClassic, submit, trustOperation,
 } from './classic-asset.mjs';
 
 /**
@@ -46,6 +52,9 @@ const PAYER_TARGET = 100_000_000n;
  * the smallest unit. A test from a phone pays a few vouchers of under 1 USDC.
  */
 const WALLET_TARGET = 50_000_000n;
+
+/** Circle's testnet faucet, where a person asks for USDC for the distributor. */
+const CIRCLE_FAUCET_URL = 'https://faucet.circle.com';
 
 /** The flag that selects a purchase for the distributor. */
 const BUY_FLAG = '--buy';
@@ -75,6 +84,8 @@ async function addTrustline(signer, role) {
 
 if (args[0] === BUY_FLAG) {
   const units = parseAmount(args[1]);
+  // A purchase of nothing would spend a fee and change nothing.
+  if (units === 0n) throw new Error(`${BUY_FLAG} needs an amount above zero`);
   const line = await trustlineOf(distributor.publicKey());
   if (line !== null && !line.authorized) {
     throw new Error(`the issuer froze the USDC trustline of the distributor ${distributor.publicKey()}, `
@@ -84,8 +95,8 @@ if (args[0] === BUY_FLAG) {
   const hash = await sendClassic(chain, config.network, distributor,
     [buyOperation(asset, distributor.publicKey(), units)], 'the purchase');
   const after = await trustlineOf(distributor.publicKey());
-  console.log(`distributor      bought ${amountText(units)} USDC   ${hash}`);
-  console.log(`distributor      holds ${amountText(after?.balance ?? 0n)} USDC`);
+  console.log(`distributor      bought ${formatAmount(units)} USDC   ${hash}`);
+  console.log(`distributor      holds ${formatAmount(after?.balance ?? 0n)} USDC`);
   process.exit(0);
 }
 
@@ -126,7 +137,10 @@ if (wallet !== '' && !StrKey.isValidContract(wallet)) {
   throw new Error(`PASSKEY_WALLET_ADDRESS is ${wallet}, which is not a contract address`);
 }
 
-// Read everything first. A problem found after the first transaction would
+const distributorLine = await trustlineOf(distributor.publicKey());
+if (distributorLine === null) await addTrustline(distributor, 'distributor');
+
+// Read everything else first. A problem found after the first transaction would
 // leave the accounts half in place, and the report would then describe a state
 // that nobody chose.
 const problems = [];
@@ -158,25 +172,27 @@ if (wallet !== '') {
 const needed = payments.reduce((sum, one) => sum + one.units, walletUnits);
 if (needed > 0n) {
   const line = await trustlineOf(distributor.publicKey());
-  if (line === null) {
-    problems.push(`the distributor ${distributor.publicKey()} holds no USDC trustline. `
-      + `Run node scripts/usdc-setup.mjs ${BUY_FLAG} ${amountText(needed)} first.`);
-  } else if (!line.authorized) {
+  const held = line?.balance ?? 0n;
+  if (line !== null && !line.authorized) {
     problems.push(`the issuer froze the USDC trustline of the distributor ${distributor.publicKey()}`);
-  } else if (line.balance < needed) {
-    problems.push(`the distributor ${distributor.publicKey()} holds ${amountText(line.balance)} USDC, and this `
-      + `run sends ${amountText(needed)} USDC. Run node scripts/usdc-setup.mjs ${BUY_FLAG} `
-      + `${amountText(needed - line.balance)} first.`);
+  } else if (held < needed) {
+    problems.push(`the distributor ${distributor.publicKey()} holds ${formatAmount(held)} USDC, and this `
+      + `run sends ${formatAmount(needed)} USDC. Ask ${CIRCLE_FAUCET_URL} for USDC to that address, `
+      + `or run node scripts/usdc-setup.mjs ${BUY_FLAG} ${formatAmount(needed - held)}.`);
   }
 }
-if (problems.length > 0) throw new Error(`${problems.join('\n')}\nThis run sent nothing.`);
+if (problems.length > 0) {
+  const sentNothing = distributorLine === null ? 'This run added the distributor trustline and sent nothing else.'
+    : 'This run sent nothing.';
+  throw new Error(`${problems.join('\n')}\n${sentNothing}`);
+}
 
 for (const account of trustlines) await addTrustline(account.signer, account.role);
 for (const payment of payments) {
   const hash = await sendClassic(chain, config.network, distributor, [Operation.payment({
-    destination: payment.address, asset, amount: amountText(payment.units),
+    destination: payment.address, asset, amount: formatAmount(payment.units),
   })], `the payment to the ${payment.role}`);
-  console.log(`${payment.role.padEnd(16)} received ${amountText(payment.units)} USDC   ${hash}`);
+  console.log(`${payment.role.padEnd(16)} received ${formatAmount(payment.units)} USDC   ${hash}`);
 }
 if (walletUnits > 0n) {
   const transfer = Operation.invokeContractFunction({
@@ -196,18 +212,18 @@ if (walletUnits > 0n) {
   // The distributor is the source account and the `from` address, so the
   // simulation records its authorization as the source account itself.
   const hash = await submit(chain, await chain.prepareTransaction(raw), distributor, 'the wallet transfer');
-  console.log(`${'wallet'.padEnd(16)} received ${amountText(walletUnits)} USDC   ${hash}`);
+  console.log(`${'wallet'.padEnd(16)} received ${formatAmount(walletUnits)} USDC   ${hash}`);
 }
 
 for (const account of accounts) {
   const line = await trustlineOf(account.address);
-  console.log(`${account.role.padEnd(16)} ${account.address} holds ${amountText(line?.balance ?? 0n)} USDC`);
+  console.log(`${account.role.padEnd(16)} ${account.address} holds ${formatAmount(line?.balance ?? 0n)} USDC`);
 }
 if (wallet === '') {
   console.log('wallet           PASSKEY_WALLET_ADDRESS is empty, so this run sent no USDC to a passkey wallet');
 } else {
   const held = (await readBalance(HORIZON_URL, chain, config, wallet)).amount ?? 0n;
-  console.log(`${'wallet'.padEnd(16)} ${wallet} holds ${amountText(held)} USDC`);
+  console.log(`${'wallet'.padEnd(16)} ${wallet} holds ${formatAmount(held)} USDC`);
 }
-const sent = trustlines.length + payments.length + (walletUnits > 0n ? 1 : 0);
+const sent = (distributorLine === null ? 1 : 0) + trustlines.length + payments.length + (walletUnits > 0n ? 1 : 0);
 console.log(sent === 0 ? 'everything was in place, and this run sent nothing' : `this run sent ${sent} transactions`);

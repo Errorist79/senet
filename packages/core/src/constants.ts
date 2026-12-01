@@ -54,14 +54,22 @@ export const DEFAULT_LIFETIME_LEDGERS = LIFETIMES['15m'];
 export const DEPLOYED_MAX_TTL_LEDGERS = LIFETIMES['12h'];
 
 /**
+ * The decimal places of every asset that this library moves.
+ *
+ * A classic Stellar asset, the native asset included, always carries seven.
+ * Both testnet voucher contracts move such an asset.
+ */
+export const ASSET_DECIMALS = 7;
+
+/**
  * The largest voucher that both testnet voucher contracts accept.
  *
- * The unit is the smallest unit of the token. XLM and USDC both have seven
- * decimals, so the value is 100 XLM in one contract and 100 USDC in the other.
- * Each contract stores its own `max_amount` and refuses a larger voucher. The
- * refusal arrives after the payer signed, so the library refuses first.
+ * The unit is the smallest unit of the token, so the value is 100 XLM in one
+ * contract and 100 USDC in the other. Each contract stores its own
+ * `max_amount` and refuses a larger voucher. The refusal arrives after the
+ * payer signed, so the library refuses first.
  */
-export const DEPLOYED_MAX_AMOUNT = 1_000_000_000n;
+export const DEPLOYED_MAX_AMOUNT = 100n * 10n ** BigInt(ASSET_DECIMALS);
 
 /**
  * The ledgers of life that a merchant demands before it takes a voucher.

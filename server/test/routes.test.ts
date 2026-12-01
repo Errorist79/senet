@@ -28,6 +28,7 @@ import {
   TESTNET_WALLET_WASM_HASH,
   createApiHandler,
   addRedemption,
+  redemptionStore,
 } from '../src/index.js';
 import type { ServerConfig, TrustlineReader } from '../src/index.js';
 
@@ -207,12 +208,12 @@ test('the redemption route selects the requested transaction for a repeated vouc
     ledger_closed_at: '2026-09-22T00:00:00Z', event_id: 'first',
   };
   const second = { ...first, tx_hash: 'b'.repeat(64), event_id: 'second', recipient: payer.publicKey() };
-  addRedemption(config.redemptionStorePath, first);
+  addRedemption(redemptionStore(config), first);
   const url = `${base}/redemption?voucherId=111&txHash=${second.tx_hash}`;
   const pending = await fetch(url);
   assert.equal(pending.status, 200);
   assert.deepEqual(await pending.json(), { voucherId: '111', redemption: null });
-  addRedemption(config.redemptionStorePath, second);
+  addRedemption(redemptionStore(config), second);
   const confirmed = await fetch(url);
   assert.equal(confirmed.status, 200);
   assert.deepEqual(await confirmed.json(), { voucherId: '111', redemption: second });

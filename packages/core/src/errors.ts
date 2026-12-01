@@ -155,6 +155,20 @@ export class AmountWindowError extends VoucherError {
   }
 }
 
+/** A text is not a decimal amount that the ledger can count. */
+export class AmountFormatError extends VoucherError {
+  constructor(
+    readonly text: string,
+    readonly decimals: number,
+  ) {
+    super(
+      'AmountFormatError',
+      `${text} is not an amount. Write digits, with at most ${decimals} ` +
+        `decimal places and no sign.`,
+    );
+  }
+}
+
 /**
  * The voucher has too little life left to take.
  *
@@ -240,6 +254,7 @@ export const VOUCHER_ERROR_NAMES = [
   'DeadlineMismatchError',
   'ExpiryWindowError',
   'AmountWindowError',
+  'AmountFormatError',
   'RemainingLifeError',
   'RecipientAddressError',
   'UriFormatError',

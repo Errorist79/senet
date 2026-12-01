@@ -56,18 +56,25 @@ export const INCLUSION_FEE_STROOPS = 10_000n;
  * that it touches by up to 30 days. That measured 1.134 stroops per ledger, or
  * 587,890 for 30 days. The derivation above turns the sum into 1,287,970.
  *
- * A USDC redemption gets the same ceiling. Both tokens are Stellar Asset
- * Contracts, and each keeps the balance of a contract in a persistent entry of
- * one shape. The first transfer to a contract creates that entry, and the
- * token contract extends it to 30 days. The 30 days above therefore cover a
- * new entry as they cover an old one. A `G` recipient of USDC changes its
- * trustline in place of its account entry, and neither entry pays rent.
+ * That sum does not cover a transfer that creates a balance entry. The token
+ * contract creates a persistent `Balance` entry for a contract that held none,
+ * and the transaction pays rent for that entry for 30 days. Measured on 1 December 2026,
+ * at a rent rate of 2,068 stroops per KB:
  *
- * One part of a USDC redemption costs more than the same XLM redemption. Before it
- * creates a USDC balance for a contract, the token contract reads the issuer
- * account for its flags. The margin of 10 percent must absorb that read.
+ * - The first USDC redemption on the USDC voucher contract declared 254,650
+ *   stroops. The network charged 210,324, and 195,601 of that was rent. Its
+ *   only new persistent entry was the `Balance` entry of the voucher contract
+ *   in the USDC asset contract.
+ * - A simulated USDC redemption to a contract with no USDC balance declared
+ *   253,512.
+ * - A USDC void, where every entry already exists, declared 28,027.
+ *
+ * The derivation above turns 254,650 into 1,354,522, which is above the XLM
+ * figure. The ceiling covers the larger of the two. An XLM redemption to a
+ * contract with no XLM balance creates an entry of the same shape. This value
+ * closes the same gap for XLM.
  */
-export const MAX_REDEEM_FEE_STROOPS = 1_300_000n;
+export const MAX_REDEEM_FEE_STROOPS = 1_400_000n;
 
 /**
  * The largest whole fee that the service pays for one request that a passkey

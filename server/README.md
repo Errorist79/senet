@@ -38,15 +38,16 @@ never on the text beside it.
 | `NONCE_CONSUMED` | the voucher was already spent, and nothing repairs it |
 | `AUTH_EXPIRED` | the signature passed its deadline, and a new signature repairs it |
 | `BAD_SIGNATURE` | the signature does not match the payer |
-| `PAYER_INSUFFICIENT_BALANCE` | the token contract refused first, for a short balance |
-| `CONTRACT_REJECTED` | another contract refused, and the code comes with the outcome |
+| `PAYER_INSUFFICIENT_BALANCE` | the token contract refused with its balance error, for a short balance |
+| `RECIPIENT_NO_TRUSTLINE` | the token contract refused, because the recipient holds no trustline for the asset |
+| `CONTRACT_REJECTED` | a contract other than a token refused, and the code comes with the outcome |
 | `APPLY_FAILED` | the ledger refused the transaction |
 | `BAD_SEQUENCE` | the sequence number was wrong, and the service tries again |
 | `FEE_PAYER_UNDERFUNDED` | every channel fell under the floor |
 | `NO_CHANNEL_FREE` | every channel is in use |
 | `FEE_ABOVE_CEILING` | simulation asked for more than the service pays |
 | `TIMEOUT` | the transaction reached no ledger inside the poll window |
-| `UNKNOWN` | nothing above matched |
+| `UNKNOWN` | nothing above matched, which includes a token refusal that names no side |
 
 The primary signal is the typed error value that the host puts in a diagnostic
 event, and not the English message. Two ordering rules make that reading
@@ -110,7 +111,7 @@ careless retry could send one voucher twice.
 - The service bids 10,000 stroops of inclusion fee. Simulation adds the
   resource fee, and the sum is the whole bid.
 - The service refuses to submit above the ceiling of the request's kind. The
-  whole fee may reach 1,300,000 stroops for a request that a key authorizes,
+  whole fee may reach 1,400,000 stroops for a request that a key authorizes,
   18,000,000 for a passkey wallet, and 14,000,000 for a deployment. Any other
   contract gets the ceiling of a key, and the deploy route accepts only a
   deployment of the wallet code. A hostile
@@ -160,14 +161,17 @@ The tool creates every account role that the repository names:
 | `FEEPAYER_CHANNELS` | The fee-payer's channel secrets. |
 | `PAYER_SECRET` | Signs every voucher. |
 | `SUBMITTER_SECRET` | Submits the evidence transactions and pays their fee. |
+| `MERCHANT_SECRET` | Adds the USDC trustline of the merchant. It signs no payment. |
 | `MERCHANT_ADDRESS` | Receives a redemption. |
+| `SECOND_MERCHANT_SECRET` | Adds the USDC trustline of the second merchant. |
 | `SECOND_MERCHANT_ADDRESS` | Receives a refused attempt. |
 
-Two of these names carry a rule. A merchant receives funds and it signs
-nothing, so the file keeps an address and no secret. A secret for an account
-that never signs is a liability with no purpose. The payer's address is absent, because it
-derives from the secret. A copy of a derived value can disagree with its own
-source.
+Two of these names carry a rule. A merchant signs no payment, and it signs
+one thing: the trustline that lets its account receive USDC. Only the account
+holder can add a trustline, so the file keeps each merchant secret. The checks
+that only receive funds name a merchant by its address, so the file keeps the
+address as well. The tool prints both from one key. The payer's address is
+absent, because every tool derives it from the secret.
 
 The tool asks friendbot to fund each account. It then waits until Horizon
 reports a balance, so an account that it prints is an account that works. It
@@ -244,9 +248,13 @@ before the simulation:
 - `RECIPIENT_TRUSTLINE_NOT_AUTHORIZED` means that the issuer does not
   authorize the trustline.
 
-XLM and a contract recipient need no trustline, so neither one gets this check.
-A failed Horizon read refuses nothing, and the simulation then judges the
-transfer.
+XLM, a contract recipient and the issuer of the asset need no trustline, so
+none of them gets this check. A failed Horizon read refuses nothing, and the
+simulation then judges the transfer. A missing trustline of the recipient then
+comes back as the outcome `RECIPIENT_NO_TRUSTLINE` at the stage `simulate`. The
+service submits nothing, so it pays no fee. A trustline without authorization
+comes back as `UNKNOWN`. The token contract raises one error for that case,
+for the payer and for the recipient alike, and the error names neither.
 
 Every request counts against a budget per client, per minute: 12 on the routes
 that pay a network fee, and 120 on the routes that cost nothing on chain. The

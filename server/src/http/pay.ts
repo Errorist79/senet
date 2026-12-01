@@ -85,6 +85,7 @@ export async function payRoute(
     hostFunction,
     [entry],
     await context.feePayer.payerCeiling(from),
+    to,
   );
   return { ...result, from, to, assetCode: voucher.assetCode, amount: amount.toString() };
 }

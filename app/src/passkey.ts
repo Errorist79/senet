@@ -42,12 +42,20 @@ export function getKit(chain: StoredChain): PasskeyKit {
 /**
  * Attach the stored account to the kit, with no network call.
  *
- * `connectWallet` checks ownership on chain, which is right when a passkey
- * arrives from an unknown source, and impossible with no network. A signature
- * needs only the account's contract interface, and the client carries that
- * interface already, so this function rebuilds the client from the stored
- * address. The network refuses an entry that another account's passkey signed,
- * so this shortcut moves nobody's funds.
+ * `connectWallet` needs the network, so it cannot run here. On a device with
+ * no stored record, it checks three things on chain:
+ *
+ * - a contract exists at the address that it derives from the key ID;
+ * - that contract runs an accepted account code;
+ * - that contract holds a signer entry under the key ID.
+ *
+ * It does not compare the public key in that signer entry with the passkey.
+ * It also does not verify the assertion that the authenticator returns.
+ *
+ * A signature needs only the account's contract interface, and the client
+ * carries that interface already. This function therefore rebuilds the client
+ * from the stored address. The network refuses an entry that another account's
+ * passkey signed, so this shortcut moves nobody's funds.
  */
 export function restoreAccount(chain: StoredChain): StoredAccount | null {
   const account = getAccount();
@@ -108,9 +116,11 @@ export async function createAccount(
  * link between them, and this function rebuilds that record.
  *
  * The kit asks the authenticator which passkey to use. It then derives the
- * account address from that credential and confirms the contract on chain. It
- * refuses unless the credential is a live signer on that account. Nothing here
- * needs a stored value, and the person types nothing.
+ * account address from the key ID of that credential, and it reads the
+ * contract on chain. It refuses unless the contract runs an accepted account
+ * code and holds a signer entry under that key ID. `restoreAccount` states
+ * what the kit does not check. Nothing here needs a stored value, and the
+ * person types nothing.
  *
  * The origin is a fact rather than a guess. A passkey binds to the name that
  * created it, so a ceremony that succeeds under this name proves that the

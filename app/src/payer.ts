@@ -3,11 +3,13 @@ import {
   LIFETIMES,
   TESTNET_CONFIGS,
   TESTNET_XLM_CONFIG,
+  UNITS_PER_WHOLE,
   VoucherError,
   decodeVoucher,
   encodeVoucher,
   estimateLedger,
   offlineExpireAt,
+  parseAmount,
   randomNonce,
   randomVoucherId,
   remainingLedgers,
@@ -15,17 +17,7 @@ import {
 } from '@senet/core';
 import type { LifetimeName, Voucher } from '@senet/core';
 import { ServiceError, submitRedeem } from './api.js';
-import {
-  STROOPS_PER_XLM,
-  detail,
-  element,
-  fill,
-  formatAmount,
-  lifeLeft,
-  make,
-  short,
-  toStroops,
-} from './dom.js';
+import { assetAmount, detail, element, fill, lifeLeft, make, short } from './dom.js';
 import { encodeBytes, drawToCanvas } from './qr.js';
 import { CODE_SIZE, CONTRACTS_DISAGREE } from './config.js';
 import { passkeySigner } from './passkey.js';
@@ -111,7 +103,7 @@ export function startPayerScreen(): void {
     const symbol = encodeBytes(bytes);
     const box = make('div', 'result result-good');
     box.append(
-      make('h2', 'result-title', formatAmount(voucher.amountStroops, TESTNET_XLM_CONFIG.assetCode)),
+      make('h2', 'result-title', assetAmount(voucher.amountStroops, TESTNET_XLM_CONFIG.assetCode)),
       make('p', 'result-advice', 'Show this to the merchant. It works with no network.'),
     );
     const canvas = document.createElement('canvas');
@@ -135,7 +127,7 @@ export function startPayerScreen(): void {
       const row = make('div', `voucher voucher-${voucher.state}`);
       const left = now === null ? null : remainingLedgers(voucher.expireAt, now);
       row.append(
-        make('span', 'voucher-amount', formatAmount(voucher.amountStroops, TESTNET_XLM_CONFIG.assetCode)),
+        make('span', 'voucher-amount', assetAmount(voucher.amountStroops, TESTNET_XLM_CONFIG.assetCode)),
         make(
           'span',
           'voucher-life',
@@ -209,7 +201,7 @@ export function startPayerScreen(): void {
       const lifetimeLedgers = LIFETIMES[name];
       const voucher: Voucher = {
         payer: account.contractId,
-        amount: toStroops(amount.value),
+        amount: parseAmount(amount.value.trim()),
         voucherId: randomVoucherId(),
         expireAt: offlineExpireAt(config, seen.sequence, elapsedSeconds, lifetimeLedgers),
       };
@@ -293,6 +285,6 @@ export function startPayerScreen(): void {
     void mintVoucher();
   });
 
-  amount.max = (TESTNET_XLM_CONFIG.maxAmount / STROOPS_PER_XLM).toString();
+  amount.max = (TESTNET_XLM_CONFIG.maxAmount / UNITS_PER_WHOLE).toString();
   showList();
 }
