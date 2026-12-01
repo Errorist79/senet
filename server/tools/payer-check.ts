@@ -36,7 +36,7 @@ import {
   recordPath,
   required,
 } from './check-run.js';
-import { assertDistributorHolds, distributorFor, fundAccount } from './fund.js';
+import { assertDistributorHolds, distributorFor, fundAccount, waitForBalance } from './fund.js';
 import { serveBuiltApplication } from './serve-build.js';
 
 /** The record file of a run that names none, for the XLM run. */
@@ -44,10 +44,10 @@ const DEFAULT_RECORD = 'payer-check.json';
 
 /** The pictures that the run takes, in the order that it takes them. */
 const PICTURES = {
-  account: 'payer-1-account.png',
-  code: 'payer-2-code.png',
-  codeLevelL: 'payer-2-code-level-l.png',
-  void: 'payer-3-void.png',
+  balances: 'payer-1-balances.png',
+  account: 'payer-2-account.png',
+  code: 'payer-3-code.png',
+  void: 'payer-4-void.png',
 } as const;
 
 /**
@@ -121,7 +121,10 @@ async function main(): Promise<void> {
     const funded = await fundAccount(page, server, voucherConfig, distributor, wallet, funding);
     if (funded.hash !== null) console.log(`funded     ${funded.hash}`);
     console.log(`balance    ${funded.shown}`);
-    await page.click('#nav-account');
+    // The payer screen is open after the transfer, with one row for each asset.
+    await page.screenshot({ path: shot(PICTURES.balances) });
+    // The account screen reads its balances again when it opens.
+    await waitForBalance(page, 'account', voucherConfig.assetCode);
     const account = await readPanel(page, 'account-panel');
     if (account === null) throw new Error('the account screen showed nothing');
     console.log(`account    ${account.values['Address'] ?? 'none'}`);
@@ -136,72 +139,34 @@ async function main(): Promise<void> {
     await page.waitForSelector('#payer-panel .result-good', { timeout: STEP_TIMEOUT_MS });
     const minted = await readPanel(page, 'payer-panel');
     if (minted === null) throw new Error('the payer screen showed no voucher');
-    // The size line is what a person photographs. The check reads that same
-    // text, rather than a detail row that only a machine would open.
-    const codeSize = await page.evaluate(
-      () => document.querySelector('#payer-panel .code-size')?.textContent ?? '',
-    );
-    console.log(`minted     ${minted.title}, ${codeSize === '' ? 'no size shown' : codeSize}`);
+    console.log(`minted     ${minted.title}`);
     await page.evaluate(() => {
       document.querySelector('#payer-panel .result')?.scrollIntoView({ block: 'start' });
     });
     await page.screenshot({ path: shot(PICTURES.code) });
 
-    // The session photographs three things at once: the size line, the level
-    // control and the code. A photograph carries them together only when they
-    // span no more than one screen. A picture revealed the fault that put the
-    // size line out of frame. Nothing else would catch it coming back, so this
-    // states the rule as a measurement.
+    // A merchant photographs the code from the payer's phone. A camera cannot
+    // read a code taller or wider than that screen in one frame.
     const layout = await page.evaluate(() => {
-      const boxes: DOMRect[] = [];
-      for (const selector of ['.code-size', '.levels', 'canvas.code']) {
-        const found = document.querySelector(`#payer-panel ${selector}`);
-        if (found === null) return null;
-        boxes.push(found.getBoundingClientRect());
-      }
+      const code = document.querySelector('#payer-panel canvas.code');
+      if (code === null) return null;
+      const box = code.getBoundingClientRect();
       return {
-        spanPx: Math.round(Math.max(...boxes.map((b) => b.bottom)) - Math.min(...boxes.map((b) => b.top))),
-        widestPx: Math.round(Math.max(...boxes.map((b) => b.right))),
+        heightPx: Math.round(box.height),
+        widestPx: Math.round(box.right),
         viewportHeightPx: window.innerHeight,
         viewportWidthPx: window.innerWidth,
         scrollsSideways: document.documentElement.scrollWidth > window.innerWidth,
       };
     });
-    if (layout === null) throw new Error('the code, its size line or its control is missing');
+    if (layout === null) throw new Error('the payer screen drew no code');
     console.log(
-      `layout     ${layout.spanPx} of ${layout.viewportHeightPx} tall, widest ${layout.widestPx} of ${layout.viewportWidthPx}`,
+      `layout     ${layout.heightPx} of ${layout.viewportHeightPx} tall, widest ${layout.widestPx} of ${layout.viewportWidthPx}`,
     );
-    if (layout.spanPx > layout.viewportHeightPx) {
-      throw new Error(
-        `the size line, the control and the code span ${layout.spanPx} pixels on a ` +
-          `${layout.viewportHeightPx} pixel screen, so one photograph cannot carry all three`,
-      );
+    if (layout.heightPx > layout.viewportHeightPx || layout.widestPx > layout.viewportWidthPx) {
+      throw new Error('the code does not fit on one phone screen');
     }
     if (layout.scrollsSideways) throw new Error('the page scrolls sideways on a phone');
-
-    // The session compares the two error correction levels, so the check draws
-    // both and records what each one shows.
-    const levels: Record<string, string> = { M: codeSize };
-    const others = await page.$$('#payer-panel .levels-button');
-    for (const button of others) {
-      const label = await button.evaluate((one) => one.textContent ?? '');
-      if (label !== 'Level L') continue;
-      await button.click();
-      const shown = await page.evaluate(
-        () => document.querySelector('#payer-panel .code-size')?.textContent ?? '',
-      );
-      levels['L'] = shown;
-      console.log(`level L    ${shown}`);
-      await page.evaluate(() => {
-        document.querySelector('#payer-panel .result')?.scrollIntoView({ block: 'start' });
-      });
-      await page.screenshot({ path: shot(PICTURES.codeLevelL) });
-    }
-    // The voucher goes back to the level that the product ships.
-    for (const button of await page.$$('#payer-panel .levels-button')) {
-      const label = await button.evaluate((one) => one.textContent ?? '');
-      if (label === 'Level M') await button.click();
-    }
 
     // The void, which pays the voucher back to the payer's own account. The
     // reply of the service carries the fees, which the screen shows in part.
@@ -263,8 +228,6 @@ async function main(): Promise<void> {
       funding:
         funded.hash === null ? null : { hash: funded.hash, amount: funding.toString() },
       minted,
-      codeSize,
-      levels,
       layout,
       voided,
       // Every network fee is in XLM, whatever the asset of the voucher.

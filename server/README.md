@@ -367,7 +367,8 @@ ENV_FILE=/path/to/.env CHROME_PATH=/path/to/chrome \
 
 `--asset` and `USDC_DISTRIBUTOR_SECRET` work as they do for `app-check`. A
 USDC run puts the asset in the name of its record and of each picture, such as
-`payer-check-usdc.json` and `payer-3-void-usdc.png`. The record keeps the hash
+`payer-check-usdc.json` and `payer-4-void-usdc.png`. The first picture shows
+the payer screen with a balance row for each asset. The record keeps the hash
 of the void and the service reply, with the declared fee and the charged fee.
 
 ## The confirmation check

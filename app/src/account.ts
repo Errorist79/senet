@@ -2,6 +2,7 @@ import { TESTNET_CONFIGS, XLM_CODE } from 'senet';
 import { ServiceError, fetchBalance, fundAddress } from './api.js';
 import { showDeviceFact } from './banner.js';
 import { assetAmount, detail, element, fill, make, short } from './dom.js';
+import type { ScreenHooks } from './dom.js';
 import { PasskeyKitError, PasskeyKitErrorCode } from 'passkey-kit';
 import { createAccount, restoreAccount, signInAccount } from './passkey.js';
 import { clearAccount, getAccount, getChain } from './store.js';
@@ -123,13 +124,22 @@ function showProblem(panel: HTMLElement, message: string): void {
 }
 
 /** Wire the account screen to the document. */
-export function startAccountScreen(): void {
+export function startAccountScreen(): ScreenHooks {
   const panel = element('account-panel', HTMLDivElement);
   const create = element('account-create', HTMLButtonElement);
   const name = element('account-name', HTMLInputElement);
   const form = element('account-form', HTMLFormElement);
   const signIn = element('account-signin', HTMLButtonElement);
   const signInBox = element('account-signin-box', HTMLDivElement);
+
+  /**
+   * The account on the screen and its balance rows.
+   *
+   * Funds arrive while another screen is open, so a return to this screen reads
+   * the balances again.
+   */
+  let shown: { readonly account: StoredAccount; readonly balances: readonly BalanceRow[] } | null =
+    null;
 
   /**
    * Whether this account belongs to the name that serves the page.
@@ -218,6 +228,7 @@ export function startAccountScreen(): void {
       forget.type = 'button';
       forget.addEventListener('click', () => {
         clearAccount();
+        shown = null;
         showDeviceFact();
         form.hidden = false;
         signInBox.hidden = false;
@@ -229,6 +240,7 @@ export function startAccountScreen(): void {
     if (recovered) box.append(recoveryNotice());
 
     fill(panel, box);
+    shown = { account, balances };
     await readBalances(account.contractId, balances);
   }
 
@@ -317,4 +329,11 @@ export function startAccountScreen(): void {
   const chain = getChain();
   const account = chain === null ? getAccount() : restoreAccount(chain);
   if (account !== null) void show(account);
+
+  return {
+    refresh: () => {
+      if (shown !== null) void readBalances(shown.account.contractId, shown.balances);
+    },
+    leave: () => undefined,
+  };
 }

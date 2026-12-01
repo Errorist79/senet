@@ -159,17 +159,22 @@ function holdsSome(shown: string): boolean {
 }
 
 /**
- * Wait until the payer screen shows an amount above zero in one balance row.
+ * Wait until a screen shows an amount above zero in the balance row of an asset.
  *
- * The payer screen reads its balances when it opens, and not after. The
- * check therefore opens it again between two looks, and it gives up in the end.
+ * A screen reads its balances when it opens, and not after. The check
+ * therefore opens it again between two looks, and it gives up in the end.
  *
  * @returns the text that the row showed
  */
-async function waitForPayerBalance(page: Page, rowId: string): Promise<string> {
+export async function waitForBalance(
+  page: Page,
+  screen: 'account' | 'payer',
+  assetCode: string,
+): Promise<string> {
+  const rowId = `${screen}-balance-${assetCode.toLowerCase()}`;
   let shown = '';
   for (let attempt = 1; attempt <= FUND_CONFIRM_ATTEMPTS; attempt += 1) {
-    await page.click('#nav-payer');
+    await page.click(`#nav-${screen}`);
     // The read of the screen runs after the click, so the look waits for it.
     await pause(FUND_CONFIRM_INTERVAL_MS);
     shown = await page.evaluate(
@@ -215,9 +220,6 @@ export async function fundAccount(
   } else {
     hash = await fundContract(server, voucherConfig, distributor, account, amount);
   }
-  const shown = await waitForPayerBalance(
-    page,
-    `payer-balance-${voucherConfig.assetCode.toLowerCase()}`,
-  );
+  const shown = await waitForBalance(page, 'payer', voucherConfig.assetCode);
   return { hash, shown };
 }
