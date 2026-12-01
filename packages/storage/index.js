@@ -3,12 +3,16 @@
  * records.
  *
  * The application writes these records. The deployment check and the browser
- * checks read them, and they also write records for a test. These three run as
- * a browser bundle, as plain Node modules and as compiled server tools. This
- * library is the one module that all three already import. A second copy of a
+ * checks read them, and they also write records for a test. A second copy of a
  * key would let a check read a record that the application no longer writes.
+ *
+ * The three readers run as a browser bundle, as plain Node modules and as
+ * compiled server tools. This private workspace package is plain JavaScript
+ * with a declaration file beside it. Each reader loads it through the
+ * workspace link in `node_modules`, and nothing builds it first. The keys
+ * belong to the application, so the public library does not carry them.
  */
-export const STORAGE_KEYS = {
+export const STORAGE_KEYS = Object.freeze({
   // A record under the old key `senet.account` names an account on the old
   // wallet code, and the service no longer accepts that code. The new key makes
   // such a record read as absent, so the device offers a new account.
@@ -20,4 +24,4 @@ export const STORAGE_KEYS = {
   // field and can omit its contract. The new key makes such a record read as
   // absent.
   vouchers: 'senet.vouchers.v2',
-} as const;
+});

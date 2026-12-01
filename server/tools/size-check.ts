@@ -19,10 +19,12 @@ import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { rpc, xdr } from '@stellar/stellar-sdk';
-import { PAYLOAD_PREFIX_BYTES, STORAGE_KEYS } from 'senet';
+import { STORAGE_KEYS } from '@senet/storage';
+import { PAYLOAD_PREFIX_BYTES } from 'senet';
 import { launch } from 'puppeteer-core';
 import { FeePayer, createApiHandler, loadEnvFile, readConfig } from '../src/index.js';
 import { addPasskeyAuthenticator } from './browser.js';
+import { STEP_TIMEOUT_MS, required } from './check-run.js';
 import { serveBuiltApplication } from './serve-build.js';
 
 /** How many vouchers the check mints when the environment names no count. */
@@ -31,20 +33,8 @@ const DEFAULT_MINTS = 5;
 /** The amount of each voucher, in XLM, as a person types it. */
 const AMOUNT_XLM = '0.1';
 
-/** How long the check waits for a step that reaches the network. */
-const STEP_TIMEOUT_MS = 150_000;
-
 const HERE = dirname(fileURLToPath(import.meta.url));
 const DIST = resolve(HERE, '..', '..', '..', 'app', 'dist');
-
-/** Read a variable that the check cannot run without. */
-function required(name: string): string {
-  const value = process.env[name];
-  if (value === undefined || value === '') {
-    throw new Error(`${name} is not set, and the check needs it`);
-  }
-  return value;
-}
 
 /** One part of a signature, named and measured. */
 interface Part {

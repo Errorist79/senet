@@ -32,6 +32,7 @@ import {
 // The typed errors, so the check asks the bundle for the vocabulary that the
 // library declares rather than for a list written out here.
 import * as core from 'senet';
+import { STORAGE_KEYS } from '@senet/storage';
 import { ALARM_LEAD_LEDGERS, LEDGERS_PER_DAY, readSharedEntries } from './ttl-policy.mjs';
 import { voucherConfigs } from './service-config.mjs';
 import { buyOperation, sendClassic, trustOperation } from '../scripts/classic-asset.mjs';
@@ -805,7 +806,7 @@ if (chromePath === undefined || chromePath === '') {
     const started = await page.evaluate((chainKey) => ({
       text: document.body.innerText,
       chain: window.localStorage.getItem(chainKey),
-    }), core.STORAGE_KEYS.chain);
+    }), STORAGE_KEYS.chain);
     check(!/did not answer/i.test(started.text),
       'the application says the service did not answer, so the two releases disagree');
     check(started.chain !== null,
@@ -840,7 +841,7 @@ if (chromePath === undefined || chromePath === '') {
         window.localStorage.setItem(keys.account, JSON.stringify(account));
         window.localStorage.setItem(keys.vouchers, JSON.stringify([voucher]));
       },
-      core.STORAGE_KEYS,
+      STORAGE_KEYS,
       stored.account,
       stored.voucher,
     );

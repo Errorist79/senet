@@ -1,4 +1,4 @@
-import { STORAGE_KEYS } from 'senet';
+import { STORAGE_KEYS } from '@senet/storage';
 import { isUnits } from './dom.js';
 
 /**
