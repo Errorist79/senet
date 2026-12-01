@@ -51,7 +51,11 @@ here.
   application that uses a passkey account supplies its own signer of the same
   type.
 - `redeemArgs(voucher, recipient)` returns the five arguments of a `redeem`
-  call, and the recipient is the last one.
+  call, and the recipient is the last one. It refuses a recipient that
+  `assertRecipient` refuses.
+- `assertRecipient(address)` accepts an account address (`G`) or a contract
+  address (`C`). It refuses a muxed address (`M` or `W`) and a malformed one,
+  because the host refuses them as a recipient.
 - `redeemInvocation(config, voucher)` returns the invocation tree that the
   signature covers.
 - `randomNonce()` and `randomVoucherId()` draw from the platform random number
@@ -97,6 +101,10 @@ A consumer branches on a class, never on a message. Every class extends
 | `CredentialTypeError` | the credentials are not CAP-71 address bound |
 | `DeadlineMismatchError` | `expire_at` and `signature_expiration_ledger` differ |
 | `ExpiryWindowError` | the lifetime falls outside the window that the contract accepts |
+| `AmountWindowError` | the amount falls outside the window that the contract accepts |
+| `RemainingLifeError` | the voucher has too little life left to survive the payment |
+| `RecipientAddressError` | the recipient is not an account or a contract address |
+| `UriFormatError` | a SEP-7 request does not hold the shape that the standard names |
 | `SdkVersionError` | the installed `@stellar/stellar-sdk` is the wrong release |
 
 ## The two invariants

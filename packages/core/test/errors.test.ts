@@ -10,6 +10,7 @@ import {
   NetworkMismatchError,
   PAYLOAD_VERSION,
   PayloadVersionError,
+  RecipientAddressError,
   SdkVersionError,
   VoucherError,
   VoucherFormatError,
@@ -31,6 +32,7 @@ const errors: readonly VoucherError[] = [
   new ExpiryWindowError(9000, 8640),
   new AmountWindowError(2_000_000_000n, 1_000_000_000n),
   new SdkVersionError('17.0.1', 16, 3),
+  new RecipientAddressError('MAAA', 'a muxed account address'),
 ];
 
 test('every error is a VoucherError and an Error', () => {
@@ -55,6 +57,7 @@ test('every error states its own name as text', () => {
       'ExpiryWindowError',
       'AmountWindowError',
       'SdkVersionError',
+      'RecipientAddressError',
     ],
   );
 });

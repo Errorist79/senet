@@ -5,7 +5,7 @@ import type { Server } from 'node:http';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { Address, Keypair, Networks, nativeToScVal, rpc, xdr } from '@stellar/stellar-sdk';
+import { Account, Address, Keypair, MuxedAccount, Networks, nativeToScVal, rpc, xdr } from '@stellar/stellar-sdk';
 import {
   TESTNET_CONFIG,
   buildVoucherEntry,
@@ -231,6 +231,29 @@ test('the service names an entry for another contract VoucherFormatError', async
   });
   assert.equal(status, 400);
   assert.equal(errorCode(json), 'VoucherFormatError');
+});
+
+/** The recipient as a muxed account address, which no balance can sit under. */
+const muxedRecipient = new MuxedAccount(new Account(recipient, '0'), '7').accountId();
+
+test('the service names a muxed recipient RecipientAddressError', async () => {
+  const { status, json } = await post('/redeem', {
+    entryXdr: entryWith('addressV2', expireAt).toXDR('base64'),
+    recipient: muxedRecipient,
+  });
+  assert.equal(status, 400);
+  assert.equal(errorCode(json), 'RecipientAddressError');
+});
+
+test('the service names a muxed payment destination RecipientAddressError', async () => {
+  const { status, json } = await post('/pay', {
+    from: payer.publicKey(),
+    to: muxedRecipient,
+    amountStroops: '1',
+    entryXdr: entryWith('addressV2', expireAt).toXDR('base64'),
+  });
+  assert.equal(status, 400);
+  assert.equal(errorCode(json), 'RecipientAddressError');
 });
 
 test('the service refuses an entry that authorizes another function', async () => {

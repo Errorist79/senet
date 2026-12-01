@@ -156,6 +156,28 @@ export class RemainingLifeError extends VoucherError {
   }
 }
 
+/**
+ * The address that receives the funds is not an account or a contract.
+ *
+ * The contract declares the recipient as a plain `Address`, and the token
+ * contract stores a balance under a plain address. The host refuses a muxed
+ * address in both places. Protocol 30 (CAP-84) added the muxed contract
+ * address, which starts with `W`. A refusal after the simulation reads like a
+ * bad voucher, so the library refuses first.
+ */
+export class RecipientAddressError extends VoucherError {
+  constructor(
+    readonly address: string,
+    readonly kind: string,
+  ) {
+    super(
+      'RecipientAddressError',
+      `the funds would go to ${kind}. A payment goes only to an account ` +
+        `address (G) or a contract address (C). The address is ${address}.`,
+    );
+  }
+}
+
 /** A SEP-7 request does not hold the shape that the standard names. */
 export class UriFormatError extends VoucherError {
   constructor(message: string) {
@@ -198,6 +220,7 @@ export const VOUCHER_ERROR_NAMES = [
   'ExpiryWindowError',
   'AmountWindowError',
   'RemainingLifeError',
+  'RecipientAddressError',
   'UriFormatError',
   'SdkVersionError',
 ] as const;

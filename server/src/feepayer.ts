@@ -8,7 +8,7 @@ import {
   rpc,
   xdr,
 } from '@stellar/stellar-sdk';
-import { TX_TIMEOUT_SECONDS, readVoucher, redeemArgs } from '@senet/core';
+import { TX_TIMEOUT_SECONDS, assertRecipient, readVoucher, redeemArgs } from '@senet/core';
 import type { DecodedVoucher } from '@senet/core';
 import { Channel, ChannelPool } from './channels.js';
 import type { ServerConfig } from './config.js';
@@ -238,6 +238,9 @@ export class FeePayer {
     recipient: string,
   ): Promise<RedeemRecord> {
     const voucher = readVoucher(this.config.voucher, entry);
+    // The ceiling and the channel check read the network, so the recipient
+    // check comes first. A refusal then costs no request.
+    assertRecipient(recipient);
     const ceiling = await this.payerCeiling(voucher.payer);
     const result = await this.withChannel((channel) =>
       new TransactionBuilder(channel.next(), {

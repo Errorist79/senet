@@ -1,7 +1,7 @@
 # Senet voucher protocol
 
 Senet transfers native XLM on Stellar testnet. A payer signs one authorization entry before the recipient is known.
-The recipient can be any address that the submitter selects. The fee-payer service submits the transaction and pays its network fee.
+The recipient can be any account address (`G`) or contract address (`C`) that the submitter selects. The fee-payer service submits the transaction and pays its network fee.
 
 The entry is a bearer instrument. Anyone with a copy can redeem it while it remains valid and unspent.
 The payer needs the amount at redemption. Voucher creation does not reserve funds.
@@ -203,6 +203,10 @@ The [host authorization source](https://docs.rs/crate/soroban-env-host/27.0.1/so
 The merchant sends the entry as base64 XDR with a recipient to `POST /api/redeem`.
 This HTTP representation omits the QR prefix. The service obtains the payment terms from the entry.
 It constructs the five-argument call, attaches the entry, simulates with authorization, then submits through a channel account.
+
+The library refuses a muxed recipient (`M` or `W`) with `RecipientAddressError` before the simulation.
+The contract declares the recipient as a plain `Address`, and the host refuses a muxed address there.
+Protocol 30 ([CAP-84](https://github.com/stellar/stellar-protocol/blob/master/core/cap-0084.md)) added the `W` muxed contract address.
 
 The network consumes the authorization nonce on a successful redemption.
 The contract stores no state for an individual voucher.

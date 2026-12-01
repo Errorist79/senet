@@ -1,5 +1,5 @@
 import { Address, nativeToScVal, xdr } from '@stellar/stellar-sdk';
-import { contractFn } from './voucher.js';
+import { assertRecipient, contractFn } from './voucher.js';
 import type { SignEntry } from './voucher.js';
 import type { VoucherConfig } from './config.js';
 
@@ -37,7 +37,7 @@ export function transferInvocation(
   return new xdr.SorobanAuthorizedInvocation({
     function: contractFn(config.tokenId, TRANSFER_FUNCTION, [
       new Address(payment.from).toScVal(),
-      new Address(payment.to).toScVal(),
+      new Address(assertRecipient(payment.to)).toScVal(),
       nativeToScVal(payment.amount, { type: 'i128' }),
     ]),
     subInvocations: [],

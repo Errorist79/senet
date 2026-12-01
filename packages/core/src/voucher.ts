@@ -4,11 +4,12 @@ import {
   Keypair,
   nativeToScVal,
   scValToNative,
+  StrKey,
   xdr,
 } from '@stellar/stellar-sdk';
 import type { VoucherConfig } from './config.js';
 import { CONTRACT_MAX_AMOUNT_STROOPS } from './constants.js';
-import { AmountWindowError, VoucherFormatError } from './errors.js';
+import { AmountWindowError, RecipientAddressError, VoucherFormatError } from './errors.js';
 import { assertAddressV2, assertDeadlinesAligned } from './invariants.js';
 
 /** The contract function that a voucher authorizes. */
@@ -76,6 +77,26 @@ export function assertAmount(amount: bigint): bigint {
   return amount;
 }
 
+/** The muxed address kinds, by the first character of the address. */
+const MUXED_KINDS: Readonly<Record<string, string>> = {
+  M: 'a muxed account address',
+  W: 'a muxed contract address',
+};
+
+/**
+ * Refuse an address that cannot receive the funds.
+ *
+ * SDK 16 has no validator for a `W` address, so the first character names the
+ * kind of a refused address. The check that accepts an address is the full
+ * strkey check, so a wrong name can only reach a refusal.
+ */
+export function assertRecipient(address: string): string {
+  if (StrKey.isValidEd25519PublicKey(address) || StrKey.isValidContract(address)) {
+    return address;
+  }
+  throw new RecipientAddressError(address, MUXED_KINDS[address.charAt(0)] ?? 'a malformed address');
+}
+
 /** The arguments of a `redeem` call, in declaration order. */
 export function redeemArgs(voucher: Voucher, recipient: string): xdr.ScVal[] {
   return [
@@ -83,7 +104,7 @@ export function redeemArgs(voucher: Voucher, recipient: string): xdr.ScVal[] {
     nativeToScVal(voucher.amount, { type: 'i128' }),
     nativeToScVal(voucher.voucherId, { type: 'u64' }),
     nativeToScVal(voucher.expireAt, { type: 'u32' }),
-    new Address(recipient).toScVal(),
+    new Address(assertRecipient(recipient)).toScVal(),
   ];
 }
 

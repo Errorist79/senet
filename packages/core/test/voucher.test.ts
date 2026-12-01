@@ -6,6 +6,7 @@ import {
   CONTRACT_MAX_AMOUNT_STROOPS,
   CredentialTypeError,
   DeadlineMismatchError,
+  RecipientAddressError,
   TESTNET_CONFIG,
   VoucherFormatError,
   buildVoucherEntry,
@@ -17,6 +18,7 @@ import {
   signVoucher,
 } from '../src/index.js';
 import type { SignEntry, VoucherConfig } from '../src/index.js';
+import { MUXED_ACCOUNT, MUXED_CONTRACT } from './addresses.js';
 import { credentialsFor, readReferenceEntry } from './reference.js';
 
 const reference = readReferenceEntry();
@@ -51,6 +53,30 @@ test('redeem takes five arguments and the recipient is the last', () => {
   assert.equal(args.length, 5);
   assert.equal(Address.fromScVal(args[0] ?? xdr.ScVal.scvVoid()).toString(), voucher.payer);
   assert.equal(Address.fromScVal(args[4] ?? xdr.ScVal.scvVoid()).toString(), recipient);
+});
+
+test('redeem takes a contract as the recipient', () => {
+  const args = redeemArgs(voucher, config.contractId);
+  assert.equal(Address.fromScVal(args[4] ?? xdr.ScVal.scvVoid()).toString(), config.contractId);
+});
+
+test('redeem refuses a recipient that cannot hold a balance, and names its kind', () => {
+  const refused: readonly [string, string][] = [
+    [MUXED_CONTRACT, 'a muxed contract address'],
+    [MUXED_ACCOUNT, 'a muxed account address'],
+    ['GABC', 'a malformed address'],
+  ];
+  for (const [address, kind] of refused) {
+    assert.throws(
+      () => redeemArgs(voucher, address),
+      (error: unknown) => {
+        assert.ok(error instanceof RecipientAddressError);
+        assert.equal(error.address, address);
+        assert.equal(error.kind, kind);
+        return true;
+      },
+    );
+  }
 });
 
 test('the signed arguments leave the recipient out', () => {

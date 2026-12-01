@@ -1,5 +1,5 @@
 import { Operation, xdr } from '@stellar/stellar-sdk';
-import { transferInvocation } from '@senet/core';
+import { VoucherError, transferInvocation } from '@senet/core';
 import type { SubmitResult } from '../feepayer.js';
 import type { RouteContext } from './router.js';
 import { badRequest, requireString } from './transport.js';
@@ -51,13 +51,16 @@ export async function payRoute(
   }
 
   // The service builds what the description means, and compares it against
-  // what the caller signed. The caller's own invocation is never used.
-  const wanted = transferInvocation(context.config.voucher, {
-    from,
-    to,
-    amount,
-    expireAt: 0,
-  });
+  // what the caller signed. The caller's own invocation is never used. A
+  // destination that cannot receive the funds is the caller's fault, and its
+  // name is the code that the caller branches on.
+  let wanted: xdr.SorobanAuthorizedInvocation;
+  try {
+    wanted = transferInvocation(context.config.voucher, { from, to, amount, expireAt: 0 });
+  } catch (caught) {
+    if (caught instanceof VoucherError) throw badRequest(caught.name, caught.message);
+    throw caught;
+  }
   if (!entry.rootInvocation().toXDR().equals(wanted.toXDR())) {
     throw badRequest(
       'ENTRY_MISMATCH',
