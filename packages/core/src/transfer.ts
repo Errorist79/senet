@@ -10,12 +10,12 @@ import type { VoucherConfig } from './config.js';
  * the other direction: a payee presents a request, and the payer's account
  * pays it directly. The two share a signer and a fee-payer and nothing else.
  *
- * The transfer is a call on the native asset contract. The payer's account
- * authorizes it, the passkey signs the authorization, and the fee-payer holds
- * the transaction that carries it.
+ * The transfer is a call on the asset contract of the configuration. The
+ * payer's account authorizes it, the passkey signs the authorization, and the
+ * fee-payer holds the transaction that carries it.
  */
 
-/** The function that moves a balance on the native asset contract. */
+/** The function that moves a balance on an asset contract. */
 const TRANSFER_FUNCTION = 'transfer';
 
 /** One payment, as the payer authorizes it. */

@@ -131,15 +131,25 @@ export const MAX_PASSKEY_REQUEST_FEE_STROOPS = 37_000_000n;
 export const MAX_DEPLOY_FEE_STROOPS = 42_000_000n;
 
 /**
+ * The minimum balance of a channel account, in stroops.
+ *
+ * The network asks two base reserves of an account with no subentries. The
+ * testnet base reserve was 5,000,000 stroops on 2 December 2026, and the
+ * channel accounts held no subentries.
+ */
+export const CHANNEL_RESERVE_STROOPS = 10_000_000n;
+
+/**
  * The balance below which the service treats a channel account as spent, in
  * stroops.
  *
- * An account must hold its base reserve and the whole declared fee before
- * validation. This floor exceeds the redemption fee ceiling. The service
- * reports each channel below this floor. It rejects submission when every
- * channel has a known balance below the floor.
+ * An account must hold its minimum balance and the whole declared fee before
+ * validation. So this floor exceeds the largest fee ceiling, the deployment
+ * ceiling, plus the minimum balance. The service reports each channel below
+ * this floor. It rejects submission when every channel has a known balance
+ * below the floor.
  */
-export const MIN_CHANNEL_BALANCE_STROOPS = 50_000_000n;
+export const MIN_CHANNEL_BALANCE_STROOPS = 60_000_000n;
 
 /** How long the service reuses a channel balance reading, in milliseconds. */
 export const BALANCE_CACHE_MS = 60_000;

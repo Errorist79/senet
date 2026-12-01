@@ -158,7 +158,9 @@ The rent rate grows with the live state size of testnet.
 On 4 October 2026 it was 5,403 stroops per KB. On 1 December 2026 it was 2,068, and on 2 December 2026 it was 2,069.
 The network setting `rentFee1KbSorobanStateSizeHigh` is 10,000.
 
-All three ceilings stay below the channel floor of 50,000,000 stroops.
+The channel floor is 60,000,000 stroops.
+It holds the largest ceiling, 42,000,000, plus the minimum balance of a channel account, 10,000,000.
+So a channel at the floor can pay a whole ceiling and keep its minimum balance.
 
 The deployment ceiling comes from two deployments of the current wallet code on 2 December 2026, at 2,069 stroops per KB.
 The larger one declared 7,848,121 stroops, and the other declared 7,204,493.

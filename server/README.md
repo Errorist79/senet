@@ -117,14 +117,14 @@ careless retry could send one voucher twice.
   would otherwise turn one request into a large charge against a channel.
 - The deploy route accepts only a deployment of the current passkey wallet
   code, the code of `passkey-kit` 0.20.1, and it refuses older wallet code.
-- `src/constants.ts` derives the ceilings of key and passkey requests from
-  measurements. It says why the deployment ceiling has no measurement of the
-  current wallet code yet. A USDC request gets the same ceiling as an XLM
-  request of its kind, and `src/constants.ts` says why.
-- A channel that falls under 50,000,000 stroops counts as spent. The service
-  answers `FEE_PAYER_UNDERFUNDED` when every channel falls under that floor.
-  The network would otherwise refuse the transaction for a reason that the
-  caller cannot read.
+- `src/constants.ts` derives the ceilings of key requests, passkey requests
+  and deployments from measurements. A USDC request gets the same ceiling as
+  an XLM request of its kind, and `src/constants.ts` says why.
+- A channel that falls under 60,000,000 stroops counts as spent. That floor
+  holds the deployment ceiling plus the minimum balance of the account. The
+  service answers `FEE_PAYER_UNDERFUNDED` when every channel falls under that
+  floor. The network would otherwise refuse the transaction for a reason that
+  the caller cannot read.
 - `lowChannels()` names the channels under the floor, so an operator sees the
   problem before the service cannot pay.
 

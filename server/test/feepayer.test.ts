@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Address, Keypair, Networks, StrKey, xdr } from '@stellar/stellar-sdk';
 import {
+  CHANNEL_RESERVE_STROOPS,
   INCLUSION_FEE_STROOPS,
   MAX_ATTEMPTS,
   MAX_DEPLOY_FEE_STROOPS,
@@ -151,8 +152,9 @@ function derived(bid: bigint, measuredRate: number): number {
 }
 
 test('every ceiling covers its measured request at the highest rent rate, below the channel floor', () => {
-  // A ceiling under the cost of a request refuses that request. A ceiling at
-  // or above the floor would let one request empty a channel account.
+  // A ceiling under the cost of a request refuses that request. A channel at
+  // the floor must keep its minimum balance after it pays a whole ceiling.
+  // Otherwise the network refuses the transaction before it runs.
   for (const [ceiling, bid, rate] of [
     [MAX_REDEEM_FEE_STROOPS, MEASURED_REDEEM_BID_STROOPS, RENT_RATE_4_OCTOBER_2026],
     [MAX_REDEEM_FEE_STROOPS, MEASURED_FIRST_USDC_REDEEM_BID_STROOPS, RENT_RATE_1_DECEMBER_2026],
@@ -165,7 +167,7 @@ test('every ceiling covers its measured request at the highest rent rate, below 
     [MAX_DEPLOY_FEE_STROOPS, MEASURED_SECOND_DEPLOY_BID_STROOPS, RENT_RATE_2_DECEMBER_2026],
   ] as const) {
     assert.ok(Number(ceiling) > derived(bid, rate), `${ceiling} does not cover ${bid} at ${rate}`);
-    assert.ok(ceiling < MIN_CHANNEL_BALANCE_STROOPS);
+    assert.ok(ceiling + CHANNEL_RESERVE_STROOPS <= MIN_CHANNEL_BALANCE_STROOPS);
   }
 });
 

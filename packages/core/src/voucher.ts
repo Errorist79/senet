@@ -31,7 +31,7 @@ const SIGNED_REDEEM_ARG_COUNT = 3;
 export interface Voucher {
   /** The account that holds the funds and signs the entry. */
   readonly payer: string;
-  /** Stroops of the configured token. */
+  /** The amount in the smallest unit of the asset that the contract moves. */
   readonly amount: bigint;
   /** The identifier that a merchant reads back from the redeem event. */
   readonly voucherId: bigint;
