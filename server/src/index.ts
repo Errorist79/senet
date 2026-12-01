@@ -10,6 +10,7 @@ export * from './outcomes.js';
 export * from './horizon.js';
 export * from './balance.js';
 export * from './channels.js';
+export * from './sdk.js';
 export * from './limits.js';
 export * from './events.js';
 export * from './redemptions.js';

@@ -29,9 +29,11 @@
  * of status 78 stops the merchant feed until a person acts.
  */
 import { rpc } from '@stellar/stellar-sdk';
+import { assertSdkVersion } from '@senet/core';
 import {
   EXIT_CURSOR_AGED_OUT,
   findAgedOut,
+  installedSdkVersion,
   isLoopbackUrl,
   loadEnvFile,
   postToWebhook,
@@ -43,6 +45,9 @@ import {
 import type { RunOutcome, RunUntil } from '../src/index.js';
 
 async function main(): Promise<void> {
+  // A release that cannot read the network stops here, before it reads a
+  // ledger. A restart loop then names the version, and not a decoder fault.
+  assertSdkVersion(installedSdkVersion());
   loadEnvFile();
   const config = readConfig();
   const listener = readListenerConfig();

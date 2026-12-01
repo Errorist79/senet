@@ -8,10 +8,12 @@
  */
 import { createServer } from 'node:http';
 import { rpc } from '@stellar/stellar-sdk';
+import { assertSdkVersion } from '@senet/core';
 import {
   FeePayer,
   MIN_CHANNEL_BALANCE_STROOPS,
   createApiHandler,
+  installedSdkVersion,
   loadEnvFile,
   readConfig,
 } from '../src/index.js';
@@ -23,6 +25,9 @@ const DEFAULT_PORT = 8791;
 const DEFAULT_HOST = '127.0.0.1';
 
 async function main(): Promise<void> {
+  // A release that cannot read the network stops here, at start, and not at
+  // the first request that reads a ledger.
+  assertSdkVersion(installedSdkVersion());
   loadEnvFile();
   const config = readConfig();
   const port = Number(process.env['API_PORT'] ?? DEFAULT_PORT);
