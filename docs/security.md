@@ -175,6 +175,20 @@ The ed25519 row ran through the evidence script, which bids 200,000 stroops for 
 The other rows ran through a copy of the service with raised ceilings, against the live network.
 The passkey requests ran in Chrome with a virtual authenticator, which signs a smaller assertion than a phone.
 
+The USDC requests below ran on 1 December 2026, on protocol 30, at 2,068 stroops per KB.
+Both ran through the evidence script with an ed25519 payer and a `G` recipient that holds a USDC trustline.
+
+| Request | Transaction archive | Declared fee | Charged fee | Rent within charged fee |
+|---|---|---:|---:|---:|
+| First USDC redemption on the contract | [usdc-1a-success](../scripts/out/usdc-evidence/usdc-1a-success.json) | 254,650 | 210,324 | 195,601 |
+| USDC void | [usdc-8-void-success](../scripts/out/usdc-evidence/usdc-8-void-success.json) | 28,027 | 12,843 | 1,317 |
+
+The declared fee is the resource fee plus the service bid of 10,000.
+The first redemption pays rent for a new entry: the USDC balance of the voucher contract, which the funds pass through.
+Later redemptions find that entry in place, as the void shows.
+Both fit the ceiling of 1,300,000 for a key payer.
+The passkey payer and a `C` recipient with no USDC balance have no measurement yet.
+
 ## Evidence limits
 
 Contract tests exercise real ed25519 signatures for the signature and nonce cases named above.
