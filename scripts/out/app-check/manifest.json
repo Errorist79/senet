@@ -1,7 +1,7 @@
 {
   "network": "Test SDF Network ; September 2015",
   "contractId": "CADGZVNCAFRHJ44P33RODTVXGXCX5EMVCYFHYFMGWNFYVILC556XGWBY",
-  "producedAt": "2026-12-01T21:13:09.797Z",
+  "producedAt": "2026-12-01T21:25:11.383Z",
   "rows": [
     {
       "name": "app-account-36e30977d043",
@@ -22,27 +22,37 @@
     {
       "name": "app-merchant-16000081122803736335",
       "hash": "998f3aa11f902a505ffa2441eaa2bb58a87c2c2dab14f09887c682b21f37857b",
-      "note": "The application built the transaction in a browser and submitted it through the fee-payer service. The merchant screen showed the result.",
+      "note": "The app-check tool built the transaction in a browser and submitted it through the fee-payer service on the host channel accounts. A virtual authenticator signed it, for a local origin.",
       "producer": "browser",
       "screen": "merchant",
       "contractId": "CADGZVNCAFRHJ44P33RODTVXGXCX5EMVCYFHYFMGWNFYVILC556XGWBY",
       "shown": {
         "title": "Paid",
         "advice": "The ledger holds the payment. Give the goods to the payer.",
-        "values": {}
+        "values": {
+          "Amount": "0.1000000 XLM",
+          "Ledger": "6027165",
+          "Fee charged": "0.0015875 XLM",
+          "Recipient": "GCAJ2M3TN466PRW4ES2OBPYT75YIVJF635KE62DPFN7JEVJWBSI7D5A4"
+        }
       }
     },
     {
       "name": "app-merchant-1631997244586551156",
       "hash": "a78d10653cf8619a07a7ec032d1b1712f805286287c26c258cbc23720ffbcec2",
-      "note": "The application built the transaction in a browser and submitted it through the fee-payer service. The merchant screen showed the result.",
+      "note": "The app-check tool built the transaction in a browser and submitted it through the fee-payer service on the host channel accounts. A virtual authenticator signed it, for a local origin. The wallet held USDC and no XLM.",
       "producer": "browser",
       "screen": "merchant",
       "contractId": "CA4DG62YVXYBUMBVGX4D3VTDHLEIPXWA4TLWYKLOVWGTBGO53NPEMLXE",
       "shown": {
         "title": "Paid",
         "advice": "The ledger holds the payment. Give the goods to the payer.",
-        "values": {}
+        "values": {
+          "Amount": "0.1000000 USDC",
+          "Ledger": "6027170",
+          "Fee charged": "0.0016234 XLM",
+          "Recipient": "GA5TP2EJO2KNX4IU3ETPZP7QCAGRFS62DNDYKV7IUNWJNCKQ5G4HHZVI"
+        }
       }
     },
     {

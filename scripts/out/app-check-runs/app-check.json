@@ -1,0 +1,71 @@
+{
+  "ranAt": "2026-12-01T21:11:12.842Z",
+  "origin": "http://localhost:44055",
+  "network": "Test SDF Network ; September 2015",
+  "asset": "XLM",
+  "contractId": "CADGZVNCAFRHJ44P33RODTVXGXCX5EMVCYFHYFMGWNFYVILC556XGWBY",
+  "serviceWorkerActive": true,
+  "account": "CCFCCW43JJP2HCXIJRRWVBCQ67P3Y3D7TYOFI7GXYXN5KHGTEFO5W4J5",
+  "recipient": "GCAJ2M3TN466PRW4ES2OBPYT75YIVJF635KE62DPFN7JEVJWBSI7D5A4",
+  "voucherId": "16000081122803736335",
+  "amount": "1000000",
+  "deployment": {
+    "outcome": "SUCCESS",
+    "hash": "b545f14277c362881cf47ad86503418386d7976d5ab527ce43870a264bbf01d2",
+    "declaredFeeStroops": "7848121",
+    "feeChargedStroops": "6813571",
+    "refusal": null
+  },
+  "funding": null,
+  "redemption": {
+    "outcome": "SUCCESS",
+    "hash": "998f3aa11f902a505ffa2441eaa2bb58a87c2c2dab14f09887c682b21f37857b",
+    "declaredFeeStroops": "31015",
+    "feeChargedStroops": "15875",
+    "refusal": null,
+    "asset": "XLM"
+  },
+  "screens": {
+    "account": {
+      "title": "Your account",
+      "advice": "The passkey stays in this device. There is no seed phrase.",
+      "values": {
+        "Address": "CCFCCW43JJP2HCXIJRRWVBCQ67P3Y3D7TYOFI7GXYXN5KHGTEFO5W4J5",
+        "Created by": "b545f14277c362881cf47ad86503418386d7976d5ab527ce43870a264bbf01d2",
+        "XLM balance": "reading",
+        "USDC balance": "reading"
+      }
+    },
+    "minted": {
+      "title": "0.1000000 XLM",
+      "advice": "Show this to the merchant. It works with no network.",
+      "values": {
+        "Voucher": "16000081122803736335"
+      }
+    },
+    "offered": {
+      "title": "0.1000000 XLM",
+      "advice": "about 15 minutes left",
+      "values": {
+        "Payer": "CCFCCW43JJP2HCXIJRRWVBCQ67P3Y3D7TYOFI7GXYXN5KHGTEFO5W4J5",
+        "Voucher": "16000081122803736335"
+      }
+    },
+    "merchant": {
+      "title": "Paid",
+      "advice": "The ledger holds the payment. Give the goods to the payer.",
+      "values": {
+        "Outcome": "SUCCESS",
+        "Amount": "0.1000000 XLM",
+        "Contract": "CADGZVNCAFRHJ44P33RODTVXGXCX5EMVCYFHYFMGWNFYVILC556XGWBY",
+        "Voucher": "16000081122803736335",
+        "Payer": "CCFCCW43JJP2HCXIJRRWVBCQ67P3Y3D7TYOFI7GXYXN5KHGTEFO5W4J5",
+        "Recipient": "GCAJ2M3TN466PRW4ES2OBPYT75YIVJF635KE62DPFN7JEVJWBSI7D5A4",
+        "Transaction": "998f3aa11f902a505ffa2441eaa2bb58a87c2c2dab14f09887c682b21f37857b",
+        "Ledger": "6027165",
+        "Fee charged": "0.0015875 XLM"
+      }
+    }
+  },
+  "signedBy": "a virtual authenticator, which signs a smaller assertion than a phone"
+}
