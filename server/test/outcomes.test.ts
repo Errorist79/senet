@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { Address, Keypair, Networks, xdr } from '@stellar/stellar-sdk';
-import { TESTNET_USDC_CONFIG, nativeTokenId } from 'senet';
+import { Address, Keypair, Networks, nativeToScVal, xdr } from '@stellar/stellar-sdk';
+import { TESTNET_CONFIGS, TESTNET_USDC_CONFIG, nativeTokenId } from 'senet';
 import {
   OUTCOMES,
   classify,
@@ -215,28 +215,141 @@ test('the same code from a contract that is not a token is a contract rejection'
   assert.equal(classifyHostErrors(fromVoucher, TO_RECIPIENT)?.outcome, 'CONTRACT_REJECTED');
 });
 
-test('the reader takes the account out of the data of a trustline error event', () => {
-  // The host writes the data of an error event as the message and then the
-  // arguments. The asset contract passes the account as the one argument.
-  const event = new xdr.DiagnosticEvent({
+/**
+ * One diagnostic error event, as the host writes it.
+ *
+ * The data of an error event is the message, or a list of the message and the
+ * arguments of the error.
+ */
+function errorEvent(contractId: string | null, code: number, data: xdr.ScVal): xdr.DiagnosticEvent {
+  return new xdr.DiagnosticEvent({
     inSuccessfulContractCall: false,
     event: new xdr.ContractEvent({
       ext: new xdr.ExtensionPoint(0),
-      contractId: null,
+      contractId: contractId === null ? null : new Address(contractId).toScAddress().contractId(),
       type: xdr.ContractEventType.diagnostic(),
       body: new xdr.ContractEventBody(
         0,
         new xdr.ContractEventV0({
-          topics: [xdr.ScVal.scvSymbol('error'), xdr.ScVal.scvError(xdr.ScError.sceContract(13))],
-          data: xdr.ScVal.scvVec([
-            xdr.ScVal.scvString('trustline entry is missing for account'),
-            new Address(RECIPIENT).toScVal(),
-          ]),
+          topics: [xdr.ScVal.scvSymbol('error'), xdr.ScVal.scvError(xdr.ScError.sceContract(code))],
+          data,
         }),
       ),
     }),
   });
+}
+
+test('the reader takes the account out of the data of a trustline error event', () => {
+  // The host writes the data of an error event as the message and then the
+  // arguments. The asset contract passes the account as the one argument.
+  const event = errorEvent(
+    null,
+    13,
+    xdr.ScVal.scvVec([
+      xdr.ScVal.scvString('trustline entry is missing for account'),
+      new Address(RECIPIENT).toScVal(),
+    ]),
+  );
   assert.deepEqual(hostErrors([event]), [
     { type: 'sceContract', code: 13, contractId: null, addresses: [RECIPIENT] },
   ]);
 });
+
+/*
+ * A voucher above the balance of a passkey payer.
+ *
+ * A passkey account keeps its balance inside the asset contract. Release
+ * v30.0.1 of `rs-soroban-env` refuses a short balance there in
+ * `soroban-env-host/src/builtin_contracts/stellar_asset_contract/balance.rs`,
+ * lines 180 to 206. It raises `BalanceError`, code 10, with one of two
+ * messages. The path is the same for the native asset and for a classic asset.
+ */
+const PASSKEY_PAYER = Address.contract(Buffer.alloc(32, 7)).toString();
+const VOUCHER_UNITS = 5_000_000n;
+const TO_RECIPIENT_OF_ANY: TransferContext = {
+  tokenIds: TESTNET_CONFIGS.map((one) => one.tokenId),
+  recipient: RECIPIENT,
+};
+
+/** The two refusals of a contract balance: one that holds too little, and one that holds nothing. */
+const SHORT_BALANCES: readonly { readonly message: string; readonly args: readonly xdr.ScVal[] }[] = [
+  {
+    message: 'balance is not sufficient to spend',
+    args: [
+      nativeToScVal({
+        amount: nativeToScVal(VOUCHER_UNITS - 1n, { type: 'i128' }),
+        authorized: nativeToScVal(true),
+        clawback: nativeToScVal(false),
+      }),
+      nativeToScVal(VOUCHER_UNITS, { type: 'i128' }),
+    ],
+  },
+  {
+    message: 'zero balance is not sufficient to spend',
+    args: [nativeToScVal(VOUCHER_UNITS, { type: 'i128' })],
+  },
+];
+
+/**
+ * The events of one short balance, in the order that the host raises them.
+ *
+ * The asset contract refuses first. The voucher contract then reports the
+ * failed call, and it escalates the same code.
+ */
+function shortBalanceEvents(
+  tokenId: string,
+  contractId: string,
+  refusal: (typeof SHORT_BALANCES)[number],
+): xdr.DiagnosticEvent[] {
+  return [
+    errorEvent(tokenId, 10, xdr.ScVal.scvVec([xdr.ScVal.scvString(refusal.message), ...refusal.args])),
+    errorEvent(
+      contractId,
+      10,
+      xdr.ScVal.scvVec([
+        xdr.ScVal.scvString('contract call failed'),
+        xdr.ScVal.scvSymbol('transfer'),
+        xdr.ScVal.scvVec([
+          new Address(PASSKEY_PAYER).toScVal(),
+          new Address(RECIPIENT).toScVal(),
+          nativeToScVal(VOUCHER_UNITS, { type: 'i128' }),
+        ]),
+      ]),
+    ),
+    errorEvent(
+      contractId,
+      10,
+      xdr.ScVal.scvString('escalating error to VM trap from failed host function call: call'),
+    ),
+  ];
+}
+
+/** The error message of a simulation that meets a short balance, in the form that the host writes. */
+function shortBalanceText(tokenId: string, message: string): string {
+  return (
+    'HostError: Error(Contract, #10)\n\nEvent log (newest first):\n' +
+    `   0: [Failed Diagnostic Event (not emitted)] contract:${tokenId}, ` +
+    `topics:[error, Error(Contract, #10)], data:["${message}", ${VOUCHER_UNITS}]`
+  );
+}
+
+for (const voucherConfig of TESTNET_CONFIGS) {
+  const asset = voucherConfig.assetCode;
+  for (const refusal of SHORT_BALANCES) {
+    const text = shortBalanceText(voucherConfig.tokenId, refusal.message);
+
+    test(`a short ${asset} balance of a passkey payer is PAYER_INSUFFICIENT_BALANCE (${refusal.message})`, () => {
+      const events = shortBalanceEvents(voucherConfig.tokenId, voucherConfig.contractId, refusal);
+      const got = classify(text, events, TO_RECIPIENT_OF_ANY);
+      assert.equal(got.outcome, 'PAYER_INSUFFICIENT_BALANCE');
+      assert.equal(got.contractErrorCode, 10);
+      assert.equal(got.errorOrigin, voucherConfig.tokenId);
+    });
+
+    test(`the message names a short ${asset} balance when no event arrives (${refusal.message})`, () => {
+      const got = classify(text, null, TO_RECIPIENT_OF_ANY);
+      assert.equal(got.outcome, 'PAYER_INSUFFICIENT_BALANCE');
+      assert.equal(got.contractErrorCode, 10);
+    });
+  }
+}

@@ -245,14 +245,17 @@ export function startMerchantScreen(): ScreenHooks {
 
   /** Show the voucher, and offer to take it. */
   function offer(held: Held): void {
+    // The button names the asset and the amount too, so the press that
+    // submits says what it takes.
+    const worth = assetAmount(held.voucher.amount.toString(), held.assetCode);
     const box = make('div', 'result result-wait');
     box.append(
-      make('h2', 'result-title', assetAmount(held.voucher.amount.toString(), held.assetCode)),
+      make('h2', 'result-title', worth),
       make('p', 'result-advice', lifeLeft(held.remaining, LEDGER_MEAN_CLOSE_SECONDS)),
       detail('Payer', short(held.voucher.payer), held.voucher.payer),
       detail('Voucher', held.voucher.voucherId.toString()),
     );
-    const take = make('button', 'submit', 'Take the payment');
+    const take = make('button', 'submit', `Take ${worth}`);
     if (take instanceof HTMLButtonElement) {
       take.type = 'button';
       take.addEventListener('click', () => {

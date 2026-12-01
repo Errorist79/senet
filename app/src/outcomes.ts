@@ -37,11 +37,6 @@ const TEXTS: Readonly<Record<string, OutcomeText>> = {
     title: 'Wrong signature',
     advice: 'The signature does not match the payer. Do not accept this voucher.',
   },
-  PAYER_INSUFFICIENT_BALANCE: {
-    tone: 'bad',
-    title: 'Payer is short',
-    advice: 'The payer does not hold the amount. Ask for another way to pay.',
-  },
   CONTRACT_REJECTED: {
     tone: 'bad',
     title: 'Refused on chain',
@@ -85,17 +80,30 @@ const TEXTS: Readonly<Record<string, OutcomeText>> = {
 };
 
 /**
- * The two refusals about the account that receives the funds.
+ * The refusals whose advice names the asset of the voucher.
  *
- * The service sends each one in two forms. A 400 code comes when its trustline
- * read refuses the account. An outcome comes when the simulation refuses it,
- * after that read could not run. Neither form submits a transaction. The
- * voucher therefore stays unspent, and the merchant can fix the account and
- * take the same code again. One text serves both forms.
+ * None of them spends the voucher, so the same code works again once the
+ * cause is gone.
+ *
+ * - `PAYER_INSUFFICIENT_BALANCE` comes when the asset contract refuses the
+ *   transfer, because the payer holds less than the voucher moves. The
+ *   simulation meets it first, and the service then submits nothing.
+ * - The two refusals about the account that receives the funds come in two
+ *   forms. A 400 code comes when the trustline read of the service refuses
+ *   the account. An outcome comes when the simulation refuses it, after that
+ *   read could not run. Neither form submits a transaction. One text serves
+ *   both forms.
  */
-const ACCOUNT_REFUSALS: Readonly<
+const ASSET_REFUSALS: Readonly<
   Record<string, { readonly title: string; readonly advice: (assetCode: string) => string }>
 > = {
+  PAYER_INSUFFICIENT_BALANCE: {
+    title: 'Payer is short',
+    advice: (asset) =>
+      `The account of the payer holds less ${asset} than this voucher moves. ` +
+      'The voucher stays unspent. ' +
+      `Ask the payer to add ${asset} and show the code again, or to pay another way.`,
+  },
   RECIPIENT_NO_TRUSTLINE: {
     title: 'No trustline',
     advice: (asset) =>
@@ -116,12 +124,12 @@ const ACCOUNT_REFUSALS: Readonly<
  * The text for one outcome, and a safe text for a name that this build lacks.
  *
  * `assetCode` names the asset that the voucher moves, which the refusals about
- * a trustline need.
+ * a balance or a trustline need.
  */
 export function outcomeText(outcome: string, assetCode: string): OutcomeText {
   const fixed = TEXTS[outcome];
   if (fixed !== undefined) return fixed;
-  const refusal = ACCOUNT_REFUSALS[outcome];
+  const refusal = ASSET_REFUSALS[outcome];
   if (refusal !== undefined) {
     return { tone: 'bad', title: refusal.title, advice: refusal.advice(assetCode) };
   }
@@ -134,5 +142,5 @@ export function outcomeText(outcome: string, assetCode: string): OutcomeText {
 
 /** The advice for one service refusal, or `null` when the service's message is enough. */
 export function refusalAdvice(code: string, assetCode: string): string | null {
-  return ACCOUNT_REFUSALS[code]?.advice(assetCode) ?? null;
+  return ASSET_REFUSALS[code]?.advice(assetCode) ?? null;
 }

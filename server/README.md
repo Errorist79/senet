@@ -38,7 +38,7 @@ never on the text beside it.
 | `NONCE_CONSUMED` | the voucher was already spent, and nothing repairs it |
 | `AUTH_EXPIRED` | the signature passed its deadline, and a new signature repairs it |
 | `BAD_SIGNATURE` | the signature does not match the payer |
-| `PAYER_INSUFFICIENT_BALANCE` | the token contract refused with its balance error, for a short balance |
+| `PAYER_INSUFFICIENT_BALANCE` | the token contract refused with its balance error, because the payer holds less than the voucher moves. The simulation finds it, so the service submits nothing |
 | `RECIPIENT_NO_TRUSTLINE` | the token contract refused, because the recipient holds no trustline for the asset |
 | `CONTRACT_REJECTED` | a contract other than a token refused, and the code comes with the outcome |
 | `APPLY_FAILED` | the ledger refused the transaction |
@@ -181,6 +181,12 @@ writes no file, and it can therefore never lose a key that a `.env` already
 holds. `CHANNEL_COUNT` sets the number of channel accounts, and the default is
 six.
 
+The tool and `POST /api/fund` wait in the same way. A Horizon reply of 404
+means that the account does not exist yet, and the wait continues. A reply of
+429 or 5xx, or a request that does not reach Horizon, gives no answer. The
+wait then asks again, and it reports the failure only when the last attempt
+also fails. Any other failure stops the wait at once.
+
 ## Routes
 
 The service answers under `/api/`. It listens on the loopback interface, and
@@ -193,6 +199,7 @@ the web server in front of it terminates TLS and proxies that prefix.
 | `GET /api/balance?address=&asset=` | one address's balance of `XLM` or `USDC` |
 | `GET /api/status` | the channel balances, the ones under the floor, and the limits of each contract |
 | `POST /api/redeem` | one redeem, with `entryXdr` and `recipient` |
+| `POST /api/payee-request` | one signed SEP-7 `pay` request, with `destination`, `assetCode`, `amount` and an optional `msg` |
 | `POST /api/pay` | one payment that a passkey authorized |
 | `POST /api/deploy` | one passkey account deployment, with `hostFunction` and `auth` from the carrier transaction of the kit. It answers the address that the deployment creates. |
 | `GET /api/redemption?voucherId=&txHash=` | the stored redemption of one voucher in one transaction |
@@ -234,6 +241,14 @@ asset, so the request names no asset either. The reply adds `contractId`,
 service builds the transfer of that asset from the description, and refuses an
 entry that authorizes anything else. The reply adds `from`, `to`, `assetCode`
 and `amount` to the outcome.
+
+`POST /api/payee-request` takes `destination`, `assetCode` (`XLM` or `USDC`),
+`amount` as decimal text, and an optional `msg`. It answers `{ uri,
+originDomain }`. A USDC request carries `asset_code=USDC` and the
+`asset_issuer` of the accepted USDC contract. An XLM request carries neither,
+because SEP-7 reads a request without them as XLM. An unknown asset gets
+`UNKNOWN_ASSET`. A bad amount gets `AmountFormatError`, and a zero amount gets
+`UriFormatError`.
 
 A failure always takes one shape, `{"error":{"code","message"}}`, and a client
 branches on the code. A refusal from the library carries the name of its own
@@ -297,15 +312,26 @@ authenticator that answers each passkey prompt. One run does these steps:
 2. It funds the account with the asset of the run.
 3. It mints one voucher of 0.1 on the payer screen.
 4. It pastes the code into the merchant screen and takes the payment.
+5. It reads the event of the payment, as the listener does. It sends the
+   message to the store of the service and to `WEBHOOK_URL`.
+6. It waits until the merchant screen confirms the payment from that event.
+
+To capture the webhook record of a run, do these steps:
+
+1. In a second terminal, start the receiver: `node scripts/webhook-receiver.mjs --dir out/webhook`.
+2. Run the check with `WEBHOOK_URL=http://127.0.0.1:8792/redemption`.
 
 ```
-ENV_FILE=/path/to/.env CHROME_PATH=/path/to/chrome \
+node scripts/webhook-receiver.mjs --dir out/webhook
+WEBHOOK_URL=http://127.0.0.1:8792/redemption ENV_FILE=/path/to/.env CHROME_PATH=/path/to/chrome \
   npm run app-check --workspace @senet/server -- --asset USDC out/app-check.json
 ```
 
 `--asset` takes `XLM` or `USDC`, and the default is `XLM`. A USDC run writes
 its record under a name with the asset in it, such as `out/app-check-usdc.json`.
 One path therefore holds both records, and neither run overwrites the other.
+The receiver names each capture after the asset and the voucher, such as
+`webhook-usdc-<voucher_id>.json`.
 
 The run reads these variables:
 
@@ -316,10 +342,71 @@ The run reads these variables:
 - `USDC_DISTRIBUTOR_SECRET` names a classic account that holds USDC, and only
   a USDC run reads it. The run sends 1 USDC from it to the new account through
   the USDC asset contract. It stops before any fee when the account holds less.
+- `WEBHOOK_URL` receives each message. The variable from the `.env` file
+  applies when the command line sets none.
 
 The record keeps the screens and the service replies. It keeps the hash, the
 declared fee and the charged fee of the deployment and of the redemption. Each
-fee is in stroops of XLM. The record also names the asset of the run.
+fee is in stroops of XLM. The record also names the asset of the run, the
+label of the button that took the payment, and the line that confirmed it.
+`delivery` counts the messages that both receivers took. A run that ends with
+no confirmation, or with a message that a receiver refused, exits with status 1.
+
+The listener of the run keeps its position in a temporary file. A deployed
+listener therefore keeps its own position.
+
+## The payer check
+
+`payer-check` creates and funds a passkey account in the asset of the run. It
+then mints one voucher of 0.1, draws its code and voids it.
+
+```
+ENV_FILE=/path/to/.env CHROME_PATH=/path/to/chrome \
+  npm run payer-check --workspace @senet/server -- --asset USDC out/payer-check.json
+```
+
+`--asset` and `USDC_DISTRIBUTOR_SECRET` work as they do for `app-check`. A
+USDC run puts the asset in the name of its record and of each picture, such as
+`payer-check-usdc.json` and `payer-3-void-usdc.png`. The record keeps the hash
+of the void and the service reply, with the declared fee and the charged fee.
+
+## The confirmation check
+
+`confirm-check` drives the merchant screen against a service that answers from
+a script. It proves three states: waiting, confirmed and late. It also proves
+these rules:
+
+- The offer and the button that takes the payment name the asset and the amount.
+- The confirmation names the asset of the event.
+- The screen confirms no event that differs in hash, voucher, payer, recipient,
+  amount, contract or asset.
+
+```
+CHROME_PATH=/path/to/chrome npm run confirm-check --workspace @senet/server -- --asset USDC
+```
+
+The check touches no network, so it writes no record. `app-check` captures a
+real confirmation and its webhook record.
+
+## The payment request check
+
+`pay-check` pays a payee-presented SEP-7 request in Chrome, with the same
+virtual authenticator. One run does these steps:
+
+1. It creates a passkey account, and funds it with the asset of the run.
+2. It signs a `pay` request for `MERCHANT_ADDRESS` in that asset.
+3. It pastes the request into the payee screen, which judges it.
+4. It pays the request, and the passkey authorizes the transfer.
+
+```
+ENV_FILE=/path/to/.env CHROME_PATH=/path/to/chrome \
+  npm run pay-check --workspace @senet/server -- --asset USDC out/pay-check.json
+```
+
+`--asset` and the record name follow the rules of `app-check`. A USDC run
+writes `out/pay-check-usdc.json`, and it reads the same variables. The record
+keeps the request, the asset, the hash, and the declared and charged fee of
+the payment in stroops of XLM.
 
 ## Measured behaviour
 

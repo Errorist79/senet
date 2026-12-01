@@ -35,6 +35,7 @@ import { FeePayer, createApiHandler, loadEnvFile, readConfig } from '../src/inde
 import { describeSymbol, writeSymbolVideo } from './fake-camera.js';
 import { readPanel } from './browser.js';
 import type { PanelText } from './browser.js';
+import { STEP_TIMEOUT_MS, required } from './check-run.js';
 import { serveBuiltApplication } from './serve-build.js';
 
 /** The amount of the voucher, in stroops. One tenth of an XLM. */
@@ -52,25 +53,14 @@ const LIFETIME_LEDGERS = LIFETIMES['15m'];
  */
 const TOO_SHORT_LEDGERS = MIN_REMAINING_LEDGERS - 1;
 
-/** How long the check waits for a step that reaches the network. */
-const STEP_TIMEOUT_MS = 150_000;
-
 const HERE = dirname(fileURLToPath(import.meta.url));
 const DIST = resolve(HERE, '..', '..', '..', 'app', 'dist');
-
-/** Read a variable that the check cannot run without. */
-function required(name: string): string {
-  const value = process.env[name];
-  if (value === undefined || value === '') {
-    throw new Error(`${name} is not set, and the check needs it`);
-  }
-  return value;
-}
 
 async function main(): Promise<void> {
   loadEnvFile();
   const config = readConfig();
-  // The application shows XLM vouchers only, so the check signs on the XLM contract.
+  // The check signs with an ed25519 payer key, and that account funds an XLM
+  // voucher. A USDC voucher needs a USDC balance there, which the check does not assume.
   const xlm = configForAsset(config.vouchers, XLM_CODE);
   const payerSecret = required('PAYER_SECRET');
   const merchant = required('MERCHANT_ADDRESS');

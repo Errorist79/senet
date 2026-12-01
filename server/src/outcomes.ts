@@ -71,6 +71,19 @@ export interface TransferContext {
 const SAC_BALANCE_ERROR = 10;
 const SAC_TRUSTLINE_MISSING_ERROR = 13;
 
+/**
+ * The messages that the asset contract writes beside `BalanceError` when the
+ * spender holds too little.
+ *
+ * Release v30.0.1 of `rs-soroban-env` writes them in
+ * `soroban-env-host/src/builtin_contracts/stellar_asset_contract/balance.rs`.
+ * A passkey account keeps its balance inside the asset contract, and a short
+ * balance there fails at lines 184 and 204. A classic account or trustline
+ * fails at lines 476 and 621.
+ */
+const SHORT_BALANCE_MESSAGE =
+  /balance is not sufficient to spend|resulting balance is not within the allowed range/;
+
 /** Read a message out of a caught value of unknown type. */
 export function errorText(caught: unknown): string {
   if (caught instanceof Error) return caught.message;
@@ -151,10 +164,12 @@ function eventAddresses(data: xdr.ScVal): string[] {
  * lines 565 to 580. The classifier names the refusal only when that account is
  * the recipient. A missing trustline of the payer stays `UNKNOWN`.
  *
- * `BalanceError` is the short balance of the payer. The contract also raises it
- * when a classic recipient would pass the limit of its trustline, and the
- * classifier does not tell the two apart. Only a recipient that lowered its
- * own limit below the default can meet that case.
+ * `BalanceError` is the short balance of the payer. A passkey payer meets it
+ * inside the asset contract, and that path is the same for the native asset
+ * and for a classic asset. Its event names no address. The contract also
+ * raises it when a classic recipient would pass the limit of its trustline,
+ * and the classifier does not tell the two apart. Only a recipient that
+ * lowered its own limit below the default can meet that case.
  */
 function tokenOutcome(origin: HostError, recipient: string | null): Outcome {
   if (origin.code === SAC_BALANCE_ERROR) return 'PAYER_INSUFFICIENT_BALANCE';
@@ -233,7 +248,7 @@ export function classify(
     }
     if (kind === 'Contract') {
       const contractErrorCode = Number(code.replace('#', ''));
-      const outcome: Outcome = /resulting balance is not within the allowed range/.test(text)
+      const outcome: Outcome = SHORT_BALANCE_MESSAGE.test(text)
         ? 'PAYER_INSUFFICIENT_BALANCE'
         : 'CONTRACT_REJECTED';
       return { outcome, contractErrorCode, errorOrigin: null };

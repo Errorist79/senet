@@ -15,8 +15,10 @@ lives in the service.
 - The payer screen, which mints an XLM or a USDC voucher with no network and
   draws its code.
 - The merchant screen, which scans a code or takes a pasted voucher, names the
-  account that receives the funds, and shows one typed outcome. It shows the
-  amount in the asset that the voucher's contract moves.
+  account that receives the funds, and shows one typed outcome. The offer and
+  the button that takes the payment name the amount and the asset that the
+  voucher's contract moves. The confirmation names the asset of the event that
+  the contract published.
 - The payee screen, which makes a payment request. It also reads a request
   from the camera or from pasted text, judges it, and pays it in XLM.
 
@@ -72,11 +74,12 @@ contract of each asset, so it needs no trustline. A row says `no USDC yet` when
 that asset contract holds no balance for the account. The balance read needs a
 network, and the mint does not.
 
-Each stored voucher records the contract that it authorizes and the code of
-its asset. A void reads the payload against that one contract, and it submits
-the entry to that contract. An earlier version of the application minted XLM
-vouchers only, and it stored no contract. The application reads such a
-voucher as an XLM voucher.
+Each stored voucher records its amount, the contract that it authorizes and
+the code of its asset. A void reads the payload against that one contract, and
+it submits the entry to that contract. The device keeps the vouchers under the
+key `senet.vouchers.v2`. An earlier version of the application wrote a voucher
+under `senet.vouchers` with another field for the amount, and could omit the
+contract. The application does not read such a voucher.
 
 The voucher list shows only the vouchers that the current account signed. The
 screen reads the payer from the signed entry of each payload. The device keeps
@@ -127,16 +130,18 @@ new sentence here.
 
 The service can also refuse a voucher before it submits, as a 400 code or as
 an outcome. The refusal screen shows the typed code and the service's message.
-For two codes the screen writes its own sentence in both forms, because the
-merchant must change the account:
+For three codes the screen writes its own sentence, which names the asset:
 
+- `PAYER_INSUFFICIENT_BALANCE`: the payer holds less of the asset than the
+  voucher moves. The asset contract refuses the transfer in the simulation,
+  and the service submits nothing.
 - `RECIPIENT_NO_TRUSTLINE`: the account that receives the funds has no
   trustline for the asset, such as USDC.
 - `RECIPIENT_TRUSTLINE_NOT_AUTHORIZED`: the trustline exists, and the issuer
   did not authorize it.
 
-Neither form submits a transaction, so the voucher stays unspent after either
-refusal.
+None of these refusals spends the voucher. The payer can add funds, or the
+merchant can change the account, and the same code works again.
 
 ## Offline
 

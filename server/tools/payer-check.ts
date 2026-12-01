@@ -3,31 +3,52 @@
  *
  * The check runs the whole payer path in one browser session, because a
  * passkey lives inside the authenticator that made it. It creates an account
- * and funds it. It then mints a voucher with the passkey, reads the code that
- * the screen drew, voids the voucher, and records the transaction.
+ * and funds it in the asset of the run. It then mints a voucher of that asset
+ * with the passkey and reads the code that the screen drew. Last, it voids the
+ * voucher and records the transaction and its fees.
  *
  * It also stands as the smoke driver: it loads the built application in a
  * browser and mints.
  *
  *   ENV_FILE=/path/to/.env CHROME_PATH=/path/to/chrome \
- *     npm run payer-check --workspace @senet/server -- out.json
+ *     npm run payer-check --workspace @senet/server -- [--asset XLM|USDC] [out.json]
+ *
+ * A run for USDC puts the asset in the name of its record and of each
+ * picture. One run therefore never overwrites the files of the other.
  */
 import { createServer } from 'node:http';
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { rpc } from '@stellar/stellar-sdk';
-import { XLM_CODE, configForAsset } from 'senet';
+import { configForAsset, parseAmount } from 'senet';
 import { launch } from 'puppeteer-core';
 import { FeePayer, createApiHandler, loadEnvFile, readConfig } from '../src/index.js';
 import { addPasskeyAuthenticator, readPanel } from './browser.js';
+import {
+  FUNDED_VOUCHERS,
+  STEP_TIMEOUT_MS,
+  VOUCHER_AMOUNT,
+  assetFile,
+  nextReply,
+  readArguments,
+  readSubmission,
+  recordPath,
+  required,
+} from './check-run.js';
+import { assertDistributorHolds, distributorFor, fundAccount } from './fund.js';
 import { serveBuiltApplication } from './serve-build.js';
 
-/** The amount that the check mints, in XLM, as a person types it. */
-const AMOUNT_XLM = '0.1';
+/** The record file of a run that names none, for the XLM run. */
+const DEFAULT_RECORD = 'payer-check.json';
 
-/** How long the check waits for a step that reaches the network. */
-const STEP_TIMEOUT_MS = 150_000;
+/** The pictures that the run takes, in the order that it takes them. */
+const PICTURES = {
+  account: 'payer-1-account.png',
+  code: 'payer-2-code.png',
+  codeLevelL: 'payer-2-code-level-l.png',
+  void: 'payer-3-void.png',
+} as const;
 
 /**
  * A phone viewport, in CSS pixels.
@@ -41,23 +62,21 @@ const PHONE_HEIGHT = 844;
 const HERE = dirname(fileURLToPath(import.meta.url));
 const DIST = resolve(HERE, '..', '..', '..', 'app', 'dist');
 
-/** Read a variable that the check cannot run without. */
-function required(name: string): string {
-  const value = process.env[name];
-  if (value === undefined || value === '') {
-    throw new Error(`${name} is not set, and the check needs it`);
-  }
-  return value;
-}
-
 async function main(): Promise<void> {
   loadEnvFile();
   const config = readConfig();
-  // The application mints XLM vouchers only, so the record names the XLM contract.
-  const xlm = configForAsset(config.vouchers, XLM_CODE);
+  const { assetCode, outPath: named } = readArguments(process.argv.slice(2));
+  const voucherConfig = configForAsset(config.vouchers, assetCode);
   const chromePath = required('CHROME_PATH');
-  const outPath = process.argv[2] ?? resolve(process.cwd(), 'payer-check.json');
+  const outPath = recordPath(named, DEFAULT_RECORD, voucherConfig.assetCode);
   const shots = process.env['SCREENSHOT_DIR'] ?? dirname(outPath);
+  /** The path of one picture, with the asset in its name for a run that is not XLM. */
+  const shot = (name: string): string => assetFile(join(shots, name), voucherConfig.assetCode);
+  const funding = parseAmount(VOUCHER_AMOUNT) * FUNDED_VOUCHERS;
+  const distributor = distributorFor(voucherConfig);
+  if (distributor !== null) {
+    await assertDistributorHolds(config.horizonUrl, voucherConfig, distributor, funding);
+  }
   if (!existsSync(join(DIST, 'index.html'))) {
     throw new Error(`${DIST} holds no build. Run the application build first.`);
   }
@@ -76,6 +95,7 @@ async function main(): Promise<void> {
   if (address === null || typeof address === 'string') throw new Error('the service took no port');
   const origin = `http://localhost:${address.port}`;
   console.log(`origin     ${origin}`);
+  console.log(`asset      ${voucherConfig.assetCode} on ${voucherConfig.contractId}`);
 
   mkdirSync(shots, { recursive: true });
   const browser = await launch({
@@ -90,28 +110,28 @@ async function main(): Promise<void> {
     );
     await addPasskeyAuthenticator(page);
 
-    // One account, funded, so the payer holds something to spend.
+    // One account, funded in the asset of the run, so the payer holds something to spend.
     await page.goto(origin, { waitUntil: 'load' });
     await page.waitForSelector('#account-create', { timeout: STEP_TIMEOUT_MS });
     await page.click('#account-create');
     await page.waitForSelector('#account-panel .result-good', { timeout: STEP_TIMEOUT_MS });
-    await page.click('#account-panel .submit-quiet');
-    await page.waitForFunction(
-      () => {
-        const value = document.querySelector('#account-balance-xlm .detail-value');
-        return /^[1-9]/.test(value?.textContent ?? '');
-      },
-      { timeout: STEP_TIMEOUT_MS },
-    );
+    const created = await readPanel(page, 'account-panel');
+    const wallet = created?.values['Address'] ?? '';
+    if (wallet === '') throw new Error('the account screen showed no address');
+    const funded = await fundAccount(page, server, voucherConfig, distributor, wallet, funding);
+    if (funded.hash !== null) console.log(`funded     ${funded.hash}`);
+    console.log(`balance    ${funded.shown}`);
+    await page.click('#nav-account');
     const account = await readPanel(page, 'account-panel');
     if (account === null) throw new Error('the account screen showed nothing');
     console.log(`account    ${account.values['Address'] ?? 'none'}`);
-    await page.screenshot({ path: join(shots, 'payer-1-account.png') });
+    await page.screenshot({ path: shot(PICTURES.account) });
 
     // The mint itself, which makes no network call.
     await page.click('#nav-payer');
     await page.waitForSelector('#payer-mint', { timeout: STEP_TIMEOUT_MS });
-    await page.type('#payer-amount', AMOUNT_XLM);
+    await page.select('#payer-asset', voucherConfig.assetCode);
+    await page.type('#payer-amount', VOUCHER_AMOUNT);
     await page.click('#payer-mint');
     await page.waitForSelector('#payer-panel .result-good', { timeout: STEP_TIMEOUT_MS });
     const minted = await readPanel(page, 'payer-panel');
@@ -125,7 +145,7 @@ async function main(): Promise<void> {
     await page.evaluate(() => {
       document.querySelector('#payer-panel .result')?.scrollIntoView({ block: 'start' });
     });
-    await page.screenshot({ path: join(shots, 'payer-2-code.png') });
+    await page.screenshot({ path: shot(PICTURES.code) });
 
     // The session photographs three things at once: the size line, the level
     // control and the code. A photograph carries them together only when they
@@ -175,7 +195,7 @@ async function main(): Promise<void> {
       await page.evaluate(() => {
         document.querySelector('#payer-panel .result')?.scrollIntoView({ block: 'start' });
       });
-      await page.screenshot({ path: join(shots, 'payer-2-code-level-l.png') });
+      await page.screenshot({ path: shot(PICTURES.codeLevelL) });
     }
     // The voucher goes back to the level that the product ships.
     for (const button of await page.$$('#payer-panel .levels-button')) {
@@ -183,8 +203,11 @@ async function main(): Promise<void> {
       if (label === 'Level M') await button.click();
     }
 
-    // The void, which pays the voucher back to the payer's own account.
+    // The void, which pays the voucher back to the payer's own account. The
+    // reply of the service carries the fees, which the screen shows in part.
+    const voidReply = nextReply(page, '/api/redeem');
     await page.click('#payer-list .link-button:last-of-type');
+    const submission = await readSubmission(await voidReply);
     await page.waitForSelector('#payer-panel .result-good, #payer-panel .result-bad', {
       timeout: STEP_TIMEOUT_MS,
     });
@@ -194,7 +217,11 @@ async function main(): Promise<void> {
     const hash = voided.values['Transaction'] ?? null;
     console.log(`void       ${voided.title}, ${outcome}`);
     console.log(`hash       ${hash ?? 'none'}`);
-    await page.screenshot({ path: join(shots, 'payer-3-void.png') });
+    console.log(
+      `fees       declared ${submission.declaredFeeStroops ?? '?'}, ` +
+        `charged ${submission.feeChargedStroops ?? '?'}`,
+    );
+    await page.screenshot({ path: shot(PICTURES.void) });
 
     // A merchant on their own phone should type nothing. The screen shows the
     // device's account as the destination, and the field it used to present is
@@ -228,23 +255,23 @@ async function main(): Promise<void> {
     const record = {
       ranAt: new Date().toISOString(),
       origin,
-      contractId: xlm.contractId,
-      network: xlm.network,
-      amountXlm: AMOUNT_XLM,
+      network: voucherConfig.network,
+      asset: voucherConfig.assetCode,
+      contractId: voucherConfig.contractId,
+      amount: parseAmount(VOUCHER_AMOUNT).toString(),
       account: account.values['Address'] ?? null,
+      funding:
+        funded.hash === null ? null : { hash: funded.hash, amount: funding.toString() },
       minted,
       codeSize,
       levels,
       layout,
       voided,
+      // Every network fee is in XLM, whatever the asset of the voucher.
+      voidSubmission: submission,
       merchantDestination: destination,
       transactionHash: hash,
-      screenshots: [
-        'payer-1-account.png',
-        'payer-2-code.png',
-        'payer-2-code-level-l.png',
-        'payer-3-void.png',
-      ],
+      screenshots: Object.values(PICTURES).map((name) => basename(shot(name))),
     };
     mkdirSync(dirname(outPath), { recursive: true });
     writeFileSync(outPath, `${JSON.stringify(record, null, 2)}\n`);

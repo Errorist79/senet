@@ -15,8 +15,8 @@ import { assertAddressV2, assertDeadlinesAligned } from './invariants.js';
 /** The contract function that a voucher authorizes. */
 const REDEEM_FUNCTION = 'redeem';
 
-/** The token function that moves the funds inside a redeem. */
-const TRANSFER_FUNCTION = 'transfer';
+/** The function of an asset contract that moves a balance between two addresses. */
+export const TRANSFER_FUNCTION = 'transfer';
 
 /** The signed arguments of `redeem`, which exclude the recipient. */
 const SIGNED_REDEEM_ARG_COUNT = 3;

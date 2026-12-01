@@ -14,7 +14,11 @@
  * first. This check reaches it on purpose, and it holds the feed silent to do
  * so.
  *
- *   CHROME_PATH=/path/to/chrome npm run confirm-check --workspace @senet/server
+ * The check signs an XLM voucher by default. `--asset USDC` signs a USDC
+ * voucher instead. Either way, the screen must name the asset of the event
+ * in its confirmation, and it must refuse an event of the other contract.
+ *
+ *   CHROME_PATH=/path/to/chrome npm run confirm-check --workspace @senet/server -- [--asset XLM|USDC]
  */
 import { createServer } from 'node:http';
 import { existsSync } from 'node:fs';
@@ -25,7 +29,7 @@ import { launch } from 'puppeteer-core';
 import {
   LIFETIMES,
   TESTNET_CONFIGS,
-  TESTNET_XLM_CONFIG,
+  configForAsset,
   ed25519Signer,
   encodeVoucher,
   randomNonce,
@@ -33,6 +37,7 @@ import {
   signVoucher,
 } from 'senet';
 import { contractReply } from '../src/index.js';
+import { readArguments, required } from './check-run.js';
 import { serveBuiltApplication } from './serve-build.js';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -48,15 +53,6 @@ const RECIPIENT = 'GC45NTB4OWWPE5FTJ5DI3IHLLGVNB3VCGFANCFAHKFVIVRK6C2PHLSSZ';
 
 /** The ledger that the stub service reports, so the voucher outlives it. */
 const LEDGER = 4507468;
-
-/** Read a variable that the check cannot run without. */
-function required(name: string): string {
-  const value = process.env[name];
-  if (value === undefined || value === '') {
-    throw new Error(`${name} is not set, and the check needs it`);
-  }
-  return value;
-}
 
 /** The text of the confirmation line, whatever state it is in. */
 async function confirmationLine(
@@ -78,8 +74,11 @@ async function main(): Promise<void> {
   // would prove that a drawing works. It would prove nothing about the path
   // that a merchant takes.
   const payer = Keypair.random();
-  // The merchant screen takes XLM vouchers only, so the check signs on the XLM contract.
-  const voucherConfig = TESTNET_XLM_CONFIG;
+  const { assetCode } = readArguments(process.argv.slice(2));
+  const voucherConfig = configForAsset(TESTNET_CONFIGS, assetCode);
+  // The event of the other contract, which the screen must not take for this payment.
+  const other = TESTNET_CONFIGS.find((one) => one.contractId !== voucherConfig.contractId);
+  if (other === undefined) throw new Error('the library accepts one contract, and the check needs two');
   const voucher = {
     payer: payer.publicKey(),
     amount: 5_000_000n,
@@ -141,7 +140,7 @@ async function main(): Promise<void> {
         voucherId,
         contractId: voucherConfig.contractId,
         assetCode: voucherConfig.assetCode,
-        amount: '5000000',
+        amount: voucher.amount.toString(),
         payer: payer.publicKey(),
         recipient: RECIPIENT,
       });
@@ -208,9 +207,14 @@ async function main(): Promise<void> {
         return {
           title: box?.querySelector('.result-title')?.textContent ?? '',
           advice: box?.querySelector('.result-advice')?.textContent ?? '',
+          take: box?.querySelector('.submit')?.textContent ?? '',
         };
       });
-      console.log(`offered    ${said.title}: ${said.advice}`);
+      console.log(`offered    ${said.title}: ${said.advice}, ${said.take}`);
+      // A merchant reads the asset and the amount before the press that pays.
+      if (!said.title.includes(voucherConfig.assetCode) || !said.take.includes(voucherConfig.assetCode)) {
+        throw new Error(`the screen offers "${said.title}" and "${said.take}" without the asset`);
+      }
       // The paste shows what the voucher is worth. Taking it is a second
       // press, which is the one a merchant makes.
       await page.click('#merchant-result .submit');
@@ -238,6 +242,8 @@ async function main(): Promise<void> {
       { ...correct, payer: RECIPIENT },
       { ...correct, recipient: payer.publicKey() },
       { ...correct, amount: '1' },
+      { ...correct, contract_id: other.contractId },
+      { ...correct, asset_code: other.assetCode },
     ];
     for (const mismatch of mismatches) {
       confirmation = mismatch;
@@ -251,13 +257,16 @@ async function main(): Promise<void> {
         throw new Error(`the screen confirmed a different payment: ${JSON.stringify(mismatch)}`);
       }
     }
-    console.log('mismatches rejected for hash, voucher, payer, recipient and amount');
+    console.log('mismatches rejected for hash, voucher, payer, recipient, amount, contract and asset');
     if (requestedHash !== SUBMITTED_HASH) throw new Error('the feed request omits the payment hash');
 
     confirmation = correct;
     await page.waitForSelector('.confirmed', { timeout: STEP_TIMEOUT_MS });
     const confirmed = await confirmationLine(page);
     console.log(`confirmed  ${confirmed}`);
+    if (!confirmed.includes(voucherConfig.assetCode)) {
+      throw new Error(`the screen confirms "${confirmed}" without the asset of the event`);
+    }
     const shown = await page.evaluate(() => {
       const rows = Array.from(document.querySelectorAll('#merchant-result .detail'));
       const row = rows.find(

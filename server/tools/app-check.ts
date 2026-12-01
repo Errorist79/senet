@@ -9,6 +9,8 @@
  * 2. It funds the account with the asset of the run.
  * 3. It mints one voucher of that asset on the payer screen.
  * 4. It pastes the code into the merchant screen and takes the payment.
+ * 5. It reads the event of the payment, as the listener does, and waits for
+ *    the merchant screen to confirm the payment from that event.
  *
  * The record keeps what the screens showed, and what the service answered for
  * the deployment and for the redemption. The record is what a person sees,
@@ -20,82 +22,53 @@
  * A run for USDC puts the asset in the name of its record. One run therefore
  * never overwrites the record of the other.
  */
-import { basename, dirname, extname, join, resolve } from 'node:path';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { setTimeout as pause } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
-import {
-  Address,
-  Contract,
-  Keypair,
-  StrKey,
-  TransactionBuilder,
-  nativeToScVal,
-  rpc,
-} from '@stellar/stellar-sdk';
-import { TX_TIMEOUT_SECONDS, XLM_CODE, configForAsset, parseAmount } from 'senet';
+import { StrKey, rpc } from '@stellar/stellar-sdk';
+import { STORAGE_KEYS, configForAsset, parseAmount } from 'senet';
 import type { VoucherConfig } from 'senet';
 import { launch } from 'puppeteer-core';
-import type { HTTPResponse, Page } from 'puppeteer-core';
+import type { Page } from 'puppeteer-core';
 import {
-  FUND_CONFIRM_ATTEMPTS,
-  FUND_CONFIRM_INTERVAL_MS,
   FeePayer,
-  INCLUSION_FEE_STROOPS,
   POLL_ATTEMPTS,
   POLL_INTERVAL_MS,
-  accountTrustline,
   createApiHandler,
   loadEnvFile,
+  postToWebhook,
   readConfig,
-  trustlineRefusal,
+  readListenerConfig,
+  runListener,
 } from '../src/index.js';
+import type { Deliver, ListenerParts } from '../src/index.js';
 import { addPasskeyAuthenticator, readPanel } from './browser.js';
+import {
+  FUNDED_VOUCHERS,
+  STEP_TIMEOUT_MS,
+  VOUCHER_AMOUNT,
+  nextReply,
+  readArguments,
+  readSubmission,
+  recordPath,
+  required,
+} from './check-run.js';
+import { assertReady, distributorFor, fundAccount } from './fund.js';
 import { serveApplication } from './serve-build.js';
-
-/** The amount of the voucher, as a person types it. The same figure serves both assets. */
-const VOUCHER_AMOUNT = '0.1';
-
-/**
- * How many vouchers of that amount the USDC funding covers.
- *
- * One voucher needs one amount. The rest is a margin, so a second run on the
- * same account still holds enough.
- */
-const FUNDED_VOUCHERS = 10n;
-
-/** The flag that selects the asset of the run. */
-const ASSET_FLAG = '--asset';
 
 /** The record file of a run that names none, for the XLM run. */
 const DEFAULT_RECORD = 'app-check.json';
 
-/** How long the check waits for a step that reaches the network. */
-const STEP_TIMEOUT_MS = 150_000;
+/** The service route that stores a redemption which the listener read. */
+const REDEMPTION_ROUTE = '/api/redemption';
 
-/**
- * The key under which the application keeps the vouchers that it minted.
- *
- * `STORAGE.vouchers` in `app/src/config.ts` names it. The check reads the code
- * of the new voucher from there, because the screen shows that code only as a
- * picture.
- */
-const APP_VOUCHER_STORAGE_KEY = 'senet.vouchers';
-
-/** The token function that moves an amount between two addresses. */
-const TRANSFER_FUNCTION = 'transfer';
+/** The line of the merchant screen that states the confirmation, in either final state. */
+const CONFIRMATION_DONE = '#merchant-result .confirmed, #merchant-result .confirming-late';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const DIST = resolve(HERE, '..', '..', '..', 'app', 'dist');
-
-/** Read a variable that the check cannot run without. */
-function required(name: string): string {
-  const value = process.env[name];
-  if (value === undefined || value === '') {
-    throw new Error(`${name} is not set, and the check needs it`);
-  }
-  return value;
-}
 
 /**
  * The names of the rows that this tool writes, when they can be known.
@@ -116,220 +89,6 @@ function answerListing(): void {
 }
 
 answerListing();
-
-/** What the command line asks for. */
-interface Arguments {
-  readonly assetCode: string;
-  /** The record file that the caller named, or nothing for the default. */
-  readonly outPath: string | null;
-}
-
-/** Read the asset flag and the record path from the command line. */
-function readArguments(argv: readonly string[]): Arguments {
-  let assetCode: string = XLM_CODE;
-  let outPath: string | null = null;
-  for (let index = 0; index < argv.length; index += 1) {
-    const argument = argv[index];
-    if (argument === ASSET_FLAG) {
-      const value = argv[index + 1];
-      if (value === undefined) throw new Error(`${ASSET_FLAG} needs an asset code, such as USDC`);
-      assetCode = value;
-      index += 1;
-    } else if (argument !== undefined && outPath === null) {
-      outPath = argument;
-    }
-  }
-  return { assetCode, outPath };
-}
-
-/**
- * The record file of one run.
- *
- * The XLM run keeps the name that the caller gave. Every other asset puts its
- * code in front of the extension, so two runs with one path write two files.
- */
-function recordPath(named: string | null, assetCode: string): string {
-  const path = resolve(process.cwd(), named ?? DEFAULT_RECORD);
-  if (assetCode === XLM_CODE) return path;
-  const extension = extname(path);
-  const stem = basename(path, extension);
-  return join(dirname(path), `${stem}-${assetCode.toLowerCase()}${extension}`);
-}
-
-/** One transaction that the service submitted, as its reply described it. */
-interface Submission {
-  readonly outcome: string | null;
-  readonly hash: string | null;
-  /** The whole fee that the service bid, in stroops. */
-  readonly declaredFeeStroops: string | null;
-  /** The fee that the network took, in stroops. */
-  readonly feeChargedStroops: string | null;
-  /** The code of a refusal before the network, when the service refused. */
-  readonly refusal: string | null;
-}
-
-/** A field that holds text, or nothing when it holds anything else. */
-function textField(fields: Record<string, unknown>, key: string): string | null {
-  const value = fields[key];
-  return typeof value === 'string' ? value : null;
-}
-
-/**
- * Read one reply of the service.
- *
- * The reply is JSON of unknown shape, so the reader inspects each field that
- * it keeps. A refusal carries `{ error: { code } }` and no outcome.
- */
-async function readSubmission(response: HTTPResponse): Promise<Submission> {
-  const body: unknown = await response.json();
-  const fields: Record<string, unknown> =
-    body !== null && typeof body === 'object' ? { ...body } : {};
-  const error = fields['error'];
-  const refusal =
-    error !== null && typeof error === 'object' ? textField({ ...error }, 'code') : null;
-  return {
-    outcome: textField(fields, 'outcome'),
-    hash: textField(fields, 'hash'),
-    declaredFeeStroops: textField(fields, 'declaredFeeStroops'),
-    feeChargedStroops: textField(fields, 'feeChargedStroops'),
-    refusal,
-  };
-}
-
-/** The next reply of one service route, from the moment of the call. */
-function nextReply(page: Page, path: string): Promise<HTTPResponse> {
-  return page.waitForResponse(
-    (response) =>
-      new URL(response.url()).pathname === path && response.request().method() === 'POST',
-    { timeout: STEP_TIMEOUT_MS },
-  );
-}
-
-/** Whether a balance row shows an amount above zero. */
-function holdsSome(shown: string): boolean {
-  const figure = /^[0-9.]+/.exec(shown);
-  return figure !== null && /[1-9]/.test(figure[0]);
-}
-
-/**
- * Refuse a run that would spend a fee and then fail for want of a trustline.
- *
- * Both checks run before the account exists, so a refusal here costs nothing:
- *
- * - The merchant must be able to receive the asset. The service applies the
- *   same rule, and this reads the trustline through the same reader.
- * - For USDC, the distributor must hold enough to fund the account.
- */
-async function assertReady(
-  horizonUrl: string,
-  voucherConfig: VoucherConfig,
-  merchant: string,
-  distributor: Keypair | null,
-  funding: bigint,
-): Promise<void> {
-  const refusal = await trustlineRefusal(voucherConfig, merchant, (address, code, issuer) =>
-    accountTrustline(horizonUrl, address, code, issuer),
-  );
-  if (refusal !== null) {
-    throw new Error(
-      `MERCHANT_ADDRESS ${merchant} cannot receive ${voucherConfig.assetCode}: ${refusal}. ` +
-        `Add an authorized ${voucherConfig.assetCode} trustline to that account, ` +
-        `or name another merchant.`,
-    );
-  }
-  if (distributor === null || voucherConfig.assetIssuer === null) return;
-  const held = await accountTrustline(
-    horizonUrl,
-    distributor.publicKey(),
-    voucherConfig.assetCode,
-    voucherConfig.assetIssuer,
-  );
-  if (held === null || held.balance < funding) {
-    throw new Error(
-      `USDC_DISTRIBUTOR_SECRET names ${distributor.publicKey()}, which holds ` +
-        `${held === null ? 'no USDC trustline' : `${held.balance} units`}. The run needs ` +
-        `${funding} units of ${voucherConfig.assetCode}.`,
-    );
-  }
-}
-
-/**
- * Send the asset of a classic issuer from the distributor to a contract.
- *
- * A contract keeps its balance inside the asset contract and holds no
- * trustline, so the transfer is a call of that contract. The distributor is
- * the source of the transaction, and the source authorizes its own transfer.
- * The call therefore needs no authorization entry of its own.
- *
- * @returns the hash of the transaction that moved the funds
- */
-async function fundContract(
-  server: rpc.Server,
-  voucherConfig: VoucherConfig,
-  distributor: Keypair,
-  to: string,
-  amount: bigint,
-): Promise<string> {
-  const source = await server.getAccount(distributor.publicKey());
-  const transaction = new TransactionBuilder(source, {
-    fee: INCLUSION_FEE_STROOPS.toString(),
-    networkPassphrase: voucherConfig.network,
-  })
-    .addOperation(
-      new Contract(voucherConfig.tokenId).call(
-        TRANSFER_FUNCTION,
-        new Address(distributor.publicKey()).toScVal(),
-        new Address(to).toScVal(),
-        nativeToScVal(amount, { type: 'i128' }),
-      ),
-    )
-    .setTimeout(TX_TIMEOUT_SECONDS)
-    .build();
-  const simulation = await server.simulateTransaction(transaction);
-  if (rpc.Api.isSimulationError(simulation)) {
-    throw new Error(
-      `the ${voucherConfig.assetCode} transfer to ${to} failed in simulation: ` +
-        `${simulation.error.split('\n', 1)[0] ?? simulation.error}`,
-    );
-  }
-  const prepared = rpc.assembleTransaction(transaction, simulation).build();
-  prepared.sign(distributor);
-  const sent = await server.sendTransaction(prepared);
-  if (sent.status === 'ERROR') {
-    throw new Error(`the network refused the ${voucherConfig.assetCode} transfer ${sent.hash}`);
-  }
-  const applied = await server.pollTransaction(sent.hash, {
-    attempts: POLL_ATTEMPTS,
-    sleepStrategy: () => POLL_INTERVAL_MS,
-  });
-  if (applied.status !== rpc.Api.GetTransactionStatus.SUCCESS) {
-    throw new Error(`the ${voucherConfig.assetCode} transfer ${sent.hash} ended ${applied.status}`);
-  }
-  return sent.hash;
-}
-
-/**
- * Wait until the payer screen shows an amount above zero in one balance row.
- *
- * The payer screen reads its balances when it opens, and not after. The
- * check therefore opens it again between two looks, and it gives up in the end.
- *
- * @returns the text that the row showed
- */
-async function waitForPayerBalance(page: Page, rowId: string): Promise<string> {
-  let shown = '';
-  for (let attempt = 1; attempt <= FUND_CONFIRM_ATTEMPTS; attempt += 1) {
-    await page.click('#nav-payer');
-    // The read of the screen runs after the click, so the look waits for it.
-    await pause(FUND_CONFIRM_INTERVAL_MS);
-    shown = await page.evaluate(
-      (id: string) => document.querySelector(`#${id} .detail-value`)?.textContent ?? '',
-      rowId,
-    );
-    if (holdsSome(shown)) return shown;
-  }
-  throw new Error(`#${rowId} still shows "${shown}" after the funds reached a ledger`);
-}
 
 /** The code of the newest voucher of one asset that the application stored. */
 async function storedPayload(page: Page, storageKey: string, assetCode: string): Promise<string> {
@@ -352,6 +111,57 @@ async function storedPayload(page: Page, storageKey: string, assetCode: string):
   return payload;
 }
 
+/** What the listener pass of the run delivered. */
+interface Delivery {
+  readonly webhookUrl: string;
+  readonly delivered: number;
+  /** The event that no receiver took, when a pass ended on one. */
+  readonly stuckOn: string | null;
+}
+
+/**
+ * Deliver the new redemptions as the listener does, until the merchant screen stops waiting.
+ *
+ * Each message goes to two receivers. The store of this service is the first,
+ * because the merchant screen confirms from that store. `webhookUrl` is the
+ * second, and a capture of the webhook record goes there. The listener counts
+ * a message as delivered only when both took it. It keeps its position in a
+ * file of its own, so the run moves no position of a deployed listener.
+ */
+async function deliverUntilConfirmed(
+  page: Page,
+  server: rpc.Server,
+  contracts: readonly VoucherConfig[],
+  origin: string,
+  webhookUrl: string,
+  firstLedger: number,
+): Promise<Delivery> {
+  const toStore = postToWebhook(new URL(REDEMPTION_ROUTE, origin).toString());
+  const toWebhook = postToWebhook(webhookUrl);
+  const deliver: Deliver = async (message) => (await toStore(message)) && (await toWebhook(message));
+  const stateDirectory = mkdtempSync(join(tmpdir(), 'senet-app-check-'));
+  const parts: ListenerParts = {
+    server,
+    contracts,
+    statePath: join(stateDirectory, 'listener.json'),
+    deliver,
+  };
+  let delivered = 0;
+  let stuckOn: string | null = null;
+  try {
+    for (let attempt = 1; attempt <= POLL_ATTEMPTS; attempt += 1) {
+      const pass = await runListener(parts, 'quiet', firstLedger);
+      delivered += pass.delivered;
+      stuckOn = pass.stuckOn;
+      if ((await page.$(CONFIRMATION_DONE)) !== null) break;
+      await pause(POLL_INTERVAL_MS);
+    }
+  } finally {
+    rmSync(stateDirectory, { recursive: true, force: true });
+  }
+  return { webhookUrl, delivered, stuckOn };
+}
+
 async function main(): Promise<void> {
   loadEnvFile();
   const config = readConfig();
@@ -359,14 +169,11 @@ async function main(): Promise<void> {
   const voucherConfig = configForAsset(config.vouchers, assetCode);
   const merchant = required('MERCHANT_ADDRESS');
   const chromePath = required('CHROME_PATH');
-  const outPath = recordPath(named, voucherConfig.assetCode);
+  // The run reads the webhook address now, so a missing one costs no fee.
+  const { webhookUrl } = readListenerConfig();
+  const outPath = recordPath(named, DEFAULT_RECORD, voucherConfig.assetCode);
   const funding = parseAmount(VOUCHER_AMOUNT) * FUNDED_VOUCHERS;
-  // The native asset arrives from the test network's funding service, so only
-  // a classic asset needs a distributor.
-  const distributor =
-    voucherConfig.assetIssuer === null
-      ? null
-      : Keypair.fromSecret(required('USDC_DISTRIBUTOR_SECRET'));
+  const distributor = distributorFor(voucherConfig);
   if (!StrKey.isValidEd25519PublicKey(merchant) && !StrKey.isValidContract(merchant)) {
     throw new Error(`MERCHANT_ADDRESS ${merchant} is not a G or a C address`);
   }
@@ -413,22 +220,9 @@ async function main(): Promise<void> {
     console.log(`deployed   ${deployment.hash ?? 'none'}, declared ${deployment.declaredFeeStroops ?? '?'}`);
 
     // The funds, in the asset of the run.
-    let fundingHash: string | null = null;
-    if (distributor === null) {
-      await page.click('#account-panel .submit-quiet');
-      await page.waitForFunction(
-        () => /^[1-9]/.test(document.querySelector('#account-balance-xlm .detail-value')?.textContent ?? ''),
-        { timeout: STEP_TIMEOUT_MS },
-      );
-    } else {
-      fundingHash = await fundContract(server, voucherConfig, distributor, wallet, funding);
-      console.log(`funded     ${fundingHash}`);
-    }
-    const balance = await waitForPayerBalance(
-      page,
-      `payer-balance-${voucherConfig.assetCode.toLowerCase()}`,
-    );
-    console.log(`balance    ${balance}`);
+    const funded = await fundAccount(page, server, voucherConfig, distributor, wallet, funding);
+    if (funded.hash !== null) console.log(`funded     ${funded.hash}`);
+    console.log(`balance    ${funded.shown}`);
 
     // The mint, which makes no network call.
     await page.select('#payer-asset', voucherConfig.assetCode);
@@ -442,7 +236,7 @@ async function main(): Promise<void> {
       throw new Error(`the payer screen refused the mint: ${minted?.values['Reason'] ?? 'nothing shown'}`);
     }
     console.log(`minted     ${minted.title}`);
-    const payload = await storedPayload(page, APP_VOUCHER_STORAGE_KEY, voucherConfig.assetCode);
+    const payload = await storedPayload(page, STORAGE_KEYS.vouchers, voucherConfig.assetCode);
 
     // The merchant takes the code by the paste field, and names the merchant
     // account rather than the account that this device holds.
@@ -468,13 +262,35 @@ async function main(): Promise<void> {
           `${offered?.values['Reason'] ?? 'no reason'}`,
       );
     }
-    console.log(`offered    ${offered.title}`);
+    const takeLabel = await take.evaluate((button) => button.textContent ?? '');
+    console.log(`offered    ${offered.title}, ${takeLabel}`);
+    // The listener of the run reads from this ledger, so it reads the event of
+    // this payment and little else.
+    const firstLedger = (await server.getLatestLedger()).sequence;
     const redeemReply = nextReply(page, '/api/redeem');
     await take.click();
     const redemption = await readSubmission(await redeemReply);
     await page.waitForSelector('#merchant-result .result-good, #merchant-result .result-bad', {
       timeout: STEP_TIMEOUT_MS,
     });
+
+    // The confirmation, which only the contract's event can give.
+    let delivery: Delivery | null = null;
+    let confirmation: string | null = null;
+    if (redemption.outcome === 'SUCCESS') {
+      delivery = await deliverUntilConfirmed(
+        page,
+        server,
+        config.vouchers,
+        served.origin,
+        webhookUrl,
+        firstLedger,
+      );
+      await page.waitForSelector(CONFIRMATION_DONE, { timeout: STEP_TIMEOUT_MS });
+      confirmation = await page.evaluate(
+        () => document.querySelector('#merchant-result .confirmed')?.textContent ?? null,
+      );
+    }
     const shown = await readPanel(page, 'merchant-result');
     if (shown === null) throw new Error('the merchant screen showed no result');
 
@@ -494,8 +310,13 @@ async function main(): Promise<void> {
       // Every network fee is in XLM, whatever the asset of the voucher.
       deployment,
       funding:
-        fundingHash === null ? null : { hash: fundingHash, amount: funding.toString() },
+        funded.hash === null ? null : { hash: funded.hash, amount: funding.toString() },
       redemption: { ...redemption, asset: voucherConfig.assetCode },
+      takeLabel,
+      // The line that the screen wrote from the event, or nothing when the
+      // screen stopped waiting first.
+      confirmation,
+      delivery,
       screens: { account, minted, offered, merchant: shown },
       signedBy: 'a virtual authenticator, which signs a smaller assertion than a phone',
     };
@@ -510,8 +331,18 @@ async function main(): Promise<void> {
       `fees       redeem declared ${redemption.declaredFeeStroops ?? '?'}, ` +
         `charged ${redemption.feeChargedStroops ?? '?'}`,
     );
+    console.log(`confirmed  ${confirmation ?? 'no'}`);
+    if (delivery !== null) {
+      console.log(
+        `webhook    ${delivery.delivered} delivered to ${delivery.webhookUrl}` +
+          (delivery.stuckOn === null ? '' : `, refused ${delivery.stuckOn}`),
+      );
+    }
     console.log(`record written to ${outPath}`);
-    if (redemption.outcome !== 'SUCCESS') process.exitCode = 1;
+    const refused = delivery !== null && delivery.stuckOn !== null;
+    if (redemption.outcome !== 'SUCCESS' || confirmation === null || refused) {
+      process.exitCode = 1;
+    }
   } finally {
     await browser.close();
     served.close();

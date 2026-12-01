@@ -1,5 +1,5 @@
 import { Address, nativeToScVal, xdr } from '@stellar/stellar-sdk';
-import { assertRecipient, contractFn } from './voucher.js';
+import { TRANSFER_FUNCTION, assertRecipient, contractFn } from './voucher.js';
 import type { SignEntry } from './voucher.js';
 import type { VoucherConfig } from './config.js';
 
@@ -14,9 +14,6 @@ import type { VoucherConfig } from './config.js';
  * payer's account authorizes it, the passkey signs the authorization, and the
  * fee-payer holds the transaction that carries it.
  */
-
-/** The function that moves a balance on an asset contract. */
-const TRANSFER_FUNCTION = 'transfer';
 
 /** One payment, as the payer authorizes it. */
 export interface Payment {
