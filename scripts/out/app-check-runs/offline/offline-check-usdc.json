@@ -1,0 +1,150 @@
+{
+  "ranAt": "2026-12-02T00:25:49.673Z",
+  "origin": "http://localhost:46003",
+  "network": "Test SDF Network ; September 2015",
+  "asset": "USDC",
+  "contractId": "CA4DG62YVXYBUMBVGX4D3VTDHLEIPXWA4TLWYKLOVWGTBGO53NPEMLXE",
+  "account": "CAGIBSDH65HTOGB6LBJ7BZKPQTT5GRLXNC5DG5PMEEX4ZHJPSWYS3YZF",
+  "funding": {
+    "hash": "400dc18fccfd372a0c66c67999fac93f8e9f0db655fe6dfbf3565b6505dfa0cd",
+    "amount": "10000000"
+  },
+  "limitSeconds": 7200,
+  "online": {
+    "view": {
+      "noticeShown": false,
+      "ledger": "6029500, read 0 seconds ago",
+      "balances": {
+        "XLM": "0.0000000 XLM",
+        "USDC": "1.0000000 USDC"
+      },
+      "staleShown": false,
+      "stale": "",
+      "navigatorOnLine": true,
+      "controlledByWorker": true
+    },
+    "ledger": {
+      "sequence": 6029500,
+      "seenAtMs": 1796171148975
+    },
+    "balances": [
+      {
+        "assetCode": "USDC",
+        "amount": "10000000",
+        "readAtMs": 1796171148979
+      },
+      {
+        "assetCode": "XLM",
+        "amount": "0",
+        "readAtMs": 1796171148748
+      }
+    ]
+  },
+  "offline": {
+    "reload": {
+      "servedByWorker": true,
+      "onLineAfterReload": false,
+      "onLine": false
+    },
+    "view": {
+      "noticeShown": true,
+      "ledger": "6029500, read 0 seconds ago",
+      "balances": {
+        "XLM": "0.0000000 XLM, last known, read on Dec 2, 2026, 1:25 AM",
+        "USDC": "1.0000000 USDC, last known, read on Dec 2, 2026, 1:25 AM"
+      },
+      "staleShown": false,
+      "stale": "",
+      "navigatorOnLine": false,
+      "controlledByWorker": true
+    }
+  },
+  "mint": {
+    "clickedAtMs": 1796171149193,
+    "panel": {
+      "title": "0.1000000 USDC",
+      "advice": "Show this to the merchant. It works with no network.",
+      "values": {
+        "Voucher": "8520897446932298463"
+      }
+    },
+    "codeDrawn": true,
+    "prompts": 1,
+    "vouchersAdded": 1,
+    "requests": [],
+    "mintRequests": 0
+  },
+  "stale": {
+    "ageSeconds": 7260,
+    "seenAtMs": 1796163889339,
+    "elapsedAtClickSeconds": 7260.103,
+    "reload": {
+      "servedByWorker": true,
+      "onLineAfterReload": false,
+      "onLine": false
+    },
+    "view": {
+      "noticeShown": true,
+      "ledger": "6029500, read 2 hours 1 minute ago",
+      "balances": {
+        "XLM": "0.0000000 XLM, last known, read on Dec 2, 2026, 1:25 AM",
+        "USDC": "1.0000000 USDC, last known, read on Dec 2, 2026, 1:25 AM"
+      },
+      "staleShown": true,
+      "stale": "This device read the ledger 2 hours 1 minute ago. A voucher needs a reading that is at most 2 hours old. Open the application once with a network. The device then reads the ledger again.",
+      "navigatorOnLine": false,
+      "controlledByWorker": true
+    },
+    "attempt": {
+      "clickedAtMs": 1796171149442,
+      "panel": {
+        "title": "That did not work",
+        "advice": "This device read the ledger 2 hours 1 minute ago. A voucher needs a reading that is at most 2 hours old. Open the application once with a network. The device then reads the ledger again.",
+        "values": {
+          "Reason": "StaleLedgerError"
+        }
+      },
+      "codeDrawn": false,
+      "prompts": 0,
+      "vouchersAdded": 0,
+      "requests": [],
+      "mintRequests": 0
+    }
+  },
+  "margin": {
+    "ageSeconds": 7195,
+    "seenAtMs": 1796163954536,
+    "elapsedAtClickSeconds": 7195.002,
+    "attempt": {
+      "clickedAtMs": 1796171149538,
+      "panel": {
+        "title": "0.1000000 USDC",
+        "advice": "Show this to the merchant. It works with no network.",
+        "values": {
+          "Voucher": "15446983763353893245"
+        }
+      },
+      "codeDrawn": true,
+      "prompts": 1,
+      "vouchersAdded": 1,
+      "requests": [],
+      "mintRequests": 0
+    }
+  },
+  "requests": {
+    "total": 18,
+    "byServiceWorker": 14,
+    "failed": 4,
+    "answeredByNetwork": 0,
+    "unanswered": 0
+  },
+  "passkeyPrompts": "counted at navigator.credentials.get, in a virtual authenticator",
+  "failures": [],
+  "passed": true,
+  "screenshots": [
+    "offline-1-last-known-usdc.png",
+    "offline-2-code-usdc.png",
+    "offline-3-stale-usdc.png",
+    "offline-4-margin-usdc.png"
+  ]
+}
