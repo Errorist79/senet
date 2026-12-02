@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Create testnet accounts, sign a USDC voucher with senet, and redeem it on Stellar testnet",
+  "description": "Create testnet accounts, sign a USDC voucher with senet-voucher, and redeem it on Stellar testnet",
   "license": "Apache-2.0",
   "engines": {
     "node": ">=22.14.0"
@@ -13,6 +13,6 @@
   },
   "dependencies": {
     "@stellar/stellar-sdk": "16.4.1",
-    "senet": "0.1.0"
+    "senet-voucher": "0.1.0"
   }
 }

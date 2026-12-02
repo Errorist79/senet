@@ -2,8 +2,8 @@ import { readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import type { Stats } from 'node:fs';
 import { Address, scValToNative } from '@stellar/stellar-sdk';
 import type { rpc, xdr } from '@stellar/stellar-sdk';
-import { configForContract } from 'senet';
-import type { VoucherConfig } from 'senet';
+import { configForContract } from 'senet-voucher';
+import type { VoucherConfig } from 'senet-voucher';
 import {
   DELIVERY_ATTEMPTS_WHEN_QUIET,
   DELIVERY_BACKOFF_CEILING_MS,

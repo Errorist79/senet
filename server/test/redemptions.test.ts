@@ -5,8 +5,8 @@ import { strict as assert } from 'node:assert';
 import { after, test } from 'node:test';
 import { Contract, nativeToScVal } from '@stellar/stellar-sdk';
 import type { rpc } from '@stellar/stellar-sdk';
-import { TESTNET_CONFIGS, TESTNET_USDC_CONFIG, TESTNET_XLM_CONFIG } from 'senet';
-import type { VoucherConfig } from 'senet';
+import { TESTNET_CONFIGS, TESTNET_USDC_CONFIG, TESTNET_XLM_CONFIG } from 'senet-voucher';
+import type { VoucherConfig } from 'senet-voucher';
 import { REDEEMED_TOPIC } from '../src/events.js';
 import type { RedemptionMessage } from '../src/events.js';
 import {

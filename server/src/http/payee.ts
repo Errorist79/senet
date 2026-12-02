@@ -1,4 +1,4 @@
-import { VoucherError, buildPayRequest, parseAmount, signUri } from 'senet';
+import { VoucherError, buildPayRequest, parseAmount, signUri } from 'senet-voucher';
 import type { ServerConfig } from '../config.js';
 import { badRequest, requireAsset, requireString } from './transport.js';
 

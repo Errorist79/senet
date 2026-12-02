@@ -15,8 +15,8 @@
     "check-language": "node scripts/check-language.mjs",
     "check-package": "node scripts/check-package.mjs",
     "delivery-evidence": "node scripts/run-delivery-evidence.mjs",
-    "measure-ledger-close": "npm run build --workspace senet --workspace @senet/evidence && node scripts/measure-ledger-close.mjs",
-    "test": "npm run check-language && npm run build --workspace senet --workspace @senet/evidence && node --test scripts/evidence-cli.test.mjs scripts/evidence-request.test.mjs scripts/ledger-close-stats.test.mjs && npm run test --workspaces --if-present"
+    "measure-ledger-close": "npm run build --workspace senet-voucher --workspace @senet/evidence && node scripts/measure-ledger-close.mjs",
+    "test": "npm run check-language && npm run build --workspace senet-voucher --workspace @senet/evidence && node --test scripts/evidence-cli.test.mjs scripts/evidence-request.test.mjs scripts/ledger-close-stats.test.mjs && npm run test --workspaces --if-present"
   },
   "devDependencies": {
     "@nuintun/qrcode": "5.0.3",

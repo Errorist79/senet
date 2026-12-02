@@ -1,4 +1,4 @@
-import { StaleLedgerError, TESTNET_CONFIGS, assertFreshLedger } from 'senet';
+import { StaleLedgerError, TESTNET_CONFIGS, assertFreshLedger } from 'senet-voucher';
 import { BUILD_ID_LENGTH } from './config.js';
 import { element, short } from './dom.js';
 import { getAccount, getLedger, ledgerAgeSeconds } from './store.js';

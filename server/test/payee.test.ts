@@ -10,7 +10,7 @@ import {
   readPayRequest,
   requestNetwork,
   verifyUri,
-} from 'senet';
+} from 'senet-voucher';
 import { payeeRoute } from '../src/http/payee.js';
 import { RequestError } from '../src/http/transport.js';
 

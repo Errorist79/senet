@@ -35,7 +35,7 @@ import {
   randomVoucherId,
   redeemArgs,
   signVoucher,
-} from 'senet';
+} from 'senet-voucher';
 
 const RPC_URL = 'https://soroban-testnet.stellar.org';
 const HORIZON_URL = 'https://horizon-testnet.stellar.org';

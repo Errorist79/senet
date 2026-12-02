@@ -23,7 +23,7 @@ import {
   USDC_CODE,
   XLM_CODE,
   nativeTokenId,
-} from 'senet';
+} from 'senet-voucher';
 import { deployment } from './fixtures.js';
 
 /**

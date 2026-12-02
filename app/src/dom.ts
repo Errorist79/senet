@@ -1,4 +1,4 @@
-import { TESTNET_CONFIGS, formatAmount } from 'senet';
+import { TESTNET_CONFIGS, formatAmount } from 'senet-voucher';
 
 /**
  * The document helpers.

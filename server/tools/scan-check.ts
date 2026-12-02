@@ -28,8 +28,8 @@ import {
   randomNonce,
   randomVoucherId,
   signVoucher,
-} from 'senet';
-import type { Voucher } from 'senet';
+} from 'senet-voucher';
+import type { Voucher } from 'senet-voucher';
 import { launch } from 'puppeteer-core';
 import { FeePayer, createApiHandler, loadEnvFile, readConfig } from '../src/index.js';
 import { describeSymbol, writeSymbolVideo } from './fake-camera.js';

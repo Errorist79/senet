@@ -1,5 +1,5 @@
 import { Keypair } from '@stellar/stellar-sdk';
-import { STELLAR_TOML_PATH, readUriSigningKey } from 'senet';
+import { STELLAR_TOML_PATH, readUriSigningKey } from 'senet-voucher';
 
 /**
  * The key that signs a payee-presented payment request.

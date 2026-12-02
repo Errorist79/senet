@@ -31,7 +31,7 @@ import {
 } from '@senet/server';
 // The typed errors, so the check asks the bundle for the vocabulary that the
 // library declares rather than for a list written out here.
-import * as core from 'senet';
+import * as core from 'senet-voucher';
 import { STORAGE_KEYS } from '@senet/storage';
 import { ALARM_LEAD_LEDGERS, LEDGERS_PER_DAY, readSharedEntries } from './ttl-policy.mjs';
 import { voucherConfigs } from './service-config.mjs';

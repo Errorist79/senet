@@ -1,4 +1,4 @@
-import { TESTNET_CONFIGS, XLM_CODE } from 'senet';
+import { TESTNET_CONFIGS, XLM_CODE } from 'senet-voucher';
 import { ServiceError, fetchBalance, fundAddress } from './api.js';
 import { showDeviceFact } from './banner.js';
 import { assetAmount, detail, element, fill, make, short } from './dom.js';

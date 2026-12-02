@@ -6,7 +6,7 @@ import {
   LIFETIMES,
   TESTNET_USDC_CONFIG,
   TESTNET_XLM_CONFIG,
-} from 'senet';
+} from 'senet-voucher';
 import { ContractLimitsMismatchError, assertContractLimits } from '../src/index.js';
 import type { ContractLimits } from '../src/index.js';
 

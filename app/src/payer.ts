@@ -16,8 +16,8 @@ import {
   randomVoucherId,
   remainingLedgers,
   signVoucher,
-} from 'senet';
-import type { DecodedVoucher, LifetimeName, Voucher } from 'senet';
+} from 'senet-voucher';
+import type { DecodedVoucher, LifetimeName, Voucher } from 'senet-voucher';
 import { balanceRows, readBalances, writeRow } from './account.js';
 import { ageText, durationText, exactDurationText, staleReading } from './banner.js';
 import { ServiceError, submitRedeem } from './api.js';

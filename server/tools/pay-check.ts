@@ -19,7 +19,7 @@ import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { rpc } from '@stellar/stellar-sdk';
-import { configForAsset, parseAmount, readPayRequest } from 'senet';
+import { configForAsset, parseAmount, readPayRequest } from 'senet-voucher';
 import { launch } from 'puppeteer-core';
 import {
   FeePayer,

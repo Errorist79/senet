@@ -18,7 +18,7 @@
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { rpc } from '@stellar/stellar-sdk';
-import { XLM_CODE } from 'senet';
+import { XLM_CODE } from 'senet-voucher';
 import { launch } from 'puppeteer-core';
 import { FeePayer, createApiHandler, loadEnvFile, payeeRoute, readConfig } from '../src/index.js';
 import { required } from './check-run.js';

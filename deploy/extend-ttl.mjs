@@ -33,7 +33,7 @@
 import {
   Keypair, Operation, SorobanDataBuilder, TransactionBuilder, rpc,
 } from '@stellar/stellar-sdk';
-import { UNITS_PER_WHOLE, XLM_CODE, formatAmount, networkOf } from 'senet';
+import { UNITS_PER_WHOLE, XLM_CODE, formatAmount, networkOf } from 'senet-voucher';
 import {
   accountBalanceStroops, friendbotFund, loadEnvFile, readConfig,
 } from '@senet/server';

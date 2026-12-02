@@ -7,8 +7,8 @@ import {
   rpc,
   scValToNative,
 } from '@stellar/stellar-sdk';
-import { TX_TIMEOUT_SECONDS } from 'senet';
-import type { VoucherConfig } from 'senet';
+import { TX_TIMEOUT_SECONDS } from 'senet-voucher';
+import type { VoucherConfig } from 'senet-voucher';
 import { FUND_CONFIRM_ATTEMPTS, FUND_CONFIRM_INTERVAL_MS } from './constants.js';
 import { HorizonUnavailableError, accountBalanceStroops, accountTrustline } from './horizon.js';
 import { errorText } from './outcomes.js';

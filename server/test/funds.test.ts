@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { TestContext } from 'node:test';
 import { Keypair } from '@stellar/stellar-sdk';
-import { parseAmount } from 'senet';
+import { parseAmount } from 'senet-voucher';
 import { HorizonUnavailableError, accountBalanceStroops, waitForFunds } from '../src/index.js';
 
 /**

@@ -448,7 +448,7 @@ In the last picture, the voucher of step 6 lists about two hours more life than 
 voucher of step 7. The check minted it against a stored ledger that it moved
 back. No person writes the stored ledger, and the record says so.
 
-The limit is `OFFLINE_STALENESS_LIMIT_SECONDS` from `senet`. The check passes
+The limit is `OFFLINE_STALENESS_LIMIT_SECONDS` from `senet-voucher`. The check passes
 only when all of these hold:
 
 - Each balance row shows the online value with `last known, read on`.

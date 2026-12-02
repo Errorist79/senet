@@ -22,7 +22,7 @@ import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { rpc } from '@stellar/stellar-sdk';
 import { STORAGE_KEYS } from '@senet/storage';
-import { OFFLINE_STALENESS_LIMIT_SECONDS, configForAsset, parseAmount } from 'senet';
+import { OFFLINE_STALENESS_LIMIT_SECONDS, configForAsset, parseAmount } from 'senet-voucher';
 import { launch } from 'puppeteer-core';
 import type { HTTPRequest, Page } from 'puppeteer-core';
 import { FeePayer, createApiHandler, loadEnvFile, readConfig } from '../src/index.js';

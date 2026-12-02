@@ -1,7 +1,7 @@
 import { xdr } from '@stellar/stellar-sdk';
 import { MercuryIndexer, PasskeyClient, PasskeyKit, SignerKey } from 'passkey-kit';
 import { MemoryStorage } from 'passkey-kit/storage';
-import type { SignEntry } from 'senet';
+import type { SignEntry } from 'senet-voucher';
 import { APP_NAME } from './config.js';
 import { submitDeploy } from './api.js';
 import { getAccount, setAccount } from './store.js';

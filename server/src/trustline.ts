@@ -1,5 +1,5 @@
 import { StrKey } from '@stellar/stellar-sdk';
-import type { VoucherConfig } from 'senet';
+import type { VoucherConfig } from 'senet-voucher';
 import type { Trustline, TrustlineReader } from './horizon.js';
 
 /**

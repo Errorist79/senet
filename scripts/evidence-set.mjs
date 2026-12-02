@@ -17,7 +17,7 @@ import { Address, Networks, StrKey, scValToNative, xdr } from '@stellar/stellar-
 import {
   AmountFormatError, TESTNET_CONFIGS, XLM_CODE, configForAsset, formatAmount, parseAmount, parseUri,
   requestNetwork, verifyUri,
-} from 'senet';
+} from 'senet-voucher';
 import {
   TESTNET_HORIZON_URL, TESTNET_RPC_URL, TRANSACTION_HASH, archiveRow, readArchivedRow, readManifest,
   writeManifest,

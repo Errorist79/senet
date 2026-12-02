@@ -7,8 +7,8 @@ import {
   TESTNET_XLM_CONFIG,
   buildPaymentEntry,
   transferInvocation,
-} from 'senet';
-import type { VoucherConfig } from 'senet';
+} from 'senet-voucher';
+import type { VoucherConfig } from 'senet-voucher';
 import {
   FeePayer,
   RP_ID,

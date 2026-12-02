@@ -6,8 +6,8 @@ import {
   configForContract,
   decodeVoucher,
   estimateLedger,
-} from 'senet';
-import type { DecodedVoucher } from 'senet';
+} from 'senet-voucher';
+import type { DecodedVoucher } from 'senet-voucher';
 import { ServiceError, fetchLedger, fetchRedemption, submitRedeem } from './api.js';
 import type { RedeemReply, Redemption } from './api.js';
 import { CameraError, wireScanButton } from './camera.js';

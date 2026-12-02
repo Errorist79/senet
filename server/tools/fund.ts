@@ -7,8 +7,8 @@ import {
   nativeToScVal,
   rpc,
 } from '@stellar/stellar-sdk';
-import { TRANSFER_FUNCTION, TX_TIMEOUT_SECONDS } from 'senet';
-import type { VoucherConfig } from 'senet';
+import { TRANSFER_FUNCTION, TX_TIMEOUT_SECONDS } from 'senet-voucher';
+import type { VoucherConfig } from 'senet-voucher';
 import type { Page } from 'puppeteer-core';
 import {
   FUND_CONFIRM_ATTEMPTS,

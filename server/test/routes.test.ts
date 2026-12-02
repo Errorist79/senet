@@ -16,8 +16,8 @@ import {
   randomNonce,
   randomVoucherId,
   signVoucher,
-} from 'senet';
-import type { Voucher } from 'senet';
+} from 'senet-voucher';
+import type { Voucher } from 'senet-voucher';
 import {
   RP_ID,
   FeePayer,

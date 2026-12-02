@@ -8,7 +8,7 @@ This guide is for two readers:
   and confirms it.
 
 Senet runs on Stellar testnet only. Every name in this guide comes from the
-`senet` library 0.1.0, from `@stellar/stellar-sdk` 16.4.1, or from the Senet
+`senet-voucher` library 0.1.0, from `@stellar/stellar-sdk` 16.4.1, or from the Senet
 service. The [voucher protocol](protocol.md) defines the bytes and the rules.
 The [USDC example](../examples/usdc-voucher/) runs the whole path in one
 command: it signs a voucher, decodes it and redeems it on testnet.
@@ -16,7 +16,7 @@ command: it signs a voucher, decodes it and redeems it on testnet.
 ## Install
 
 ```
-npm install senet @stellar/stellar-sdk@16.4.1
+npm install senet-voucher @stellar/stellar-sdk@16.4.1
 ```
 
 Install exactly 16.4.1 of the SDK. The library and your code exchange XDR
@@ -63,7 +63,7 @@ import {
   randomNonce,
   randomVoucherId,
   signVoucher,
-} from 'senet';
+} from 'senet-voucher';
 
 const config = TESTNET_USDC_CONFIG;
 const payer = Keypair.fromSecret(payerSecret);
@@ -100,7 +100,7 @@ The Senet application uses this signer with `passkey-kit` 0.20.1:
 
 ```ts
 import type { PasskeyKit } from 'passkey-kit';
-import type { SignEntry } from 'senet';
+import type { SignEntry } from 'senet-voucher';
 
 function passkeySigner(kit: PasskeyKit): SignEntry {
   return (entry, validUntilLedgerSeq) =>
@@ -304,7 +304,7 @@ import {
   configForContract,
   decodeVoucher,
   formatAmount,
-} from 'senet';
+} from 'senet-voucher';
 
 const voucher = decodeVoucher(TESTNET_CONFIGS, payload);
 const asset = configForContract(TESTNET_CONFIGS, voucher.contractId).assetCode;
@@ -466,7 +466,7 @@ To verify one message with your own RPC request, do these steps:
 
 ```ts
 import { rpc, scValToNative } from '@stellar/stellar-sdk';
-import { TESTNET_CONFIGS } from 'senet';
+import { TESTNET_CONFIGS } from 'senet-voucher';
 
 const server = new rpc.Server('https://soroban-testnet.stellar.org');
 const page = await server.getEvents({

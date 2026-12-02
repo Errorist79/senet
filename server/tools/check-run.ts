@@ -1,5 +1,5 @@
 import { basename, dirname, extname, join, resolve } from 'node:path';
-import { XLM_CODE } from 'senet';
+import { XLM_CODE } from 'senet-voucher';
 import type { HTTPResponse, Page } from 'puppeteer-core';
 
 /**

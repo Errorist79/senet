@@ -40,8 +40,8 @@ import { setTimeout as pause } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { StrKey, rpc } from '@stellar/stellar-sdk';
 import { STORAGE_KEYS } from '@senet/storage';
-import { configForAsset, parseAmount } from 'senet';
-import type { VoucherConfig } from 'senet';
+import { configForAsset, parseAmount } from 'senet-voucher';
+import type { VoucherConfig } from 'senet-voucher';
 import { launch } from 'puppeteer-core';
 import type { ElementHandle, Page } from 'puppeteer-core';
 import {

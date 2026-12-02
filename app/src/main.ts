@@ -1,4 +1,4 @@
-import { TESTNET_CONFIGS, networkOf } from 'senet';
+import { TESTNET_CONFIGS, networkOf } from 'senet-voucher';
 import { fetchConfig, fetchLedger, fetchRelease } from './api.js';
 import type { ChainConfig } from './api.js';
 import { startAccountScreen } from './account.js';

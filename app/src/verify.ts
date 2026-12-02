@@ -5,7 +5,7 @@ import {
   readUriSigningKey,
   requestNetwork,
   verifyUri,
-} from 'senet';
+} from 'senet-voucher';
 
 /**
  * Whether a payee-presented request came from the domain that it names, and

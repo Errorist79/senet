@@ -47,7 +47,7 @@ the proof that the network refused the voucher.
 
 | Evidence | What it shows | Where to find it |
 |---|---|---|
-| npm package | The library `senet` 0.1.0 on the npm registry. | **Pending**: the publication. The package page will be https://www.npmjs.com/package/senet. The source is in [packages/core](../packages/core/README.md). |
+| npm package | The library `senet-voucher` 0.1.0 on the npm registry. npm refused the name `senet` because it is too similar to existing packages, so the library is published as `senet-voucher`. | **Pending**: the publication. The package page will be https://www.npmjs.com/package/senet-voucher. The source is in [packages/core](../packages/core/README.md). |
 | Example run | One command creates a test account, signs a USDC voucher and redeems it on testnet. | Example [examples/usdc-voucher](../examples/usdc-voucher/README.md). A run by the author, from a packed copy of the package: transaction [2accbf99…](https://stellar.expert/explorer/testnet/tx/2accbf99595b274a81b0c473dec21fa821ca0f7ca5f1c48c8537d238d08ed4ac), archive [example-usdc-redemption.json](../scripts/out/cited/example-usdc-redemption.json). **Pending**: the output of a run by a person who did not write the example. That run needs the published package. |
 | Integration guide | How a wallet shows a voucher, and how a point of sale reads one and accepts the webhook. | [docs/integration.md](integration.md). **Pending**: a second engineer follows the guide with no other help. |
 | Protocol note | The asset rule, and the staleness rule with its derivation. | [docs/protocol.md](protocol.md), sections "Assets" and "The staleness rule". |

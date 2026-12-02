@@ -9,8 +9,8 @@ import {
   randomNonce,
   readPayRequest,
   signPayment,
-} from 'senet';
-import type { PayRequest, VoucherConfig } from 'senet';
+} from 'senet-voucher';
+import type { PayRequest, VoucherConfig } from 'senet-voucher';
 import { fetchBalance, requestPayment, submitPayment } from './api.js';
 import { wireScanButton } from './camera.js';
 import { CODE_SIZE } from './config.js';

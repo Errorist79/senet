@@ -20,7 +20,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { rpc, xdr } from '@stellar/stellar-sdk';
 import { STORAGE_KEYS } from '@senet/storage';
-import { PAYLOAD_PREFIX_BYTES } from 'senet';
+import { PAYLOAD_PREFIX_BYTES } from 'senet-voucher';
 import { launch } from 'puppeteer-core';
 import { FeePayer, createApiHandler, loadEnvFile, readConfig } from '../src/index.js';
 import { addPasskeyAuthenticator } from './browser.js';

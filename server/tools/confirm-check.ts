@@ -35,7 +35,7 @@ import {
   randomNonce,
   randomVoucherId,
   signVoucher,
-} from 'senet';
+} from 'senet-voucher';
 import { contractReply } from '../src/index.js';
 import { readArguments, required } from './check-run.js';
 import { serveBuiltApplication } from './serve-build.js';

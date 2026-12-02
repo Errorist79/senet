@@ -1,4 +1,4 @@
-# senet
+# senet-voucher
 
 A TypeScript library for payment vouchers that a payer signs offline and shows
 as a QR code, on Stellar. The payer signs one Soroban authorization entry with
@@ -15,7 +15,7 @@ The [integration guide](https://github.com/Errorist79/senet/blob/main/docs/integ
 ## Install
 
 ```
-npm install senet @stellar/stellar-sdk@16.4.1
+npm install senet-voucher @stellar/stellar-sdk@16.4.1
 ```
 
 The package is an ES module with TypeScript declarations. It needs Node 22.14
@@ -68,7 +68,7 @@ import {
   randomVoucherId,
   redeemArgs,
   signVoucher,
-} from 'senet';
+} from 'senet-voucher';
 
 // The payer side. The ledger and the seconds come from the last time that the
 // device was online.
@@ -149,7 +149,7 @@ import {
   readUriSigningKey,
   signUri,
   verifyUri,
-} from 'senet';
+} from 'senet-voucher';
 
 // The payee side. The request names the code and the issuer of USDC.
 const domainKey = Keypair.random();
@@ -420,8 +420,8 @@ the compiled library through a relative path, so they test the installed code.
 In a checkout of the repository, these commands build and test the library:
 
 ```
-npm run build --workspace senet
-npm test --workspace senet
+npm run build --workspace senet-voucher
+npm test --workspace senet-voucher
 ```
 
 This command packs the library, installs the tarball into an empty folder, and
@@ -436,7 +436,7 @@ The tests also need the development dependencies of the package:
 
 ```
 npm install --no-save qrcode-generator@1.5.2 zxing-wasm@3.1.3
-cd node_modules/senet && npm run test:compiled
+cd node_modules/senet-voucher && npm run test:compiled
 ```
 
 The suite includes a reference test. It reads

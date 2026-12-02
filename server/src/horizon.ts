@@ -1,4 +1,4 @@
-import { AmountFormatError, parseAmount } from 'senet';
+import { AmountFormatError, parseAmount } from 'senet-voucher';
 import { errorText } from './outcomes.js';
 
 /** One balance entry that Horizon reports for an account. */

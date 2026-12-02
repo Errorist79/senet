@@ -32,7 +32,7 @@
   },
   "dependencies": {
     "@senet/storage": "0.1.0",
-    "senet": "0.1.0",
+    "senet-voucher": "0.1.0",
     "@stellar/stellar-sdk": "16.4.1"
   },
   "devDependencies": {

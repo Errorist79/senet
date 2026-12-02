@@ -1,5 +1,5 @@
 import { StrKey, hash, xdr } from '@stellar/stellar-sdk';
-import { XLM_CODE, configForAsset, networkOf } from 'senet';
+import { XLM_CODE, configForAsset, networkOf } from 'senet-voucher';
 import type { SubmitResult } from '../feepayer.js';
 import { readBalance, waitForFunds } from '../balance.js';
 import { MAX_DEPLOY_FEE_STROOPS } from '../constants.js';

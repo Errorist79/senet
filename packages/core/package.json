@@ -1,5 +1,5 @@
 {
-  "name": "senet",
+  "name": "senet-voucher",
   "version": "0.1.0",
   "type": "module",
   "description": "Build, sign and read offline QR payment vouchers for Soroban on Stellar",

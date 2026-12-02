@@ -1,6 +1,6 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { configForAsset } from 'senet';
-import type { VoucherConfig } from 'senet';
+import { configForAsset } from 'senet-voucher';
+import type { VoucherConfig } from 'senet-voucher';
 import { errorText } from '../outcomes.js';
 
 /**

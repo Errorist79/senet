@@ -1,6 +1,6 @@
 # Example: one USDC voucher on testnet
 
-This example uses the published `senet` package. One command creates the
+This example uses the published `senet-voucher` package. One command creates the
 accounts, signs a USDC voucher, and redeems it on Stellar testnet. It runs on
 testnet only. It uses no key that you supply, and it moves no real funds.
 
@@ -24,7 +24,7 @@ hide the install step, and a reader could not see where the packages came
 from.
 
 The folder is not a part of the repository workspaces. `npm install` therefore
-installs `senet` 0.1.0 and `@stellar/stellar-sdk` 16.4.1 from the npm
+installs `senet-voucher` 0.1.0 and `@stellar/stellar-sdk` 16.4.1 from the npm
 registry, as an application would. A second run can use `npm start` alone.
 
 ## What the command does

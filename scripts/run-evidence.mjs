@@ -35,7 +35,7 @@ import {
   LIFETIMES, STELLAR_TOML_PATH, buildPayUri, ed25519Signer, formatAmount, parseUri,
   randomNonce, randomVoucherId, readVoucher, redeemArgs, requestNetwork, signUri, signVoucher,
   TX_TIMEOUT_SECONDS, verifyUri,
-} from 'senet';
+} from 'senet-voucher';
 // The domain that this deployment serves under. A request names it as its
 // origin, and a wallet reads the signing key from that domain's file. The
 // value must be the one that the deployment declares, and never a second
