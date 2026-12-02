@@ -1,0 +1,159 @@
+{
+  "network": "Test SDF Network ; September 2015",
+  "contractId": "CADGZVNCAFRHJ44P33RODTVXGXCX5EMVCYFHYFMGWNFYVILC556XGWBY",
+  "assetCode": "XLM",
+  "producedAt": "2026-12-02T01:48:23.058Z",
+  "producedBy": "scripts/run-confirmation.mjs",
+  "producedArgs": [],
+  "sourceEvidence": "../xlm",
+  "scope": "transaction-confirmations",
+  "complete": true,
+  "missing": [],
+  "rows": [
+    {
+      "name": "confirm-1a-success",
+      "hash": "55345b2a0c635461688ebe932a23162c4f6df7527866f958af3e39e4ae0ead8d",
+      "producer": "script",
+      "delivery": {
+        "receivedAt": "2026-12-02T01:48:23.518Z",
+        "method": "POST",
+        "path": "/redemption",
+        "headers": {
+          "host": "127.0.0.1:8894",
+          "connection": "keep-alive",
+          "content-type": "application/json",
+          "accept": "*/*",
+          "accept-language": "*",
+          "sec-fetch-mode": "cors",
+          "user-agent": "node",
+          "accept-encoding": "gzip, deflate",
+          "content-length": "485"
+        },
+        "bodySha256": "bfc66892be854f05574ab49e7cdb91a05f3a5d27c6e9b9001e74c79a7fcdc755",
+        "body": "{\"voucher_id\":\"6459360258106087726\",\"payer\":\"GC63MDVCZIYZJ4XG4X7LI7O5H6EZ3KD2LX2NK2DL4D4AKCWLTUNEJCHP\",\"recipient\":\"GA5TP2EJO2KNX4IU3ETPZP7QCAGRFS62DNDYKV7IUNWJNCKQ5G4HHZVI\",\"amount\":\"5000000\",\"contract_id\":\"CADGZVNCAFRHJ44P33RODTVXGXCX5EMVCYFHYFMGWNFYVILC556XGWBY\",\"asset_code\":\"XLM\",\"expire_at\":6030661,\"tx_hash\":\"55345b2a0c635461688ebe932a23162c4f6df7527866f958af3e39e4ae0ead8d\",\"ledger\":6030482,\"ledger_closed_at\":\"2026-12-02T01:47:36Z\",\"event_id\":\"0025900722969133056-0000000002\"}"
+      },
+      "note": "The receiver captured a webhook for 1a-success. The archive checks its content against the transaction, without proof of sender identity."
+    },
+    {
+      "name": "confirm-8-void-success",
+      "hash": "323588133d33c4b67a3cfe4bb44f91ade1246364f549effa3fd785b048424239",
+      "producer": "script",
+      "delivery": {
+        "receivedAt": "2026-12-02T01:48:23.520Z",
+        "method": "POST",
+        "path": "/redemption",
+        "headers": {
+          "host": "127.0.0.1:8894",
+          "connection": "keep-alive",
+          "content-type": "application/json",
+          "accept": "*/*",
+          "accept-language": "*",
+          "sec-fetch-mode": "cors",
+          "user-agent": "node",
+          "accept-encoding": "gzip, deflate",
+          "content-length": "485"
+        },
+        "bodySha256": "14f4bdba33cff0e3c88f01b4fba2838550470c4791da3629e8f3bced52d44b23",
+        "body": "{\"voucher_id\":\"9395444615425349301\",\"payer\":\"GC63MDVCZIYZJ4XG4X7LI7O5H6EZ3KD2LX2NK2DL4D4AKCWLTUNEJCHP\",\"recipient\":\"GC63MDVCZIYZJ4XG4X7LI7O5H6EZ3KD2LX2NK2DL4D4AKCWLTUNEJCHP\",\"amount\":\"5000000\",\"contract_id\":\"CADGZVNCAFRHJ44P33RODTVXGXCX5EMVCYFHYFMGWNFYVILC556XGWBY\",\"asset_code\":\"XLM\",\"expire_at\":6030664,\"tx_hash\":\"323588133d33c4b67a3cfe4bb44f91ade1246364f549effa3fd785b048424239\",\"ledger\":6030485,\"ledger_closed_at\":\"2026-12-02T01:47:51Z\",\"event_id\":\"0025900735854051328-0000000002\"}"
+      },
+      "note": "The receiver captured a webhook for 8-void-success. The archive checks its content against the transaction, without proof of sender identity."
+    },
+    {
+      "name": "confirm-lifetime-12h",
+      "hash": "41ef1d1e7dab694b028d787e64a85d95902ec7c439ec4b0a7f01138db7ca62b0",
+      "producer": "script",
+      "delivery": {
+        "receivedAt": "2026-12-02T01:48:23.527Z",
+        "method": "POST",
+        "path": "/redemption",
+        "headers": {
+          "host": "127.0.0.1:8894",
+          "connection": "keep-alive",
+          "content-type": "application/json",
+          "accept": "*/*",
+          "accept-language": "*",
+          "sec-fetch-mode": "cors",
+          "user-agent": "node",
+          "accept-encoding": "gzip, deflate",
+          "content-length": "485"
+        },
+        "bodySha256": "6837faeadf5a72e939a9fc58085ce379a9e1cf8867dc9292eb801f7c4ea53391",
+        "body": "{\"voucher_id\":\"9543320259080400248\",\"payer\":\"GC63MDVCZIYZJ4XG4X7LI7O5H6EZ3KD2LX2NK2DL4D4AKCWLTUNEJCHP\",\"recipient\":\"GA5TP2EJO2KNX4IU3ETPZP7QCAGRFS62DNDYKV7IUNWJNCKQ5G4HHZVI\",\"amount\":\"5000000\",\"contract_id\":\"CADGZVNCAFRHJ44P33RODTVXGXCX5EMVCYFHYFMGWNFYVILC556XGWBY\",\"asset_code\":\"XLM\",\"expire_at\":6039130,\"tx_hash\":\"41ef1d1e7dab694b028d787e64a85d95902ec7c439ec4b0a7f01138db7ca62b0\",\"ledger\":6030491,\"ledger_closed_at\":\"2026-12-02T01:48:21Z\",\"event_id\":\"0025900761623887872-0000000002\"}"
+      },
+      "note": "The receiver captured a webhook for lifetime-12h. The archive checks its content against the transaction, without proof of sender identity."
+    },
+    {
+      "name": "confirm-lifetime-15m",
+      "hash": "aff15fc7c49c52c40e684e65a1b1226b163bf0692a7048921e3c3c38df986fc9",
+      "producer": "script",
+      "delivery": {
+        "receivedAt": "2026-12-02T01:48:23.524Z",
+        "method": "POST",
+        "path": "/redemption",
+        "headers": {
+          "host": "127.0.0.1:8894",
+          "connection": "keep-alive",
+          "content-type": "application/json",
+          "accept": "*/*",
+          "accept-language": "*",
+          "sec-fetch-mode": "cors",
+          "user-agent": "node",
+          "accept-encoding": "gzip, deflate",
+          "content-length": "485"
+        },
+        "bodySha256": "3ddf7355761fc7469b6e794a34df99fbe23f4955e647ccce9ae8861e58feec7e",
+        "body": "{\"voucher_id\":\"8413021330129239535\",\"payer\":\"GC63MDVCZIYZJ4XG4X7LI7O5H6EZ3KD2LX2NK2DL4D4AKCWLTUNEJCHP\",\"recipient\":\"GA5TP2EJO2KNX4IU3ETPZP7QCAGRFS62DNDYKV7IUNWJNCKQ5G4HHZVI\",\"amount\":\"5000000\",\"contract_id\":\"CADGZVNCAFRHJ44P33RODTVXGXCX5EMVCYFHYFMGWNFYVILC556XGWBY\",\"asset_code\":\"XLM\",\"expire_at\":6030668,\"tx_hash\":\"aff15fc7c49c52c40e684e65a1b1226b163bf0692a7048921e3c3c38df986fc9\",\"ledger\":6030489,\"ledger_closed_at\":\"2026-12-02T01:48:11Z\",\"event_id\":\"0025900753033940992-0000000002\"}"
+      },
+      "note": "The receiver captured a webhook for lifetime-15m. The archive checks its content against the transaction, without proof of sender identity."
+    },
+    {
+      "name": "confirm-lifetime-1h",
+      "hash": "ce048f40dcc746ccd3cd86a2b67752c872f6d474573338fd50afb046bbc89607",
+      "producer": "script",
+      "delivery": {
+        "receivedAt": "2026-12-02T01:48:23.526Z",
+        "method": "POST",
+        "path": "/redemption",
+        "headers": {
+          "host": "127.0.0.1:8894",
+          "connection": "keep-alive",
+          "content-type": "application/json",
+          "accept": "*/*",
+          "accept-language": "*",
+          "sec-fetch-mode": "cors",
+          "user-agent": "node",
+          "accept-encoding": "gzip, deflate",
+          "content-length": "485"
+        },
+        "bodySha256": "d0826d7e12edad1c04527d095370abe0e2a5bffeee20bd2aa6e3b17669f305c9",
+        "body": "{\"voucher_id\":\"4109491439452666612\",\"payer\":\"GC63MDVCZIYZJ4XG4X7LI7O5H6EZ3KD2LX2NK2DL4D4AKCWLTUNEJCHP\",\"recipient\":\"GA5TP2EJO2KNX4IU3ETPZP7QCAGRFS62DNDYKV7IUNWJNCKQ5G4HHZVI\",\"amount\":\"5000000\",\"contract_id\":\"CADGZVNCAFRHJ44P33RODTVXGXCX5EMVCYFHYFMGWNFYVILC556XGWBY\",\"asset_code\":\"XLM\",\"expire_at\":6031209,\"tx_hash\":\"ce048f40dcc746ccd3cd86a2b67752c872f6d474573338fd50afb046bbc89607\",\"ledger\":6030490,\"ledger_closed_at\":\"2026-12-02T01:48:16Z\",\"event_id\":\"0025900757328883712-0000000002\"}"
+      },
+      "note": "The receiver captured a webhook for lifetime-1h. The archive checks its content against the transaction, without proof of sender identity."
+    },
+    {
+      "name": "confirm-lifetime-5m",
+      "hash": "f0475983838400cb7360f562627a8003c025b5dbc04471d32a6a1d4c0d078778",
+      "producer": "script",
+      "delivery": {
+        "receivedAt": "2026-12-02T01:48:23.523Z",
+        "method": "POST",
+        "path": "/redemption",
+        "headers": {
+          "host": "127.0.0.1:8894",
+          "connection": "keep-alive",
+          "content-type": "application/json",
+          "accept": "*/*",
+          "accept-language": "*",
+          "sec-fetch-mode": "cors",
+          "user-agent": "node",
+          "accept-encoding": "gzip, deflate",
+          "content-length": "485"
+        },
+        "bodySha256": "9e75d8e932b0b4ea24303b0b044d30cf8e546e40150e2c21cf57e1da17b347e6",
+        "body": "{\"voucher_id\":\"2059527087345821725\",\"payer\":\"GC63MDVCZIYZJ4XG4X7LI7O5H6EZ3KD2LX2NK2DL4D4AKCWLTUNEJCHP\",\"recipient\":\"GA5TP2EJO2KNX4IU3ETPZP7QCAGRFS62DNDYKV7IUNWJNCKQ5G4HHZVI\",\"amount\":\"5000000\",\"contract_id\":\"CADGZVNCAFRHJ44P33RODTVXGXCX5EMVCYFHYFMGWNFYVILC556XGWBY\",\"asset_code\":\"XLM\",\"expire_at\":6030547,\"tx_hash\":\"f0475983838400cb7360f562627a8003c025b5dbc04471d32a6a1d4c0d078778\",\"ledger\":6030488,\"ledger_closed_at\":\"2026-12-02T01:48:06Z\",\"event_id\":\"0025900748738936832-0000000002\"}"
+      },
+      "note": "The receiver captured a webhook for lifetime-5m. The archive checks its content against the transaction, without proof of sender identity."
+    }
+  ],
+  "problems": []
+}

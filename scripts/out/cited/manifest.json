@@ -1,0 +1,111 @@
+{
+  "network": "Test SDF Network ; September 2015",
+  "contractId": "CA4DG62YVXYBUMBVGX4D3VTDHLEIPXWA4TLWYKLOVWGTBGO53NPEMLXE",
+  "assetCode": "USDC",
+  "producedAt": "2026-12-02T01:49:57.522Z",
+  "producedBy": "scripts/archive-cited.mjs",
+  "producedArgs": [],
+  "complete": true,
+  "rows": [
+    {
+      "name": "usdc-contract-deploy",
+      "hash": "519588a30877492549b61cc868d04dd4401bd220f50147b5a20b861075218434",
+      "note": "The admin account deployed the USDC voucher contract."
+    },
+    {
+      "name": "usdc-contract-init",
+      "hash": "77b71ae5202641f93a52890b3e3138ade6d53dcf180a4487863d0a4ff7506b2c",
+      "note": "The admin account initialized the USDC voucher contract with init_with_token."
+    },
+    {
+      "name": "usdc-faucet-payment",
+      "hash": "fbf50b5fbc700a38660bbf8a7e83ebc5fdec04f9679855bd1a478ed0ad7876a3",
+      "note": "A faucet payment sent 20 USDC to the distributor account that funds the passkey accounts of the browser checks."
+    },
+    {
+      "name": "app-check-xlm-account",
+      "hash": "b545f14277c362881cf47ad86503418386d7976d5ab527ce43870a264bbf01d2",
+      "producer": "browser",
+      "note": "The service deployed the passkey account of an XLM application check in a browser."
+    },
+    {
+      "name": "app-check-usdc-account",
+      "hash": "a3f10a0efc116fe3063780cb47ca9b27a55f4ca667465401ead01354308b9ed3",
+      "producer": "browser",
+      "note": "The service deployed the passkey account of a USDC application check in a browser."
+    },
+    {
+      "name": "app-check-usdc-funding",
+      "hash": "fb0a3f058749818d58b4f9f30d7ade35fe2557019b2025954651eb1be1fca27a",
+      "producer": "script",
+      "contractId": "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA",
+      "note": "The distributor sent 1 USDC through the USDC asset contract to the passkey account of that USDC application check."
+    },
+    {
+      "name": "app-check-usdc-webhook-account",
+      "hash": "9538be72a059f9ca18816dc0bfe06a61995718dc9116add4b554b4ca51c8bd9c",
+      "producer": "browser",
+      "note": "The service deployed the passkey account of the USDC application check that captured a webhook message."
+    },
+    {
+      "name": "app-check-usdc-webhook-funding",
+      "hash": "6f8ed609e8a6924f47565d58ded152613a142233cb627fa9f7303fbbb6f48293",
+      "producer": "script",
+      "contractId": "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA",
+      "note": "The distributor sent 1 USDC through the USDC asset contract to the passkey account of that webhook check."
+    },
+    {
+      "name": "pay-check-usdc-funding",
+      "hash": "4f96cc40ed22e24c9c9f89f7a377e5489f708fddd31ffa07328208c7ae833257",
+      "producer": "script",
+      "contractId": "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA",
+      "note": "The distributor sent 0.5 USDC through the USDC asset contract to the passkey account of the payment request check."
+    },
+    {
+      "name": "pay-check-usdc-payment",
+      "hash": "f8c27095d3c3cf8a2cd022818a6262875082c038fc3c10a7fb1b4c524ecd8764",
+      "producer": "browser",
+      "contractId": "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA",
+      "note": "A passkey account paid a signed SEP-7 request of 0.5 USDC in a browser, through the USDC asset contract."
+    },
+    {
+      "name": "short-balance-usdc-account",
+      "hash": "01f2f8e021cecfbd85c64502b32eb854ba612ce383e6d23f4f9a702b46fa9c0d",
+      "producer": "browser",
+      "note": "The service deployed the passkey account of the short balance check in a browser."
+    },
+    {
+      "name": "short-balance-usdc-funding",
+      "hash": "f30da1dd370b08252ce278531a805eee301f2f2c80db9274a692fb6921e440f5",
+      "producer": "script",
+      "contractId": "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA",
+      "note": "The distributor sent 1 USDC through the USDC asset contract to the passkey account of the short balance check."
+    },
+    {
+      "name": "short-balance-usdc-first-payment",
+      "hash": "1e8600ab19b13405c311e4b38296f658e7434d0bf89d35f2f2c2e829f1213bf6",
+      "producer": "browser",
+      "note": "The merchant screen took the first voucher of 0.6 USDC. The service then refused the second voucher in simulation, so that voucher has no hash."
+    },
+    {
+      "name": "payer-check-usdc-funding",
+      "hash": "6e0f8d65231a52c9c54ac7eb48efbdc5a0a080100bcd65c2fbbcc1bf25dcd576",
+      "producer": "script",
+      "contractId": "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA",
+      "note": "The distributor sent 1 USDC through the USDC asset contract to the passkey account of the payer check."
+    },
+    {
+      "name": "offline-check-usdc-funding",
+      "hash": "4814ce047a0da5731dc107b2528e75192099de790a168a4cbb86d344f33f74bf",
+      "producer": "script",
+      "contractId": "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA",
+      "note": "The distributor sent 1 USDC through the USDC asset contract to the passkey account of the offline check."
+    },
+    {
+      "name": "example-usdc-redemption",
+      "hash": "2accbf99595b274a81b0c473dec21fa821ca0f7ca5f1c48c8537d238d08ed4ac",
+      "producer": "script",
+      "note": "The library example ran from a packed package and redeemed a voucher of 1 USDC on the USDC voucher contract."
+    }
+  ]
+}

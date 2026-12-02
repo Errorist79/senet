@@ -1,0 +1,142 @@
+{
+  "producedBy": "scripts/run-delivery-evidence.mjs",
+  "producedArgs": [
+    "--browser"
+  ],
+  "startedAt": "2026-12-02T01:47:00.655Z",
+  "finishedAt": "2026-12-02T01:50:01.627Z",
+  "commit": null,
+  "workingTree": "unknown",
+  "scope": "partial",
+  "omitted": [
+    "the USDC phone redemption, its replay and its webhook capture",
+    "the XLM phone redemption, its replay, its webhook capture and the SEP-7 row of the XLM set"
+  ],
+  "complete": true,
+  "parts": [
+    {
+      "name": "build",
+      "scope": "workspace",
+      "directories": [],
+      "commands": [
+        "npm run build"
+      ],
+      "complete": true
+    },
+    {
+      "name": "usdc",
+      "scope": "core-transactions-and-confirmations",
+      "directories": [
+        "usdc",
+        "usdc-confirmations"
+      ],
+      "commands": [
+        "node scripts/run-sow-evidence.mjs --asset USDC --output scripts/out/delivery-2026-12-02/usdc"
+      ],
+      "complete": true
+    },
+    {
+      "name": "xlm",
+      "scope": "vouchers-only",
+      "directories": [
+        "xlm",
+        "xlm-confirmations"
+      ],
+      "commands": [
+        "node scripts/run-sow-evidence.mjs --vouchers-only --output scripts/out/delivery-2026-12-02/xlm"
+      ],
+      "complete": true
+    },
+    {
+      "name": "app-check",
+      "scope": "browser-usdc",
+      "directories": [
+        "app-check-runs",
+        "app-check"
+      ],
+      "commands": [
+        "WEBHOOK_URL=http://127.0.0.1:8793/redemption node server/dist/tools/app-check.js --asset USDC scripts/out/delivery-2026-12-02/app-check-runs/app-check.json",
+        "node scripts/archive-app-row.mjs <deployment.hash> --screen account --title <accountScreen.title> --advice <accountScreen.advice> --value <each of accountScreen.values> --dir scripts/out/delivery-2026-12-02/app-check --write",
+        "node scripts/archive-app-row.mjs <redemption.hash> --screen merchant --title <screens.merchant.title> --advice <screens.merchant.advice> --value <each of screens.merchant.values> --dir scripts/out/delivery-2026-12-02/app-check --write"
+      ],
+      "complete": true,
+      "record": "scripts/out/delivery-2026-12-02/app-check-runs/app-check-usdc.json"
+    },
+    {
+      "name": "payer-check",
+      "scope": "browser-usdc",
+      "directories": [
+        "app-check-runs",
+        "app-check"
+      ],
+      "commands": [
+        "node server/dist/tools/payer-check.js --asset USDC scripts/out/delivery-2026-12-02/app-check-runs/payer-check.json",
+        "node scripts/archive-app-row.mjs <voidSubmission.hash> --screen payer --title <voided.title> --advice <voided.advice> --value <each of voided.values> --dir scripts/out/delivery-2026-12-02/app-check --write"
+      ],
+      "complete": true,
+      "record": "scripts/out/delivery-2026-12-02/app-check-runs/payer-check-usdc.json"
+    },
+    {
+      "name": "pay-check",
+      "scope": "browser-usdc",
+      "directories": [
+        "app-check-runs"
+      ],
+      "commands": [
+        "node server/dist/tools/pay-check.js --asset USDC scripts/out/delivery-2026-12-02/app-check-runs/pay-check.json"
+      ],
+      "complete": true,
+      "record": "scripts/out/delivery-2026-12-02/app-check-runs/pay-check-usdc.json"
+    },
+    {
+      "name": "short-balance",
+      "scope": "browser-usdc",
+      "directories": [
+        "app-check-runs",
+        "app-check"
+      ],
+      "commands": [
+        "node server/dist/tools/app-check.js --asset USDC --short-balance scripts/out/delivery-2026-12-02/app-check-runs/app-check.json",
+        "node scripts/archive-app-row.mjs <deployment.hash> --screen account --title <accountScreen.title> --advice <accountScreen.advice> --value <each of accountScreen.values> --dir scripts/out/delivery-2026-12-02/app-check --write"
+      ],
+      "complete": true,
+      "record": "scripts/out/delivery-2026-12-02/app-check-runs/app-check-short-balance-usdc.json"
+    },
+    {
+      "name": "offline-check",
+      "scope": "browser-usdc",
+      "directories": [
+        "app-check-runs"
+      ],
+      "commands": [
+        "node server/dist/tools/offline-check.js --asset USDC scripts/out/delivery-2026-12-02/app-check-runs/offline-check.json"
+      ],
+      "complete": true,
+      "record": "scripts/out/delivery-2026-12-02/app-check-runs/offline-check-usdc.json"
+    },
+    {
+      "name": "browser-transactions",
+      "scope": "browser-usdc",
+      "directories": [
+        "transactions"
+      ],
+      "commands": [
+        "write scripts/out/delivery-2026-12-02/app-check-runs/transactions.json from the check records",
+        "node scripts/archive-cited.mjs --input scripts/out/delivery-2026-12-02/app-check-runs/transactions.json --output scripts/out/delivery-2026-12-02/transactions"
+      ],
+      "complete": true
+    },
+    {
+      "name": "cited",
+      "scope": "cited-transactions",
+      "directories": [
+        "../cited"
+      ],
+      "commands": [
+        "node scripts/archive-cited.mjs"
+      ],
+      "complete": true
+    }
+  ],
+  "humanEvidence": "The video, the phone screens, the npm package and a run of the example by a second person stay outside this command."
+}
