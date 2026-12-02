@@ -42,8 +42,8 @@ import {
 // copy.
 import { RP_ID, accountTrustline } from '@senet/server';
 import {
-  ENDPOINTS, HORIZON_URL, OUT_DIR, ROOT, RPC_URL, archiveRow, deriveRequestClaims, describeRedeem,
-  loadEnv, publishesTheKey, refusalReasons, requireEnv, voucherConfigFor, writeManifest,
+  ENDPOINTS, HORIZON_URL, OUT_DIR, ROOT, RPC_URL, TRANSACTION_HASH, archiveRow, deriveRequestClaims,
+  describeRedeem, loadEnv, publishesTheKey, refusalReasons, requireEnv, voucherConfigFor, writeManifest,
 } from './evidence-set.mjs';
 import { ASSET_FLAG, DEFAULT_ASSET, ROW_PREFIX, deviceRowName, takeAsset } from './evidence-assets.mjs';
 
@@ -159,7 +159,10 @@ if (missing.length > 0 || extra.length > 0) {
 loadEnv();
 
 const { assetCode, rest: args } = takeAsset(process.argv.slice(2));
-/** A run for an asset other than XLM produces the core rows alone. */
+/**
+ * A run for an asset other than XLM produces the core rows. A device hash
+ * from a person adds the phone redemption and its replay.
+ */
 const coreOnly = assetCode !== DEFAULT_ASSET;
 let vouchersOnly = false;
 let deviceHash;
@@ -221,7 +224,7 @@ const otherMerchant = requireEnv('SECOND_MERCHANT_ADDRESS');
 
 let deviceRow;
 if (deviceRun) {
-  if (!/^[0-9a-f]{64}$/.test(deviceHash)) throw new Error('--device-hash needs a transaction hash');
+  if (!TRANSACTION_HASH.test(deviceHash)) throw new Error('--device-hash needs a transaction hash');
   const described = await describeRedeem(deviceHash);
   const response = await fetch(`${HORIZON_URL}/transactions/${deviceHash}`);
   const horizon = response.ok ? await response.json() : null;
@@ -628,4 +631,4 @@ writeManifest(evidenceDirectory, manifest);
 console.log(`\narchived ${rows.length} rows in ${evidenceDirectory}`);
 console.log('Phone capture, video and feed output require separate device evidence.');
 if (vouchersOnly) console.log('The voucher-only run omits passkey and SEP-7 evidence.');
-if (coreOnly) console.log(`The ${assetCode} run produces the core rows alone. The XLM rows prove the rest.`);
+if (coreOnly) console.log(`The ${assetCode} run produces the core rows and any phone row. The XLM rows prove the rest.`);

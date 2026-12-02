@@ -104,6 +104,11 @@ writeManifest(outputDirectory, manifest);
 console.log(`archive ${outputDirectory}`);
 console.log(`confirming ${wanted.size} redemptions from ledger ${from}`);
 
+// The listener reads every voucher contract that its configuration accepts,
+// and the configuration offers no way to read one. The receiver therefore
+// stores each message in the ledger window, from both contracts and from other
+// redemptions. `captures/` keeps that raw output on purpose. Only the rows of
+// the manifest confirm a transaction, and each row matches its own hash.
 function listen() {
   return new Promise((resolve, reject) => {
     const child = spawn(process.execPath, [LISTENER], {

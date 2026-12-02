@@ -1,6 +1,6 @@
 // Produce the whole evidence set of a delivery with one command, in one dated folder.
 //
-//   npm run delivery-evidence -- [--usdc-device-hash HASH] [--xlm-device-hash HASH]
+//   npm run delivery-evidence -- --commit SHA [--usdc-device-hash HASH] [--xlm-device-hash HASH]
 //     [--browser] [--webhook-port PORT] [--output DIR] [--dry-run] [--list]
 //
 // The command runs the producers that already exist, one after another, and it
@@ -28,6 +28,10 @@
 //
 // `--list` prints each part and its folders. `--dry-run` prints each command
 // as well. Neither reads `.env`, builds anything or submits a transaction.
+//
+// A run needs `--commit`, the full hash of the commit that it runs. A copy of
+// the repository without `.git` cannot name its own commit, and `delivery.json`
+// must name one. In a checkout, the command refuses a hash other than `HEAD`.
 
 import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -57,7 +61,8 @@ const BROWSER_ASSET = 'USDC';
  */
 const DEFAULT_WEBHOOK_PORT = 8793;
 
-const HASH_SHAPE = /^[0-9a-f]{64}$/;
+/** The shape of a full git commit hash. */
+const COMMIT_SHAPE = /^[0-9a-f]{40}$/;
 const TOOLS_DIR = 'server/dist/tools';
 const CITED_DIR = path.join(OUT_DIR, 'cited');
 
@@ -76,6 +81,9 @@ function recordFile(stem) {
   return `${stem}-${BROWSER_ASSET.toLowerCase()}.json`;
 }
 
+/** The account row of a check. Each browser check deploys one passkey account. */
+const ACCOUNT_SCREEN = Object.freeze(['deployment.hash', 'account', 'accountScreen']);
+
 /**
  * The browser checks, in the order of the run.
  *
@@ -89,32 +97,32 @@ const BROWSER_CHECKS = Object.freeze([
   {
     name: 'app-check', tool: 'app-check.js', flags: [], named: 'app-check.json', stem: 'app-check',
     webhook: true,
-    screens: [['deployment.hash', 'account', 'accountScreen'], ['redemption.hash', 'merchant', 'screens.merchant']],
+    screens: [ACCOUNT_SCREEN, ['redemption.hash', 'merchant', 'screens.merchant']],
     transactions: [['funding', 'funding.hash']],
   },
   {
     name: 'payer-check', tool: 'payer-check.js', flags: [], named: 'payer-check.json', stem: 'payer-check',
     webhook: false,
-    screens: [['voidSubmission.hash', 'payer', 'voided']],
+    screens: [ACCOUNT_SCREEN, ['voidSubmission.hash', 'payer', 'voided']],
     transactions: [['funding', 'funding.hash']],
   },
   {
     name: 'pay-check', tool: 'pay-check.js', flags: [], named: 'pay-check.json', stem: 'pay-check',
     webhook: false,
-    screens: [],
+    screens: [ACCOUNT_SCREEN],
     transactions: [['funding', 'fundingHash'], ['payment', 'transactionHash']],
   },
   {
     name: 'short-balance', tool: 'app-check.js', flags: ['--short-balance'], named: 'app-check.json',
     stem: 'app-check-short-balance',
     webhook: false,
-    screens: [['deployment.hash', 'account', 'accountScreen']],
+    screens: [ACCOUNT_SCREEN],
     transactions: [['funding', 'funding.hash'], ['first-payment', 'paid.hash']],
   },
   {
     name: 'offline-check', tool: 'offline-check.js', flags: [], named: 'offline-check.json', stem: 'offline-check',
     webhook: false,
-    screens: [],
+    screens: [ACCOUNT_SCREEN],
     transactions: [['funding', 'funding.hash']],
   },
 ]);
@@ -138,24 +146,29 @@ const TRANSACTION_ROLES = Object.freeze({
 function readOptions(args) {
   const options = {
     usdcDeviceHash: undefined, xlmDeviceHash: undefined, browser: false, webhookPort: undefined,
-    output: undefined, dryRun: false, list: false,
+    output: undefined, commit: undefined, dryRun: false, list: false,
   };
   for (let index = 0; index < args.length; index += 1) {
     const flag = args[index];
     if (flag === '--browser') options.browser = true;
     else if (flag === '--dry-run') options.dryRun = true;
     else if (flag === '--list') options.list = true;
-    else if (['--usdc-device-hash', '--xlm-device-hash', '--webhook-port', '--output'].includes(flag)) {
+    else if (['--usdc-device-hash', '--xlm-device-hash', '--webhook-port', '--output', '--commit'].includes(flag)) {
       const value = args[++index];
       if (!value || value.startsWith('--')) throw new Error(`${flag} needs a value`);
       if (flag === '--usdc-device-hash') options.usdcDeviceHash = value;
       else if (flag === '--xlm-device-hash') options.xlmDeviceHash = value;
       else if (flag === '--webhook-port') options.webhookPort = Number(value);
+      else if (flag === '--commit') options.commit = value;
       else options.output = value;
     } else throw new Error(`unknown argument: ${flag}`);
   }
-  for (const hash of [options.usdcDeviceHash, options.xlmDeviceHash]) {
-    if (hash !== undefined && !HASH_SHAPE.test(hash)) throw new Error(`${hash} is not a transaction hash`);
+  // `run-evidence.mjs` checks the shape of each device hash before it submits anything.
+  if (options.commit !== undefined && !COMMIT_SHAPE.test(options.commit)) {
+    throw new Error(`--commit takes the full 40-character hash of a commit, and ${options.commit} is not one`);
+  }
+  if (options.commit === undefined && !options.dryRun && !options.list) {
+    throw new Error('--commit SHA names the commit that this run executes. Run git rev-parse HEAD where the commit exists.');
   }
   if (options.webhookPort !== undefined && !options.browser) {
     throw new Error('--webhook-port applies to --browser only');
@@ -214,9 +227,10 @@ function field(record, dotted, file) {
   return value;
 }
 
+/** Read the hash of one transaction from a check record. The archive commands check its shape. */
 function hashField(record, dotted, file) {
   const hash = field(record, dotted, file);
-  if (typeof hash !== 'string' || !HASH_SHAPE.test(hash)) throw new Error(`${file} holds no hash at ${dotted}`);
+  if (typeof hash !== 'string') throw new Error(`${file} holds no hash at ${dotted}`);
   return hash;
 }
 
@@ -370,20 +384,19 @@ if (options.list) {
   process.exit(0);
 }
 
-/** Read one value from git, or return null outside a checkout. */
-function git(args) {
-  const result = spawnSync('git', args, { cwd: ROOT, encoding: 'utf8' });
+/** Read `HEAD` from git, or return null in a copy that holds no `.git`. */
+function headCommit() {
+  const result = spawnSync('git', ['rev-parse', 'HEAD'], { cwd: ROOT, encoding: 'utf8' });
   return result.status === 0 ? result.stdout.trim() : null;
 }
 
-const commit = git(['rev-parse', 'HEAD']);
-const changes = git(['status', '--porcelain', '--untracked-files=no']);
-const workingTree = changes === null ? 'unknown' : changes === '' ? 'clean' : 'modified';
+const head = headCommit();
+const commitCheck = head === null ? 'no-checkout' : head === options.commit ? 'matches-head' : 'differs-from-head';
 const exists = fs.existsSync(path.resolve(ROOT, deliveryDir));
 
 if (options.dryRun) {
   console.log(`delivery folder  ${deliveryDir}${exists ? '   EXISTS, a run refuses it' : ''}`);
-  console.log(`commit           ${commit ?? 'unknown'} (working tree ${workingTree})`);
+  console.log(`commit           ${options.commit ?? 'none, and a run needs --commit'} (${commitCheck})`);
   console.log(`scope            ${omitted.length === 0 ? 'full' : 'partial'}`);
   for (const one of omitted) console.log(`  omitted        ${one}`);
   parts.forEach((part, index) => {
@@ -394,6 +407,9 @@ if (options.dryRun) {
   process.exit(0);
 }
 
+if (commitCheck === 'differs-from-head') {
+  throw new Error(`--commit names ${options.commit}, and this checkout runs ${head}.`);
+}
 if (exists) throw new Error(`${deliveryDir} already exists. Choose a new folder with --output.`);
 fs.mkdirSync(path.resolve(ROOT, deliveryDir), { recursive: true });
 
@@ -402,8 +418,9 @@ const delivery = {
   producedArgs: process.argv.slice(2),
   startedAt: startedAt.toISOString(),
   finishedAt: null,
-  commit,
-  workingTree,
+  commit: options.commit,
+  // A copy without `.git` cannot confirm the commit, and this field says so.
+  commitCheck,
   scope: omitted.length === 0 ? 'full' : 'partial',
   omitted,
   complete: false,

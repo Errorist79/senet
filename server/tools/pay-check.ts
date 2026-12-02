@@ -104,7 +104,10 @@ async function main(): Promise<void> {
     await page.goto(served.origin, { waitUntil: 'load' });
     await page.waitForSelector('#account-create', { timeout: STEP_TIMEOUT_MS });
     await page.type('#account-name', 'Senet pay check');
+    // The service reply to the deployment carries its hash and fees, which the screen does not show.
+    const deployReply = nextReply(page, '/api/deploy');
     await page.click('#account-create');
+    const deployment = await readSubmission(await deployReply);
     await page.waitForSelector('#account-panel .result-good, #account-panel .result-bad', {
       timeout: STEP_TIMEOUT_MS,
     });
@@ -168,6 +171,8 @@ async function main(): Promise<void> {
       tokenId: voucherConfig.tokenId,
       requestUri: request.uri,
       payer,
+      deployment,
+      accountScreen: account,
       fundingHash: funded.hash,
       recipient: merchant,
       amount: REQUEST_AMOUNT,

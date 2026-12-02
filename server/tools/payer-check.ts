@@ -113,7 +113,10 @@ async function main(): Promise<void> {
     // One account, funded in the asset of the run, so the payer holds something to spend.
     await page.goto(origin, { waitUntil: 'load' });
     await page.waitForSelector('#account-create', { timeout: STEP_TIMEOUT_MS });
+    // The service reply to the deployment carries its hash and fees, which the screen does not show.
+    const deployReply = nextReply(page, '/api/deploy');
     await page.click('#account-create');
+    const deployment = await readSubmission(await deployReply);
     await page.waitForSelector('#account-panel .result-good', { timeout: STEP_TIMEOUT_MS });
     const created = await readPanel(page, 'account-panel');
     const wallet = created?.values['Address'] ?? '';
@@ -225,6 +228,8 @@ async function main(): Promise<void> {
       contractId: voucherConfig.contractId,
       amount: parseAmount(VOUCHER_AMOUNT).toString(),
       account: account.values['Address'] ?? null,
+      deployment,
+      accountScreen: created,
       funding:
         funded.hash === null ? null : { hash: funded.hash, amount: funding.toString() },
       minted,

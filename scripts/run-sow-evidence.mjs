@@ -35,7 +35,6 @@ if (vouchersOnly && deviceHash) throw new Error('--device-hash requires full mod
 if (fullRun && deviceHash === undefined) {
   throw new Error('Use --device-hash HASH from a fresh phone redemption, or --vouchers-only.');
 }
-if (deviceHash !== undefined && !/^[0-9a-f]{64}$/.test(deviceHash)) throw new Error('--device-hash needs a transaction hash.');
 /** A run with a phone redemption also replays it and confirms it. */
 const deviceRun = deviceHash !== undefined;
 output ??= path.join(vouchersOnly ? tmpdir() : path.join(ROOT, 'scripts/out'), `sow-run-${Date.now()}`);

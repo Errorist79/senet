@@ -56,7 +56,7 @@ calculation:
 | `contracts/senet-voucher/` | The voucher contract, in Rust. |
 | `packages/core/` | The library that builds, signs, encodes and decodes a voucher. |
 | `scripts/` | The evidence commands. |
-| `scripts/out/evidence/` | The archived proof of every cited transaction. |
+| `scripts/out/evidence/` | The proof rows of the XLM contract. "The evidence archive" below lists every archive tree. |
 | `scripts/out/load-check/` | The archived record of the cost and throughput run. |
 | `scripts/out/device-check/` | The archived record of a run that a person made on a phone. |
 | `.github/workflows/ci.yml` | The build and the test suites. |
@@ -522,6 +522,8 @@ table says otherwise.
 | `scripts/out/evidence/` | The proof rows of the XLM contract. |
 | `scripts/out/confirm-check/` | The webhook captures of the XLM proof rows. |
 | `scripts/out/device-check/` | A passkey redemption that a person made on a phone. |
+| `scripts/out/senet-phone-full-20260922-4f78/` | A full XLM set from 2026-09-22, with the phone passkey row `passkey-fresh`. Its `-confirmations` and `-device-replay` siblings hold the webhook captures and the refused replay of that row. |
+| `scripts/out/sow-run-1791813590042/` | A full XLM set from 2026-10-12, with the phone passkey row `passkey-fresh` and the same two siblings. |
 | `scripts/out/load-check/` | The cost and throughput run on the XLM contract, with 25 redemptions. |
 | `scripts/out/fee-check/` | The fee analysis, which `analyze-fees.mjs` derives from archived rows. |
 | `scripts/out/usdc-evidence/` | The five core rows of the USDC contract, each with the prefix `usdc-`. |
@@ -536,11 +538,13 @@ table says otherwise.
 ### Run the whole set with one command
 
 One command runs every producer of the set again. It writes the result into
-one dated folder, and it submits nothing in a dry run:
+one dated folder, and it submits nothing in a dry run. A run needs `--commit`
+with the full hash of the commit that it runs:
 
 ```bash
 npm run delivery-evidence -- --dry-run
 npm run delivery-evidence -- --list
+npm run delivery-evidence -- --commit "$(git rev-parse HEAD)"
 ```
 
 The command runs these parts, in this order:
@@ -553,6 +557,9 @@ The command runs these parts, in this order:
 
 It takes these options:
 
+- `--commit SHA` names the commit, as 40 hexadecimal characters. A copy of the
+  repository without `.git` cannot name its own commit, so the run takes it
+  from the person. In a checkout, the run refuses a hash other than `HEAD`.
 - `--usdc-device-hash HASH` gives the USDC set a passkey redemption from a phone
   on the USDC contract. The set then adds that row, its replay and its webhook capture.
 - `--xlm-device-hash HASH` does the same for the XLM set, and it adds the SEP-7
@@ -564,7 +571,8 @@ It takes these options:
 - `--output DIR` sets the folder. The default is `scripts/out/delivery-YYYY-MM-DD/`,
   with the UTC date of the start.
 - `--list` prints each part and its folders.
-- `--dry-run` prints each command, the commit and the scope. It writes nothing.
+- `--dry-run` prints each command, the commit and the scope. It writes nothing,
+  and it needs no `--commit`.
 
 A device hash makes its set submit the signed entry of that voucher again. The
 signature must still be valid when the set starts, and the build runs first.
@@ -579,11 +587,11 @@ The folder holds these paths:
 
 | Path in the folder | Contents |
 |---|---|
-| `delivery.json` | Each part with its scope, folders, commands and result, plus the commit and the state of the working tree. |
+| `delivery.json` | Each part with its scope, folders, commands and result, plus the commit. `commitCheck` says `matches-head` in a checkout, and `no-checkout` in a copy without `.git`. |
 | `usdc/`, `usdc-confirmations/` | The USDC set. `usdc-device-replay/` holds the replay when the run has a USDC device hash. |
 | `xlm/`, `xlm-confirmations/` | The XLM set. `xlm-device-replay/` holds the replay when the run has an XLM device hash. |
 | `app-check-runs/` | The record and the pictures of each browser check. `webhook/` holds the webhook captures of `app-check`. |
-| `app-check/` | Each passkey row whose screen a record keeps, with what the screen showed. `archive-app-row.mjs` writes it. |
+| `app-check/` | Each passkey row whose screen a record keeps, with what the screen showed. Each check adds the deployment of its account, and some add a redemption or a void. `archive-app-row.mjs` writes it. |
 | `transactions/` | The other transactions of the browser checks. These are the USDC transfer to each new account, the SEP-7 payment and the first payment of the short balance check. |
 
 In `delivery.json`, `scope` is `full` only with both device hashes and
@@ -704,7 +712,12 @@ It reads the asset from the transaction archive. For a USDC archive it confirms
 `usdc-1a-success` and `usdc-8-void-success`, as `confirm-usdc-1a-success` and
 `confirm-usdc-8-void-success`.
 
-It refuses an existing output directory. Missing deliveries keep `complete: false` and return a nonzero exit status.
+The listener reads every voucher contract that the service accepts. So
+`captures/` also holds messages of the other contract and of other
+redemptions in the same ledgers. The folder keeps the raw output of the
+receiver. Only the rows of the manifest confirm a transaction.
+
+The command refuses an existing output directory. Missing deliveries keep `complete: false` and return a nonzero exit status.
 The lower-level `run-evidence.mjs` command produces transaction evidence without webhook captures.
 Its optional `--replay-output NEW-DIRECTORY` also submits the supplied voucher replay before the generated batch.
 

@@ -33,7 +33,9 @@ import {
   STEP_TIMEOUT_MS,
   VOUCHER_AMOUNT,
   assetFile,
+  nextReply,
   readArguments,
+  readSubmission,
   recordPath,
   required,
 } from './check-run.js';
@@ -388,7 +390,10 @@ async function main(): Promise<void> {
     // Online: an account, its funds, and the readings that the payer screen keeps.
     await page.goto(served.origin, { waitUntil: 'load' });
     await page.waitForSelector('#account-create', { timeout: STEP_TIMEOUT_MS });
+    // The service reply to the deployment carries its hash and fees, which the screen does not show.
+    const deployReply = nextReply(page, '/api/deploy');
     await page.click('#account-create');
+    const deployment = await readSubmission(await deployReply);
     await page.waitForSelector('#account-panel .result-good', { timeout: STEP_TIMEOUT_MS });
     const created = await readPanel(page, 'account-panel');
     const wallet = created?.values['Address'] ?? '';
@@ -557,6 +562,8 @@ async function main(): Promise<void> {
       asset: voucherConfig.assetCode,
       contractId: voucherConfig.contractId,
       account: wallet,
+      deployment,
+      accountScreen: created,
       funding: funded.hash === null ? null : { hash: funded.hash, amount: funding.toString() },
       limitSeconds: OFFLINE_STALENESS_LIMIT_SECONDS,
       online: { view: online, ledger: ledgerOnline, balances: balancesOnline },

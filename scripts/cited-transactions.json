@@ -16,19 +16,22 @@
     {
       "name": "usdc-faucet-payment",
       "hash": "fbf50b5fbc700a38660bbf8a7e83ebc5fdec04f9679855bd1a478ed0ad7876a3",
-      "note": "A faucet payment sent 20 USDC to the distributor account that funds the passkey accounts of the browser checks."
+      "contractId": "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA",
+      "note": "A classic faucet payment sent 20 USDC to the distributor account that funds the passkey accounts of the browser checks. The payment calls no contract, so the row names the USDC asset contract."
     },
     {
       "name": "app-check-xlm-account",
       "hash": "b545f14277c362881cf47ad86503418386d7976d5ab527ce43870a264bbf01d2",
       "producer": "browser",
-      "note": "The service deployed the passkey account of an XLM application check in a browser."
+      "contractId": "CCFCCW43JJP2HCXIJRRWVBCQ67P3Y3D7TYOFI7GXYXN5KHGTEFO5W4J5",
+      "note": "The service deployed the passkey account of an XLM application check in a browser. The row names the account that the transaction created."
     },
     {
       "name": "app-check-usdc-account",
       "hash": "a3f10a0efc116fe3063780cb47ca9b27a55f4ca667465401ead01354308b9ed3",
       "producer": "browser",
-      "note": "The service deployed the passkey account of a USDC application check in a browser."
+      "contractId": "CAUY3ZDPS7CEOF4GQEFNGXH35KYMVFUMWMWJPENZNBXJVEZZF37FNH35",
+      "note": "The service deployed the passkey account of a USDC application check in a browser. The row names the account that the transaction created."
     },
     {
       "name": "app-check-usdc-funding",
@@ -41,7 +44,8 @@
       "name": "app-check-usdc-webhook-account",
       "hash": "9538be72a059f9ca18816dc0bfe06a61995718dc9116add4b554b4ca51c8bd9c",
       "producer": "browser",
-      "note": "The service deployed the passkey account of the USDC application check that captured a webhook message."
+      "contractId": "CAP25RZKNF62XQFHW3WBD2K2DUTIJGJM7MGPV34ETDEFMLDTAWUP7EJV",
+      "note": "The service deployed the passkey account of the USDC application check that captured a webhook message. The row names the account that the transaction created."
     },
     {
       "name": "app-check-usdc-webhook-funding",
@@ -68,7 +72,8 @@
       "name": "short-balance-usdc-account",
       "hash": "01f2f8e021cecfbd85c64502b32eb854ba612ce383e6d23f4f9a702b46fa9c0d",
       "producer": "browser",
-      "note": "The service deployed the passkey account of the short balance check in a browser."
+      "contractId": "CBULAK2YG7VIZ3ZQNZDVDPKC2IKDS6CYGUXGCSJOZO6QMLE3IZFS4FMT",
+      "note": "The service deployed the passkey account of the short balance check in a browser. The row names the account that the transaction created."
     },
     {
       "name": "short-balance-usdc-funding",

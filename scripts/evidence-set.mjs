@@ -19,12 +19,14 @@ import {
   requestNetwork, verifyUri,
 } from 'senet';
 import {
-  TESTNET_HORIZON_URL, TESTNET_RPC_URL, archiveRow, readArchivedRow, readManifest, writeManifest,
+  TESTNET_HORIZON_URL, TESTNET_RPC_URL, TRANSACTION_HASH, archiveRow, readArchivedRow, readManifest,
+  writeManifest,
 } from '@senet/evidence';
 import { DEFAULT_ASSET, ROW_PREFIX, contractVariable } from './evidence-assets.mjs';
 
 export {
-  archiveManifest, archiveRow, hasCompleteEvidence, readArchivedRow, readManifest, writeManifest,
+  TRANSACTION_HASH, archiveManifest, archiveRow, hasCompleteEvidence, readArchivedRow, readManifest,
+  writeManifest,
 } from '@senet/evidence';
 
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -807,7 +809,7 @@ export async function archiveScreenRow(settings) {
       options.values[value.slice(0, split)] = value.slice(split + 1);
     } else usage(`${flag} is not an option of this command`);
   }
-  if (!/^[0-9a-f]{64}$/.test(options.hash)) usage(`${options.hash} is not a transaction hash`);
+  if (!TRANSACTION_HASH.test(options.hash)) usage(`${options.hash} is not a transaction hash`);
   if (options.screen === undefined) usage('name the screen with --screen');
   if (!screens.includes(options.screen)) usage(`--screen takes one of: ${screens.join(', ')}`);
   if (options.title === undefined) usage('give the title with --title');
