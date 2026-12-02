@@ -118,22 +118,41 @@ test('an offline deadline at the cap keeps the headroom below the cap', () => {
   }
 });
 
+test('a configuration with a cap at or below the headroom raises ExpiryWindowError', () => {
+  const config = { ...TESTNET_XLM_CONFIG, maxTtlLedgers: OFFLINE_CAP_HEADROOM_LEDGERS };
+  assert.throws(
+    () => offlineExpireAt(config, 5000, 0, 1),
+    (error: unknown) => {
+      assert.ok(error instanceof ExpiryWindowError);
+      assert.equal(error.maxLifetimeLedgers, 0);
+      return true;
+    },
+  );
+});
+
 /**
  * The worst case from which the staleness limit comes.
  *
  * No interval is below 5000 ms. In the measurement, a run of n ledgers, for n
  * up to 2048, lasts at most n x 5000 + 177 ms. Here the whole excess comes
- * first, so ledger k closes k x 5000 + 177 ms after ledger 0. The device
- * reads ledger 0 at its close, and its clock runs 500 ppm fast. The check reads
- * the estimate one millisecond before each close, where the estimate runs
- * furthest ahead.
+ * first, so ledger k closes k x 5000 + 177 ms after ledger 0.
+ *
+ * The RPC node that simulates shows each ledger 1268 ms after its close, the
+ * largest observed ingestion delay. It also trails the node that gave the
+ * ledger reading by 4900 ms, which is the remainder of the derivation, rounded
+ * down. The device reads ledger 0 at its close, and its clock runs 500 ppm
+ * fast. The check reads the estimate one millisecond before each ledger
+ * appears, where the estimate runs furthest ahead.
  */
 function largestLeadAtOrBelowLimit(): number {
-  const slowestExcessMs = 177;
+  const runExcessMs = 177;
+  const ingestionDelayMs = 1268;
+  const nodeLagMs = 4900;
   const clockRate = 1 + 500e-6;
   let lead = 0;
   for (let ledger = 1; ; ledger += 1) {
-    const realMs = ledger * LEDGER_TARGET_CLOSE_MS + slowestExcessMs - 1;
+    const realMs =
+      ledger * LEDGER_TARGET_CLOSE_MS + runExcessMs + ingestionDelayMs + nodeLagMs - 1;
     const elapsedSeconds = (realMs * clockRate) / 1000;
     if (elapsedSeconds > OFFLINE_STALENESS_LIMIT_SECONDS) return lead;
     lead = Math.max(lead, estimateLedger(0, elapsedSeconds) - (ledger - 1));

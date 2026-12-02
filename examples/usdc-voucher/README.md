@@ -12,16 +12,20 @@ testnet only. It uses no key that you supply, and it moves no real funds.
 
 ## Run it
 
-Do these steps in this folder:
+In this folder, run this command:
 
 ```
-npm install
-npm start
+npm install && npm start
 ```
+
+The command installs the dependencies, and then it runs the example. `npm
+start` alone cannot install them. A start script that called npm again would
+hide the install step, and a reader could not see where the packages came
+from.
 
 The folder is not a part of the repository workspaces. `npm install` therefore
 installs `senet` 0.1.0 and `@stellar/stellar-sdk` 16.4.1 from the npm
-registry, as an application would.
+registry, as an application would. A second run can use `npm start` alone.
 
 ## What the command does
 

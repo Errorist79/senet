@@ -181,20 +181,23 @@ account screen uses the same rows and the same rule.
 When a row has no answer, the payer screen shows a notice above the rows. The
 notice says that the screen shows last known values. It also names the last
 ledger and the age of that reading, and the screen writes the age again each
-second. The browser events `online` and `offline` make the screen read the
-balances again at once. With a network, each row shows the balance that the
-service reported now, and the notice stays hidden.
+second. While the payer screen shows, the browser events `online` and
+`offline` make it read the balances again at once. With a network, each row
+shows the balance that the service reported now, and the notice stays hidden.
 
 ### The staleness rule
 
 The device counts the current ledger forward from the last ledger that it saw.
-The device clock can run fast or slow by up to 500 parts in a million, and
-ledger close times vary. The error of the count therefore grows with the age of
-the stored ledger. The library refuses an offline mint when the stored ledger
-is older than `OFFLINE_STALENESS_LIMIT_SECONDS`, which is 7200 seconds. It also
-refuses a stored ledger with a negative age, because the device clock then
-moved back. `offlineExpireAt` makes that check, and it throws
-`StaleLedgerError` with the age and the limit.
+The device clock runs fast or slow, and ledger close times vary. The error of
+the count therefore grows with the age of the stored ledger. The derivation of
+the limit assumes a clock error of at most 500 parts in a million. That value
+is an assumption, not a measurement of a phone.
+
+The library refuses an offline mint when the stored ledger is older than
+`OFFLINE_STALENESS_LIMIT_SECONDS`, which is 7200 seconds. It also refuses a
+stored ledger with a negative age, because the device clock then moved back.
+`offlineExpireAt` makes that check, and it throws `StaleLedgerError` with the
+age and the limit.
 
 The payer screen applies the rule in these steps:
 
@@ -203,6 +206,8 @@ The payer screen applies the rule in these steps:
 2. It shows the reason `StaleLedgerError`. It selects the text by the class of
    the error, not by its message.
 3. It shows a sentence that names the age of the stored ledger and the limit.
+   An age just past the limit names every unit down to the second, rounded
+   up. The age therefore never reads equal to the limit or below it.
 4. The sentence tells the person to open the application once with a network.
 
 The screen also shows that sentence above the form while the stored ledger is

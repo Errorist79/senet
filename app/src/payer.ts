@@ -19,7 +19,7 @@ import {
 } from 'senet';
 import type { DecodedVoucher, LifetimeName, Voucher } from 'senet';
 import { balanceRows, readBalances, writeRow } from './account.js';
-import { ageText, durationText, staleReading } from './banner.js';
+import { ageText, durationText, exactDurationText, staleReading } from './banner.js';
 import { ServiceError, submitRedeem } from './api.js';
 import { assetAmount, detail, element, fill, fillAssetChoice, lifeLeft, make, short } from './dom.js';
 import type { ScreenHooks } from './dom.js';
@@ -70,20 +70,28 @@ function isLifetimeName(value: string): value is LifetimeName {
 /** How often the screen writes the age of the ledger reading again, in milliseconds. */
 const AGE_TICK_MS = 1_000;
 
+/** The browser events that report a change of the network link. */
+const LINK_EVENTS = ['online', 'offline'] as const;
+
 /**
  * Why a mint cannot use the ledger reading, and what the person does about it.
  *
  * The text names the age and the limit in units that a person reads, and the
  * one action that clears the refusal. A clock that moved back leaves no age to
  * name, so the text names the cause instead.
+ *
+ * The short form of an age names whole units only. An age just past the limit
+ * then reads the same as the limit, so such an age names every unit instead.
  */
 function staleAdvice(refusal: StaleLedgerError): string {
+  const limit = durationText(refusal.limitSeconds);
   const age = ageText(refusal.elapsedSeconds);
+  const shownAge = age === limit ? exactDurationText(refusal.elapsedSeconds) : age;
   return (
-    (age === null
+    (shownAge === null
       ? 'The device clock moved back after the last ledger reading, so the age of that reading is not known. '
-      : `This device read the ledger ${age} ago. `) +
-    `A voucher needs a reading that is at most ${durationText(refusal.limitSeconds)} old. ` +
+      : `This device read the ledger ${shownAge} ago. `) +
+    `A voucher needs a reading that is at most ${limit} old. ` +
     'Open the application once with a network. The device then reads the ledger again.'
   );
 }
@@ -429,28 +437,30 @@ export function startPayerScreen(): ScreenHooks {
   });
   asset.addEventListener('change', showAsset);
 
-  // The browser reports when the device gains or loses its network link. The
-  // rows and the notice follow at once, and not at the next visit.
-  for (const change of ['online', 'offline']) {
-    window.addEventListener(change, () => void showBalances());
-  }
-
   showAsset();
   showList();
   void showBalances();
 
   /** The timer that writes the age of the ledger reading while the screen shows. */
   let ticker: number | null = null;
+  /**
+   * Read the balances again when the network link changes. The rows and the
+   * notice then follow at once, and not at the next visit. The screen listens
+   * only while it shows, because a hidden screen needs no read.
+   */
+  const reread = (): void => void showBalances();
   return {
     refresh: () => {
       showList();
       void showBalances();
       showLedger();
       ticker ??= window.setInterval(showLedger, AGE_TICK_MS);
+      for (const change of LINK_EVENTS) window.addEventListener(change, reread);
     },
     leave: () => {
       if (ticker !== null) window.clearInterval(ticker);
       ticker = null;
+      for (const change of LINK_EVENTS) window.removeEventListener(change, reread);
     },
   };
 }

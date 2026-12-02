@@ -435,16 +435,24 @@ check runs these steps in one Chrome page:
    the page and not the worker, so the closed origin stops the worker too.
 4. It reloads, and the worker serves the page. It checks the notice, the last
    ledger with its age, and each balance as a last known value.
-5. It mints a voucher with the passkey.
-6. It moves the stored ledger back to 60 seconds past the limit, reloads, and
+5. It moves the stored ledger back to 60 seconds past the limit, reloads, and
    presses the mint button.
-7. It moves the stored ledger to 5 seconds below the limit and mints again.
+6. It moves the stored ledger to 5 seconds below the limit and mints.
+7. It writes back the stored ledger that the device read online, and mints
+   again.
+
+The two cases with a moved ledger come before the last mint. The voucher list
+counts the life of each voucher from the stored ledger. A voucher of the last
+mint would read as expired if the check moved the stored ledger back after it.
+In the last picture, the voucher of step 6 lists about two hours more life than the
+voucher of step 7. The check minted it against a stored ledger that it moved
+back. No person writes the stored ledger, and the record says so.
 
 The limit is `OFFLINE_STALENESS_LIMIT_SECONDS` from `senet`. The check passes
 only when all of these hold:
 
 - Each balance row shows the online value with `last known, read on`.
-- The first mint and the mint below the limit each draw a code, store one
+- The mint below the limit and the last mint each draw a code, store one
   voucher and ask for the passkey once.
 - The mint past the limit shows the reason `StaleLedgerError` and the sentence
   that tells the person to open the application with a network. It asks for no
@@ -462,8 +470,8 @@ each reload. The record keeps both values of `navigator.onLine`.
 The record holds the values that the screen showed and the stored readings
 with their times. It also holds the age of each reading when the check pressed
 the button, the request counts and the picture names:
-`offline-1-last-known.png`, `offline-2-code.png`, `offline-3-stale.png` and
-`offline-4-margin.png`. A USDC run puts the asset in each name. The check exits
+`offline-1-last-known.png`, `offline-2-stale.png`, `offline-3-margin.png` and
+`offline-4-code.png`. A USDC run puts the asset in each name. The check exits
 with 1 when an expectation fails, and the record lists that expectation.
 
 ## The confirmation check

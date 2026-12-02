@@ -284,7 +284,8 @@ The transfer is a call on the asset contract of the configuration.
 - `offlineExpireAt(config, lastSeenLedger, elapsedSeconds, lifetimeLedgers)`
   returns the `expire_at` of a voucher that a device mints offline. It calls
   `assertFreshLedger` first. At the cap lifetime, it keeps
-  `OFFLINE_CAP_HEADROOM_LEDGERS`, one ledger, free below the cap.
+  `OFFLINE_CAP_HEADROOM_LEDGERS`, two ledgers, free below the cap. It raises
+  `ExpiryWindowError` for a configuration whose cap leaves no room for that.
 - `assertFreshLedger(elapsedSeconds)` returns the age, or raises
   `StaleLedgerError` for an age above `OFFLINE_STALENESS_LIMIT_SECONDS`,
   which is 7,200 seconds. It also refuses a negative age, because the device
@@ -344,7 +345,7 @@ text with which an error names an `AssetName`.
 | `UnknownContractError` | the entry is for a contract that is not on the accepted list |
 | `CredentialTypeError` | the credentials are not CAP-71 address bound |
 | `DeadlineMismatchError` | `expire_at` and `signature_expiration_ledger` differ |
-| `ExpiryWindowError` | the lifetime falls outside the window that the contract accepts |
+| `ExpiryWindowError` | the lifetime falls outside the window that the contract accepts, or a configuration leaves no window for an offline mint |
 | `AmountWindowError` | the amount falls outside the window that the contract accepts |
 | `RemainingLifeError` | the voucher has too little life left to survive the payment |
 | `StaleLedgerError` | the ledger reading is older than the staleness limit, or the device clock moved back after it |

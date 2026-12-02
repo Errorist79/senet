@@ -19,9 +19,9 @@ export const LEDGER_TARGET_CLOSE_MS = 5000;
  * The source is `scripts/out/ledger-close/ledger-close-2026-12-01.json`: the
  * 120,936 intervals from ledger 5908183 to ledger 6029119, 2026-11-24 to
  * 2026-12-01, read from the millisecond close times of CAP-88. The mean is
- * 5000.030181 ms. Its standard error is 0.342 ms / sqrt(120936), about 1 µs, so
- * the value stops at the microsecond. The value rounds up, because a larger
- * divisor moves the estimate behind the network and not ahead of it.
+ * exactly (last close - first close) / 120,936 = 604,683,650 ms / 120,936 =
+ * 5000.030181 ms. The value rounds up to the microsecond, because a divisor
+ * above the mean moves the estimate behind the network and not ahead of it.
  */
 export const LEDGER_MEAN_CLOSE_SECONDS = 5.000031;
 
@@ -36,32 +36,35 @@ export const LEDGER_ESTIMATE_MARGIN_LEDGERS = 0;
 /**
  * Ledgers that an offline deadline keeps free below the contract's lifetime cap.
  *
- * At the cap, an estimate one ledger ahead of the network gives `TtlTooLong`.
- * After one ledger interval offline, a slow ledger or a fast device clock can
- * put the estimate one ledger ahead. A margin of zero therefore fails at the
- * cap. One free ledger is the smallest margin that the cap lifetime survives.
- * It costs five seconds of a 12 hour voucher, and a shorter lifetime loses
- * nothing.
+ * At the cap, an estimate one ledger ahead of the RPC node that simulates gives
+ * `TtlTooLong`. After one ledger interval offline, a slow ledger, a fast device
+ * clock or a late ingestion can put the estimate one ledger ahead. A margin of
+ * zero therefore fails at the cap. With two free ledgers, the two hour limit
+ * also covers the ingestion delay and the lag between RPC nodes. The cost is
+ * ten seconds of a 12 hour voucher, and a shorter lifetime loses nothing.
  */
-export const OFFLINE_CAP_HEADROOM_LEDGERS = 1;
+export const OFFLINE_CAP_HEADROOM_LEDGERS = 2;
 
 /**
  * The oldest ledger reading from which a device mints offline, in seconds.
  *
  * The estimate must stay at most `OFFLINE_CAP_HEADROOM_LEDGERS` ahead of the
- * ledger at which the merchant simulates. Two errors share that one ledger:
+ * latest ledger of the RPC node that simulates. These errors share that room:
  *
- * - The network: no interval in the measurement file is below 5000 ms. The
- *   slowest run of 2048 ledgers is 177 ms longer than 2048 x 5000 ms, and a
- *   shorter run has no more excess. That costs at most 177 / 5000 = 0.0354
- *   ledger.
+ * - Close times: no interval in the measurement file is below 5000 ms. The
+ *   run excess of 2048 ledgers is at most 177 ms over 2048 x 5000 ms, and a
+ *   shorter run has no more. That costs 177 / 5000 = 0.0354 ledger.
+ * - The ingestion delay from a close to the RPC latest ledger: one poll of 18
+ *   ledgers observed 394 to 1268 ms. That costs 1268 / 5000 = 0.2536 ledger.
  * - The device clock: a phone with no network keeps time from its own crystal.
- *   The largest drift in the measurements of Guggenberger et al. (MMM 2015) is
- *   416.76 ppm, for a hand-held device. The rule assumes 500 ppm.
+ *   The largest fast drift that Guggenberger et al. (MMM 2015) measured is
+ *   416.76 ppm. The rule assumes 500 ppm fast, which costs 0.7200 ledger at
+ *   7200 s. A slow clock moves the estimate behind, where room is ample.
  *
- * limit <= (1 - 0.0354) x 5.000031 s / 0.0005 = 9646 s. The limit is two hours.
- * The remaining 0.245 ledger, 1.2 s, is for a lag difference between the RPC
- * node that gave the ledger reading and the node that simulates.
+ * The remainder at 7200 s is 2 - 0.0354 - 0.2536 - 0.7200 = 0.9910 ledger,
+ * about 4.95 s. It covers the unmeasured lag between the RPC node that gave
+ * the ledger reading and the node that simulates, and ingestion delays above
+ * 1268 ms.
  */
 export const OFFLINE_STALENESS_LIMIT_SECONDS = 7200;
 

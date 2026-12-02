@@ -21,6 +21,7 @@ import {
   getChain,
   getLedger,
   getMerchantAddress,
+  ledgerAgeSeconds,
   setLedger,
   setMerchantAddress,
 } from './store.js';
@@ -150,7 +151,7 @@ async function currentLedger(): Promise<number | null> {
   } catch {
     const seen = getLedger();
     if (seen === null) return null;
-    return estimateLedger(seen.sequence, (Date.now() - seen.seenAtMs) / 1000);
+    return estimateLedger(seen.sequence, ledgerAgeSeconds(seen));
   }
 }
 

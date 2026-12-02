@@ -46,9 +46,9 @@ const DEFAULT_RECORD = 'offline-check.json';
 /** The pictures that the run takes, in the order that it takes them. */
 const PICTURES = {
   lastKnown: 'offline-1-last-known.png',
-  code: 'offline-2-code.png',
-  stale: 'offline-3-stale.png',
-  margin: 'offline-4-margin.png',
+  stale: 'offline-2-stale.png',
+  margin: 'offline-3-margin.png',
+  code: 'offline-4-code.png',
 } as const;
 
 /** How far past the limit the check puts the stale reading, in seconds. */
@@ -190,20 +190,18 @@ async function storedBalances(page: Page, account: string): Promise<KeptBalance[
 }
 
 /**
- * Move the stored ledger reading back, so that its age is `ageSeconds` now.
- *
- * @returns the time that the check wrote into the stored ledger
+ * Write the stored ledger, as the device would hold it after a read at
+ * `seenAtMs`. The check runs on the same machine as the browser, so both read
+ * one clock.
  */
-async function ageLedger(page: Page, sequence: number, ageSeconds: number): Promise<number> {
-  return page.evaluate(
-    (key: string, ledger: number, ageMs: number) => {
-      const seenAtMs = Date.now() - ageMs;
-      window.localStorage.setItem(key, JSON.stringify({ sequence: ledger, seenAtMs }));
-      return seenAtMs;
+async function writeLedger(page: Page, sequence: number, seenAtMs: number): Promise<void> {
+  await page.evaluate(
+    (key: string, ledger: number, at: number) => {
+      window.localStorage.setItem(key, JSON.stringify({ sequence: ledger, seenAtMs: at }));
     },
     STORAGE_KEYS.ledger,
     sequence,
-    ageSeconds * 1000,
+    seenAtMs,
   );
 }
 
@@ -478,28 +476,20 @@ async function main(): Promise<void> {
     );
     await page.screenshot({ path: shot(PICTURES.lastKnown), fullPage: true });
 
-    // A mint offline, with the passkey.
-    await page.select('#payer-asset', voucherConfig.assetCode);
-    // Three clicks select any amount that the browser kept, so the new one replaces it.
-    await page.click('#payer-amount', { count: 3 });
-    await page.type('#payer-amount', VOUCHER_AMOUNT);
-    const minted = await mintOnce(page, log, served.origin);
-    console.log(`minted     ${minted.panel?.title ?? 'nothing'}`);
-    expect(
-      minted.codeDrawn && minted.vouchersAdded === 1,
-      'offline, the mint draws a code and stores the voucher',
-    );
-    expect(minted.prompts === 1, 'offline, the mint asks for the passkey once');
-    expect(minted.mintRequests === 0, 'offline, the mint sends no request');
-    await page.screenshot({ path: shot(PICTURES.code), fullPage: true });
+    // The stale case and the margin case come before the mint with the ledger
+    // that the device stored online. A voucher in the list counts its life from
+    // the stored ledger. The check then moves that ledger back, so a voucher of
+    // the online ledger would read as expired in the pictures of both cases.
 
     // A reading older than the limit, through the path that a person takes.
     const staleAgeSeconds = OFFLINE_STALENESS_LIMIT_SECONDS + STALE_EXCESS_SECONDS;
-    const staleSeenAtMs = await ageLedger(page, ledgerOnline.sequence, staleAgeSeconds);
+    const staleSeenAtMs = Date.now() - staleAgeSeconds * 1000;
+    await writeLedger(page, ledgerOnline.sequence, staleSeenAtMs);
     const staleReload = await reloadOffline(page);
     await page.waitForSelector('#payer-stale:not([hidden])', { timeout: STEP_TIMEOUT_MS });
     const staleView = await readPayerView(page, assetCodes);
     await page.select('#payer-asset', voucherConfig.assetCode);
+    // Three clicks select any amount that the browser kept, so the new one replaces it.
     await page.click('#payer-amount', { count: 3 });
     await page.type('#payer-amount', VOUCHER_AMOUNT);
     const refused = await mintOnce(page, log, served.origin);
@@ -525,7 +515,8 @@ async function main(): Promise<void> {
 
     // A reading just below the limit still mints. The form keeps the amount.
     const marginAgeSeconds = OFFLINE_STALENESS_LIMIT_SECONDS - MARGIN_SECONDS;
-    const marginSeenAtMs = await ageLedger(page, ledgerOnline.sequence, marginAgeSeconds);
+    const marginSeenAtMs = Date.now() - marginAgeSeconds * 1000;
+    await writeLedger(page, ledgerOnline.sequence, marginSeenAtMs);
     const belowLimit = await mintOnce(page, log, served.origin);
     const marginElapsedSeconds = (belowLimit.clickedAtMs - marginSeenAtMs) / 1000;
     console.log(`margin     ${belowLimit.panel?.title ?? 'nothing'} at ${marginElapsedSeconds} seconds`);
@@ -541,6 +532,21 @@ async function main(): Promise<void> {
     expect(belowLimit.mintRequests === 0, 'a mint below the limit sends no request');
     await page.screenshot({ path: shot(PICTURES.margin), fullPage: true });
 
+    // A mint with the ledger that the device stored online. The check writes
+    // that ledger back, which no person does. The voucher of the margin case
+    // then lists about two hours more life than a voucher of this mint. Its
+    // expiry counts from a stored ledger that the check moved back.
+    await writeLedger(page, ledgerOnline.sequence, ledgerOnline.seenAtMs);
+    const minted = await mintOnce(page, log, served.origin);
+    console.log(`minted     ${minted.panel?.title ?? 'nothing'}`);
+    expect(
+      minted.codeDrawn && minted.vouchersAdded === 1,
+      'offline, the mint draws a code and stores the voucher',
+    );
+    expect(minted.prompts === 1, 'offline, the mint asks for the passkey once');
+    expect(minted.mintRequests === 0, 'offline, the mint sends no request');
+    await page.screenshot({ path: shot(PICTURES.code), fullPage: true });
+
     const answeredByNetwork = log.filter((one) => one.outcome === 'network').length;
     expect(answeredByNetwork === 0, 'offline, no server answered a request of the page');
 
@@ -555,7 +561,15 @@ async function main(): Promise<void> {
       limitSeconds: OFFLINE_STALENESS_LIMIT_SECONDS,
       online: { view: online, ledger: ledgerOnline, balances: balancesOnline },
       offline: { reload: firstReload, view: offlineView },
-      mint: minted,
+      mint: {
+        ...minted,
+        elapsedAtClickSeconds: (minted.clickedAtMs - ledgerOnline.seenAtMs) / 1000,
+      },
+      ledgerWrites:
+        'The check wrote the stored ledger three times, which no person does: ' +
+        'back past the limit, back to just below the limit, and then back to the ' +
+        'reading that the device stored online. The voucher of the margin case ' +
+        'therefore lists about two hours more life in the last picture.',
       stale: {
         ageSeconds: staleAgeSeconds,
         seenAtMs: staleSeenAtMs,

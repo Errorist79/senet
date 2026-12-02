@@ -125,7 +125,10 @@ export class DeadlineMismatchError extends VoucherError {
   }
 }
 
-/** The requested lifetime falls outside the window the contract accepts. */
+/**
+ * The requested lifetime falls outside the window the contract accepts, or
+ * outside the narrower window of an offline mint.
+ */
 export class ExpiryWindowError extends VoucherError {
   constructor(
     readonly lifetimeLedgers: number,
@@ -134,8 +137,8 @@ export class ExpiryWindowError extends VoucherError {
     super(
       'ExpiryWindowError',
       `the voucher asks for ${lifetimeLedgers} ledgers of lifetime and the ` +
-        `contract accepts 1 to ${maxLifetimeLedgers}. The contract would refuse ` +
-        `the redeem after the payer signed it.`,
+        `window is 1 to ${maxLifetimeLedgers}. Outside that window, the contract ` +
+        `can refuse the redeem after the payer signed it.`,
     );
   }
 }

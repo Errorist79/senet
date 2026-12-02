@@ -63,11 +63,15 @@ export function assertLifetime(config: VoucherConfig, lifetimeLedgers: number): 
  * The result feeds both the contract argument and the host credential field.
  * One value, computed once, is what keeps the two deadlines equal.
  *
- * At the contract cap, an estimate one ledger ahead of the network already
- * gives `TtlTooLong`. A limit on the age of a ledger reading cannot prevent
- * that error. The deadline therefore stays `OFFLINE_CAP_HEADROOM_LEDGERS`
- * below the cap. A shorter lifetime keeps its full length, because the cap
- * leaves it room.
+ * At the contract cap, an estimate one ledger ahead of the RPC node that simulates
+ * already gives `TtlTooLong`. A limit on the age of a ledger reading cannot
+ * prevent that error. The deadline therefore stays
+ * `OFFLINE_CAP_HEADROOM_LEDGERS` below the cap. A shorter lifetime keeps its
+ * full length, because the cap leaves it room.
+ *
+ * A configuration is an interface that a caller can fill with any cap. A cap
+ * at or below the headroom leaves no offline lifetime, so the function raises
+ * `ExpiryWindowError` with that empty window.
  */
 export function offlineExpireAt(
   config: VoucherConfig,
@@ -76,11 +80,10 @@ export function offlineExpireAt(
   lifetimeLedgers: number,
 ): number {
   const fresh = assertFreshLedger(elapsedSeconds);
-  const lifetime = Math.min(
-    assertLifetime(config, lifetimeLedgers),
-    config.maxTtlLedgers - OFFLINE_CAP_HEADROOM_LEDGERS,
-  );
-  return estimateLedger(lastSeenLedger, fresh) + lifetime;
+  const requested = assertLifetime(config, lifetimeLedgers);
+  const offlineMax = config.maxTtlLedgers - OFFLINE_CAP_HEADROOM_LEDGERS;
+  if (offlineMax < 1) throw new ExpiryWindowError(lifetimeLedgers, offlineMax);
+  return estimateLedger(lastSeenLedger, fresh) + Math.min(requested, offlineMax);
 }
 
 /**

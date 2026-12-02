@@ -44,10 +44,12 @@ To sign a voucher, do these steps:
 4. Call `signVoucher(config, voucher, randomNonce(), signer)`.
 5. Encode the signed entry with `encodeVoucher(config, entry)`.
 
-`signVoucher` refuses an amount with `AmountWindowError` and a lifetime with
-`ExpiryWindowError` when the contract would refuse them. After the signer
-returns, it checks the `ADDRESS_V2` credentials and the equality of the two
-deadlines.
+`offlineExpireAt` refuses a lifetime above `config.maxTtlLedgers` with
+`ExpiryWindowError`, before the payer signs. `signVoucher` refuses an amount
+outside the limits of the contract with `AmountWindowError`. After the signer
+returns, `signVoucher` refuses credentials that are not `ADDRESS_V2` with
+`CredentialTypeError`. It refuses two deadlines that differ with
+`DeadlineMismatchError`.
 
 ```ts
 import { Keypair } from '@stellar/stellar-sdk';
@@ -182,7 +184,7 @@ At redemption, the contract compares `expire_at` with the current ledger:
   with `TtlTooLong`, code 7. Both testnet contracts store 8,640.
 
 An estimate can run ahead of the current ledger or behind it. With the
-12 hour lifetime, an estimate more than one ledger ahead of the current ledger
+12 hour lifetime, an estimate more than two ledgers ahead of the current ledger
 gives `TtlTooLong`. A shorter lifetime leaves room for that error.
 
 ### The staleness rule
@@ -195,14 +197,18 @@ seconds. It also raises the error for a negative age, because a device clock
 that moved back hides the real age. The error carries `elapsedSeconds` and
 `limitSeconds`.
 
-At the 12 hour lifetime, `offlineExpireAt` gives a deadline 8,639 ledgers
-after the estimate. This is one ledger below the cap of the contract.
+At the 12 hour lifetime, `offlineExpireAt` gives a deadline 8,638 ledgers
+after the estimate. This is two ledgers below the cap of the contract.
 
 When the wallet catches `StaleLedgerError`, it tells the payer to connect to a
 network. When the wallet reads the ledger again, the elapsed time starts from
-zero. The limit comes from the measured close times of testnet ledgers and an
-assumed drift of 500 ppm for a phone clock with no network. The
-[protocol](protocol.md#the-staleness-rule) gives the derivation.
+zero. The limit rests on three inputs:
+
+- the measured close times of testnet ledgers;
+- an observed RPC ingestion delay of up to 1,268 ms;
+- an assumed drift of 500 ppm for a phone clock with no network.
+
+The [protocol](protocol.md#the-staleness-rule) gives the derivation.
 
 ### What the wallet shows offline
 
@@ -377,10 +383,11 @@ library carries the name of its class as the code, such as
 a trustline without authorization gives `RECIPIENT_TRUSTLINE_NOT_AUTHORIZED`.
 
 Each client gets 12 requests per minute on the routes that pay a fee, and 120
-on the other routes. Above that, the service answers 429 with the code
-`TOO_MANY_REQUESTS` and a `Retry-After` header. The routes send no CORS
-header, so a page on another origin cannot read the reply. Call them from your
-own server.
+on the other routes. `POST /api/redemption` pays no fee, but it reads the
+chain for each request, so it shares the budget of 12. Above that, the
+service answers 429 with the code `TOO_MANY_REQUESTS` and a `Retry-After`
+header. The routes send no CORS header, so a page on another origin cannot
+read the reply. Call them from your own server.
 
 ### Confirm the payment from the event
 
@@ -397,16 +404,21 @@ It posts one JSON message for each redemption to `WEBHOOK_URL`. One listener
 posts to one URL. To receive messages at your own endpoint, run your own
 listener.
 
-To run a listener, do these steps in a checkout of the repository:
+To run a listener, do these steps at the root of a checkout of the repository:
 
-1. Install the dependencies: `npm ci` at the root of the checkout.
+1. Install the dependencies: `npm ci`.
 2. Write the keys: `npm run --silent new-keys --workspace @senet/server > .env`.
-3. Set `WEBHOOK_URL` in `.env` to your endpoint.
-4. Start the listener: `npm run listen --workspace @senet/server -- forever`.
+3. Make the file readable only by you: `chmod 600 .env`.
+4. Set `WEBHOOK_URL` in `.env` to your endpoint.
+5. Start the listener: `ENV_FILE="$PWD/.env" npm run listen --workspace @senet/server -- forever`.
+
+npm runs a workspace script in the folder of the workspace, which is
+`server/`. The listener reads `.env` from that folder, so `ENV_FILE` names
+the file at the root instead.
 
 `.env.example` describes `LISTENER_START_LEDGER` and `LISTENER_STATE_FILE`.
 The listener stores its position in the state file, and it continues from
-there after a restart.
+there after a restart. The default state file is `listener.json` in `server/`.
 
 The listener sends `POST` with `Content-Type: application/json`. The body
 holds these fields:

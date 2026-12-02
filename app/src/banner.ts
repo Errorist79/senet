@@ -56,6 +56,25 @@ export function durationText(seconds: number): string {
 }
 
 /**
+ * A duration in whole seconds, rounded up, that names every unit that is not
+ * zero.
+ *
+ * `durationText` drops the smaller units, so an age just past a limit can read
+ * the same as the limit. Rounded up and with every unit, an age above a limit
+ * in whole seconds always reads above it.
+ */
+export function exactDurationText(seconds: number): string {
+  let rest = Math.ceil(seconds);
+  const parts: string[] = [];
+  for (const unit of [...DURATION_UNITS, { name: 'second', seconds: 1 }]) {
+    const count = Math.floor(rest / unit.seconds);
+    rest -= count * unit.seconds;
+    if (count > 0) parts.push(countText(count, unit.name));
+  }
+  return parts.join(' ');
+}
+
+/**
  * The age of the stored ledger in words, or `null` when the age is not known.
  *
  * A device clock that moved back after the device stored the ledger gives a
