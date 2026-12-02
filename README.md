@@ -60,6 +60,7 @@ calculation:
 | `deploy/` | The web server configuration, the service unit and the deployment. |
 | [`docs/protocol.md`](docs/protocol.md) | The voucher format, signature, lifetime and void rules. |
 | [`docs/security.md`](docs/security.md) | The threats, controls, tests and remaining limits. |
+| [`docs/integration.md`](docs/integration.md) | How a wallet shows a voucher, and how a point of sale reads it, redeems it and accepts the webhook. |
 
 ## Versions
 
