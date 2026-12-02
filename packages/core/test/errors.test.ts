@@ -13,6 +13,7 @@ import {
   PayloadVersionError,
   RecipientAddressError,
   SdkVersionError,
+  StaleLedgerError,
   UnknownAssetError,
   UnknownContractError,
   VoucherError,
@@ -43,6 +44,7 @@ const errors: readonly VoucherError[] = [
     TESTNET_XLM_CONFIG.network,
     [TESTNET_XLM_CONFIG],
   ),
+  new StaleLedgerError(7201, 7200),
 ];
 
 test('every error is a VoucherError and an Error', () => {
@@ -71,6 +73,7 @@ test('every error states its own name as text', () => {
       'UnknownContractError',
       'AmountFormatError',
       'UnknownAssetError',
+      'StaleLedgerError',
     ],
   );
 });

@@ -191,6 +191,28 @@ export class RemainingLifeError extends VoucherError {
 }
 
 /**
+ * The ledger reading is too old for an offline mint, or the device clock moved
+ * back after the device read the ledger.
+ *
+ * The device counts the current ledger forward from its last reading. Past the
+ * limit, that count can run further ahead of the network than the contract
+ * accepts. A negative age means that the real age is not known.
+ */
+export class StaleLedgerError extends VoucherError {
+  constructor(
+    readonly elapsedSeconds: number,
+    readonly limitSeconds: number,
+  ) {
+    super(
+      'StaleLedgerError',
+      `the device clock says that the ledger reading is ${elapsedSeconds} ` +
+        `seconds old, and an offline voucher needs an age from 0 to ` +
+        `${limitSeconds} seconds. Read the ledger again with a network.`,
+    );
+  }
+}
+
+/**
  * The address that receives the funds is not an account or a contract.
  *
  * The contract declares the recipient as a plain `Address`, and the token
@@ -292,6 +314,7 @@ export const VOUCHER_ERROR_NAMES = [
   'AmountWindowError',
   'AmountFormatError',
   'RemainingLifeError',
+  'StaleLedgerError',
   'RecipientAddressError',
   'UriFormatError',
   'UnknownAssetError',

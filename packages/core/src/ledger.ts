@@ -2,9 +2,11 @@ import {
   LEDGER_ESTIMATE_MARGIN_LEDGERS,
   LEDGER_MEAN_CLOSE_SECONDS,
   MIN_REMAINING_LEDGERS,
+  OFFLINE_CAP_HEADROOM_LEDGERS,
+  OFFLINE_STALENESS_LIMIT_SECONDS,
 } from './constants.js';
 import type { VoucherConfig } from './config.js';
-import { ExpiryWindowError, RemainingLifeError } from './errors.js';
+import { ExpiryWindowError, RemainingLifeError, StaleLedgerError } from './errors.js';
 
 /**
  * Estimate the current ledger from the last one the device saw.
@@ -19,6 +21,22 @@ export function estimateLedger(lastSeenLedger: number, elapsedSeconds: number): 
     Math.floor(elapsedSeconds / LEDGER_MEAN_CLOSE_SECONDS) +
     LEDGER_ESTIMATE_MARGIN_LEDGERS
   );
+}
+
+/**
+ * Refuse a ledger reading that is too old for an offline mint.
+ *
+ * The error of the estimate grows with the age of the ledger reading, mostly
+ * because the device clock runs free with no network. A negative age means
+ * that the device clock moved back after the device read the ledger. The real
+ * age is then not known, so this function refuses that age too. The test is
+ * true only for a number in the range, so `NaN` fails it.
+ */
+export function assertFreshLedger(elapsedSeconds: number): number {
+  if (!(elapsedSeconds >= 0 && elapsedSeconds <= OFFLINE_STALENESS_LIMIT_SECONDS)) {
+    throw new StaleLedgerError(elapsedSeconds, OFFLINE_STALENESS_LIMIT_SECONDS);
+  }
+  return elapsedSeconds;
 }
 
 /**
@@ -44,6 +62,12 @@ export function assertLifetime(config: VoucherConfig, lifetimeLedgers: number): 
  *
  * The result feeds both the contract argument and the host credential field.
  * One value, computed once, is what keeps the two deadlines equal.
+ *
+ * At the contract cap, an estimate one ledger ahead of the network already
+ * gives `TtlTooLong`. A limit on the age of a ledger reading cannot prevent
+ * that error. The deadline therefore stays `OFFLINE_CAP_HEADROOM_LEDGERS`
+ * below the cap. A shorter lifetime keeps its full length, because the cap
+ * leaves it room.
  */
 export function offlineExpireAt(
   config: VoucherConfig,
@@ -51,9 +75,12 @@ export function offlineExpireAt(
   elapsedSeconds: number,
   lifetimeLedgers: number,
 ): number {
-  return (
-    estimateLedger(lastSeenLedger, elapsedSeconds) + assertLifetime(config, lifetimeLedgers)
+  const fresh = assertFreshLedger(elapsedSeconds);
+  const lifetime = Math.min(
+    assertLifetime(config, lifetimeLedgers),
+    config.maxTtlLedgers - OFFLINE_CAP_HEADROOM_LEDGERS,
   );
+  return estimateLedger(lastSeenLedger, fresh) + lifetime;
 }
 
 /**

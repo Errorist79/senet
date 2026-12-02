@@ -188,14 +188,17 @@ It computes the deadline as follows:
 
 ```text
 elapsed_seconds = (current_local_time_ms - cached_local_time_ms) / 1000
-estimated_ledger = cached_ledger + floor(elapsed_seconds / 5.007) + 0
-expire_at = estimated_ledger + lifetime_ledgers
+refuse unless 0 <= elapsed_seconds <= 7200          StaleLedgerError
+estimated_ledger = cached_ledger + floor(elapsed_seconds / 5.000031) + 0
+lifetime = min(lifetime_ledgers, max_ttl_ledgers - 1)
+expire_at = estimated_ledger + lifetime
 signatureExpirationLedger = expire_at
 ```
 
-The divisor is an estimate. It is not a guarantee of the next ledger's close time.
+The divisor 5.000031 is the measured mean close time on testnet, in seconds. It is not a guarantee of the next ledger's close time.
 A wrong clock or an old observation can put the estimate ahead of or behind the current ledger.
 The formula has no positive margin and no clock correction.
+The [staleness rule](#the-staleness-rule) gives the reason for the limit of 7,200 seconds and for `max_ttl_ledgers - 1`.
 
 The application offers these approximate wall-clock lifetimes:
 
@@ -226,6 +229,201 @@ The host's maximum signature deadline is the current ledger plus that TTL minus 
 It rejects a later deadline. It does not reduce the deadline to that ceiling.
 This network ceiling is separate from the contract's much shorter cap.
 The [host authorization source](https://docs.rs/crate/soroban-env-host/27.0.1/source/src/auth.rs) contains the expiration checks.
+
+### The staleness rule
+
+`offlineExpireAt` calls `assertFreshLedger(elapsedSeconds)` before it computes the deadline.
+That function raises `StaleLedgerError` for an age above `OFFLINE_STALENESS_LIMIT_SECONDS`, which is 7,200 seconds.
+It also raises the error for a negative age, and for an age that is not a finite number.
+A negative age means that the device clock moved back after the device read the ledger, so the real age is not known.
+The error carries `elapsedSeconds` and `limitSeconds`.
+At the cap lifetime, `offlineExpireAt` keeps `OFFLINE_CAP_HEADROOM_LEDGERS`, one ledger, free below the cap.
+
+The [measurement file](../scripts/out/ledger-close/ledger-close-2026-12-01.json) and the published sources below give every number in this section.
+
+#### The room that the voucher rules leave
+
+Let `E` be the estimated ledger, `T` the lifetime and `C` the ledger at which the merchant's simulation runs.
+The deadline is `E + T`, and three rules judge it:
+
+```text
+Expired:      E + T < C            the contract refuses, code 6
+TtlTooLong:   E + T - C > 8640     the contract refuses, code 7
+merchant:     E + T - C < 6        the scanner refuses, RemainingLifeError
+```
+
+An estimate ahead of the network (`E > C`) has the room `8640 - T`.
+An estimate behind the network (`E < C`) has the room `T - 6`.
+
+| Lifetime | `T` | Room ahead | Room behind |
+|---|---:|---:|---:|
+| 5 minutes | 60 | 8,580 | 54 |
+| 15 minutes | 180 | 8,460 | 174 |
+| 1 hour | 720 | 7,920 | 714 |
+| 12 hours | 8,640 | 0 | 8,634 |
+
+The 12 hour lifetime equals the cap of both contracts, so it has no room ahead.
+Stellar RPC simulates at its latest ledger and not at the next one, as its [simulation source](https://github.com/stellar/stellar-rpc/blob/main/cmd/stellar-rpc/internal/methods/simulate_transaction.go) shows.
+The transaction applies in a later ledger, which only adds room ahead.
+The derivation therefore uses the ledger of the simulation for `C`.
+
+#### The sources of error
+
+The device stores the local time after the response arrives, and the ledger closed before that time.
+That delay moves the estimate behind and never ahead, so the derivation sets it to zero.
+Let `r` be the real time since the close of the cached ledger, and `e` the age that the device clock gives.
+
+**Network close times, measured.**
+The file holds 120,936 intervals from ledger 5908183 to ledger 6029119, from 2026-11-24 to 2026-12-01.
+The close times come from the millisecond field of CAP-88, and the script checked the hash chain.
+The minimum interval is 5,000 ms and the maximum is 5,103 ms.
+The mean is 5,000.030181 ms, the median is 5,000 ms and p99.9 is 5,001 ms.
+The `drift` array gives the slowest run of `k` consecutive ledgers:
+
+| `k` | Slowest run (ms) | Excess over `k` x 5,000 ms |
+|---:|---:|---:|
+| 1 | 5,103 | 103 |
+| 64 | 320,108 | 108 |
+| 1,024 | 5,120,135 | 135 |
+| 2,048 | 10,240,177 | 177 |
+| 4,096 | 20,480,229 | 229 |
+| 8,192 | 40,960,347 | 347 |
+| 16,384 | 81,920,576 | 576 |
+
+No interval is below 5,000 ms, so the excess of a run cannot fall when the run grows.
+A run of up to 2,048 ledgers therefore has an excess `X` of at most 177 ms.
+The file covers one week. It cannot show that a later week stays inside these figures.
+
+**Device clock, assumed from published figures.**
+A phone with no network has no time synchronization, so its clock runs on its own oscillator.
+[Guggenberger et al., MMM 2015](https://protyposis.net/files/mmm2015-timedrift-cameraready.pdf) give ±10 to ±100 ppm as the usual specification of a crystal oscillator in hand-held devices.
+They measured 16 devices, with 273.93 ppm on a Samsung Galaxy SII and 416.76 ppm on an Apple iPod touch 4G.
+They also report that the clock of a device with no network drifts as much as the audio signal that they measured.
+Most devices ran fast, and a fast clock moves the estimate ahead.
+The rule assumes a drift `ε` of at most 500 ppm, which is above every figure in that source.
+
+No published figure bounds every phone. This assumption is the weakest input of the rule.
+
+**Rounding, derived.**
+The estimate uses `floor`, so it counts ledger `k` when `e` reaches `k` x 5.000031 s.
+Ledger `k` itself can close later, up to `k` x 5 s + `X`.
+Between those two times the estimate is one ledger ahead, also with a perfect clock.
+After a reading at a close and the slowest interval of 5,103 ms, the lead occurs at an age from 5.000031 s to 5.103 s.
+The divisor rounds up from 5.000030181 to 5.000031, which moves the estimate behind by 0.16 ppm.
+
+**Clock change by the person, not bounded.**
+A change forward adds to `e` at once. A change back lowers `e`, and a large change makes it negative.
+The library refuses a negative age, because it cannot know the real age.
+The library cannot see a change that leaves the age between 0 and the limit.
+
+**Network halt and testnet reset, not in the measurement.**
+The week of the file holds no halt, because no interval exceeds 5,103 ms.
+One week cannot show how often a halt occurs.
+SDF does not guarantee the availability of testnet, as its [networks page](https://developers.stellar.org/docs/networks) states.
+A halt stops `C` while `e` grows, so the estimate runs ahead by the length of the halt.
+The same page says that testnet resets 2 to 4 times each year, with at least two weeks of notice.
+A reset starts the sequence again and deletes both contracts, so no voucher from before the reset can redeem.
+
+#### The derivation
+
+```text
+P = 5 s          no measured interval is shorter
+m = 5.000031 s   the divisor
+X = 0.177 s      the largest excess of a run of up to 2,048 ledgers
+ε = 0.0005       the assumed clock drift, fast
+H                the ledgers of headroom at the cap
+
+N = the number of ledgers that closed in the real time r
+k = N + 1, the first ledger that is still open
+r < k x P + X    ledger k closes at most k x P + X after the cached ledger
+e = r x (1 + ε)
+
+lead = E - C = floor(e / m) - N
+lead <= H   holds if   e / m <= (r - X) / P + H
+because m >= P, that holds if   r x ε / m <= H - X / P
+```
+
+With `H = 0`, the lead reaches one ledger at an age of 5.102 s in the worst case above.
+No staleness limit above one ledger interval keeps the 12 hour lifetime valid at the cap.
+The library therefore keeps one ledger free at the cap, and `H = 1`:
+
+```text
+X / P                     = 0.177 / 5 = 0.0354 ledger
+limit <= (1 - 0.0354) x 5.000031 / 0.0005 = 9,646 s
+runs inside that limit   <= 9,646 / 5 + 1 = 1,930 ledgers, inside the 2,048 of X
+chosen limit              = 7,200 s
+clock share at 7,200 s    = 7,200 x 0.0005 / 5.000031 = 0.7200 ledger
+remainder                 = 1 - 0.0354 - 0.7200 = 0.2446 ledger, 1.22 s
+```
+
+The limit is 7,200 s and not 9,646 s, for two reasons:
+
+- The remainder of 1.22 s is the only allowance for a lag difference between two RPC nodes. The service reads the ledger and simulates through one configured RPC URL, but that URL can send the two requests to different nodes. Nobody measured the lag between them.
+- Two hours is a whole unit that a person reads on the screen.
+
+The same limit also holds the error behind.
+At the limit, a clock 500 ppm slow and the `floor` put the estimate at most one ledger behind.
+The delay between the close and the stored local time adds one ledger for each 5 s.
+The 5 minute lifetime has 54 ledgers of room behind, so a delay of up to 260 s keeps that voucher acceptable to the merchant.
+
+Within the limit, the estimate is at most 1,439 ledgers above the cached ledger.
+A lifetime of 1 hour or shorter has 7,920 ledgers of room ahead or more.
+No clock change or halt inside the limit then gives `TtlTooLong` to such a voucher.
+
+#### What the rule does about each source
+
+| Source | Bound | Kind | Effect of the rule |
+|---|---|---|---|
+| Network close times | `X` = 177 ms for runs up to 2,048 ledgers | measured for one week | inside the limit |
+| Device clock | 500 ppm | assumption above 416.76 ppm, the largest published figure found | inside the limit |
+| `floor` at a slow ledger | one ledger ahead | derived | the headroom of one ledger at the cap |
+| Divisor rounding | 0.16 ppm, behind | derived | none needed |
+| Delay of the stored local time | 0 or more, behind only | read in the application code | taken as zero |
+| Lag difference between RPC nodes | not measured | assumption | the remainder of 1.22 s |
+| Clock moved back | age below zero | detected | `StaleLedgerError` |
+| Clock moved forward inside the limit | not bounded | not detected | the contract refuses a 12 hour voucher with `TtlTooLong`, and no funds move |
+| Network halt | not in the file | cannot be measured in advance | as for a clock moved forward |
+| Testnet reset | 2 to 4 each year | published | the contracts no longer exist, and the redemption fails |
+
+#### Facts and assumptions
+
+These inputs are facts, each with its source:
+
+- The contract refuses `seq > expire_at` with `Expired` and `expire_at - seq > max_ttl` with `TtlTooLong`, in [the contract source](../contracts/senet-voucher/src/lib.rs).
+- Both testnet contracts store a cap of 8,640 ledgers, and the service compares the cap at startup.
+- The merchant requires `MIN_REMAINING_LEDGERS`, which is 6.
+- The interval figures and the run excesses come from the measurement file.
+- Stellar RPC simulates at its latest ledger. This comes from the main branch of `stellar-rpc` on 2026-12-02, and nothing pins the version that serves testnet.
+- The application stores the local time after the ledger response arrives.
+- The service reads the ledger through the same RPC URL that it simulates through.
+
+These inputs are assumptions:
+
+- A phone clock with no network drifts at most 500 ppm.
+- Later weeks keep intervals of at least 5,000 ms and run excesses inside the measured ones.
+- The two RPC requests trail the network by delays that differ by at most 1.22 s.
+- No halt, no reset and no clock change occurs while the device is offline. When one occurs, the contract refuses the voucher.
+
+#### Rejected alternatives
+
+- **Zero headroom, the earlier rule.** The 12 hour voucher at the cap can fail at any age from 5.000031 s, as the derivation shows.
+- **A margin of -1 in `LEDGER_ESTIMATE_MARGIN_LEDGERS`.** It protects the cap equally. Every voucher then loses one ledger, and the offline estimate of the merchant runs behind. That overstates the remaining life that the merchant checks.
+- **A lifetime of 8,639 in `LIFETIMES`.** It gives the same deadline. But `DEPLOYED_MAX_TTL_LEDGERS` comes from that entry, and a configuration with another cap gets no headroom.
+- **A divisor of 5.103 s, the slowest interval.** Every estimate then runs about 2% behind. That is 14 ledgers after one hour, and the rule still needs a clock bound.
+- **`ceil` in place of `floor`.** It adds up to one ledger ahead.
+- **No limit, with the contract as the only check.** The payer then learns of the fault at the merchant, after the signature.
+- **A limit for each lifetime.** The API takes the age only. One limit is also a number that a person can read on the screen.
+- **A larger headroom for a longer limit.** The table below gives the bound for each headroom. Each extra ledger shortens the 12 hour voucher by 5 s. A longer limit also gives a halt or a clock change more time, and the rule cannot see either. One ledger is the smallest change that makes the cap lifetime correct.
+
+| `H` | Runs inside the limit | `X` | Bound on the limit |
+|---:|---:|---:|---:|
+| 0 | any | 103 ms or more | none above 5.000031 s |
+| 1 | up to 2,048 | 177 ms | 9,646 s |
+| 2 | up to 4,096 | 229 ms | 19,542 s |
+| 4 | up to 8,192 | 347 ms | 39,306 s |
+| 8 | up to 16,384 | 576 ms | 78,848 s |
+
+The file holds runs of up to 16,384 ledgers, about 22.8 hours. It cannot support a limit above that length at any headroom.
 
 ## Redemption, void and confirmation
 

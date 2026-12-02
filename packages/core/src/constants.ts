@@ -16,10 +16,14 @@ export const LEDGER_TARGET_CLOSE_MS = 5000;
 /**
  * The measured mean ledger close time on testnet, in seconds.
  *
- * The estimate uses this historical mean. Actual close times and device clock
- * errors can put the estimate ahead of or behind the current ledger.
+ * The source is `scripts/out/ledger-close/ledger-close-2026-12-01.json`: the
+ * 120,936 intervals from ledger 5908183 to ledger 6029119, 2026-11-24 to
+ * 2026-12-01, read from the millisecond close times of CAP-88. The mean is
+ * 5000.030181 ms. Its standard error is 0.342 ms / sqrt(120936), about 1 µs, so
+ * the value stops at the microsecond. The value rounds up, because a larger
+ * divisor moves the estimate behind the network and not ahead of it.
  */
-export const LEDGER_MEAN_CLOSE_SECONDS = 5.007;
+export const LEDGER_MEAN_CLOSE_SECONDS = 5.000031;
 
 /**
  * Ledgers added to an offline estimate as a safety margin.
@@ -28,6 +32,38 @@ export const LEDGER_MEAN_CLOSE_SECONDS = 5.007;
  * exceeds the contract's limit on its remaining life.
  */
 export const LEDGER_ESTIMATE_MARGIN_LEDGERS = 0;
+
+/**
+ * Ledgers that an offline deadline keeps free below the contract's lifetime cap.
+ *
+ * At the cap, an estimate one ledger ahead of the network gives `TtlTooLong`.
+ * After one ledger interval offline, a slow ledger or a fast device clock can
+ * put the estimate one ledger ahead. A margin of zero therefore fails at the
+ * cap. One free ledger is the smallest margin that the cap lifetime survives.
+ * It costs five seconds of a 12 hour voucher, and a shorter lifetime loses
+ * nothing.
+ */
+export const OFFLINE_CAP_HEADROOM_LEDGERS = 1;
+
+/**
+ * The oldest ledger reading from which a device mints offline, in seconds.
+ *
+ * The estimate must stay at most `OFFLINE_CAP_HEADROOM_LEDGERS` ahead of the
+ * ledger at which the merchant simulates. Two errors share that one ledger:
+ *
+ * - The network: no interval in the measurement file is below 5000 ms. The
+ *   slowest run of 2048 ledgers is 177 ms longer than 2048 x 5000 ms, and a
+ *   shorter run has no more excess. That costs at most 177 / 5000 = 0.0354
+ *   ledger.
+ * - The device clock: a phone with no network keeps time from its own crystal.
+ *   The largest drift in the measurements of Guggenberger et al. (MMM 2015) is
+ *   416.76 ppm, for a hand-held device. The rule assumes 500 ppm.
+ *
+ * limit <= (1 - 0.0354) x 5.000031 s / 0.0005 = 9646 s. The limit is two hours.
+ * The remaining 0.245 ledger, 1.2 s, is for a lag difference between the RPC
+ * node that gave the ledger reading and the node that simulates.
+ */
+export const OFFLINE_STALENESS_LIMIT_SECONDS = 7200;
 
 /** The voucher lifetimes that an application offers, in ledgers. */
 export const LIFETIMES = {

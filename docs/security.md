@@ -294,9 +294,9 @@ Contract tests exercise real ed25519 signatures for the signature and nonce case
 They do not establish passkey behavior on every device or browser.
 The signature tests for SEP-7 do not prove that a person recognizes a deceptive domain.
 
-The ledger tests do not establish a bound on estimator error.
-The divisor `5.007` does not imply that the estimate can only run ahead.
-Its error depends on clock behavior, elapsed time and actual ledger progress.
+The ledger tests check the staleness rule against a modelled worst case, not against a real device clock.
+The divisor `5.000031` does not imply that the estimate can only run ahead.
+The bound on its error rests on an assumed clock drift of 500 ppm, as the [staleness rule](protocol.md#the-staleness-rule) states.
 
 The [evidence guide](../README.md#the-evidence-archive) describes the archived transactions and their reproduction.
 Testnet can reset, so a public transaction link is not a permanent record.

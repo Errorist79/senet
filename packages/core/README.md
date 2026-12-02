@@ -10,6 +10,8 @@ payment from an account, and it builds and verifies SEP-7 `pay` requests. It
 makes no network request, and it knows nothing about the application that uses
 it. Its one dependency is `@stellar/stellar-sdk`.
 
+The [integration guide](https://github.com/Errorist79/senet/blob/main/docs/integration.md) shows a wallet and a point of sale from the signature to the webhook.
+
 ## Install
 
 ```
@@ -280,7 +282,13 @@ The transfer is a call on the asset contract of the configuration.
 - `estimateLedger(lastSeenLedger, elapsedSeconds)` counts forward from the last
   ledger that the device saw.
 - `offlineExpireAt(config, lastSeenLedger, elapsedSeconds, lifetimeLedgers)`
-  returns the `expire_at` of a voucher that a device mints offline.
+  returns the `expire_at` of a voucher that a device mints offline. It calls
+  `assertFreshLedger` first. At the cap lifetime, it keeps
+  `OFFLINE_CAP_HEADROOM_LEDGERS`, one ledger, free below the cap.
+- `assertFreshLedger(elapsedSeconds)` returns the age, or raises
+  `StaleLedgerError` for an age above `OFFLINE_STALENESS_LIMIT_SECONDS`,
+  which is 7,200 seconds. It also refuses a negative age, because the device
+  clock then moved back, and an age that is not a finite number.
 - `assertLifetime(config, lifetimeLedgers)` refuses a lifetime that the
   contract will not accept.
 - `assertAmount(config, amount)` refuses an amount that the contract will not
@@ -292,10 +300,10 @@ The transfer is a call on the asset contract of the configuration.
   remain. The result is negative after the deadline.
 - `LIFETIMES` holds the lifetimes that an application offers, in ledgers.
   `DEFAULT_LIFETIME_LEDGERS` is the lifetime of 15 minutes.
-- `LEDGER_MEAN_CLOSE_SECONDS` is the measured mean close time on testnet, and
-  the estimate divides by it. `LEDGER_ESTIMATE_MARGIN_LEDGERS` is the margin
-  that the estimate adds, and it is zero. `LEDGER_TARGET_CLOSE_MS` is the
-  target close time of the protocol.
+- `LEDGER_MEAN_CLOSE_SECONDS` is 5.000031, the measured mean close time on
+  testnet, and the estimate divides by it. `LEDGER_ESTIMATE_MARGIN_LEDGERS` is
+  the margin that the estimate adds, and it is zero. `LEDGER_TARGET_CLOSE_MS`
+  is the target close time of the protocol.
 - `TX_TIMEOUT_SECONDS` bounds a submitted transaction, and not the voucher.
 
 **Amounts**
@@ -339,6 +347,7 @@ text with which an error names an `AssetName`.
 | `ExpiryWindowError` | the lifetime falls outside the window that the contract accepts |
 | `AmountWindowError` | the amount falls outside the window that the contract accepts |
 | `RemainingLifeError` | the voucher has too little life left to survive the payment |
+| `StaleLedgerError` | the ledger reading is older than the staleness limit, or the device clock moved back after it |
 | `RecipientAddressError` | the recipient is not an account or a contract address |
 | `UriFormatError` | a SEP-7 request does not hold the shape that the standard names |
 | `UnknownAssetError` | a SEP-7 request asks for a code and an issuer that no accepted configuration on its network has |

@@ -9,10 +9,14 @@ import {
   LEDGER_TARGET_CLOSE_MS,
   LIFETIMES,
   MIN_REMAINING_LEDGERS,
+  OFFLINE_CAP_HEADROOM_LEDGERS,
+  OFFLINE_STALENESS_LIMIT_SECONDS,
   RemainingLifeError,
+  StaleLedgerError,
   TESTNET_CONFIGS,
   TESTNET_XLM_CONFIG,
   assertAmount,
+  assertFreshLedger,
   assertLifetime,
   assertRemainingLife,
   estimateLedger,
@@ -26,7 +30,10 @@ test('an estimate with no elapsed time is the ledger the device saw', () => {
 
 test('an estimate counts one ledger per mean close time', () => {
   assert.equal(estimateLedger(1000, LEDGER_MEAN_CLOSE_SECONDS), 1001);
-  assert.equal(estimateLedger(1000, LEDGER_MEAN_CLOSE_SECONDS * 10), 1010);
+  // Half a second on either side of the tenth ledger keeps the floor away from
+  // a rounding error in the product.
+  assert.equal(estimateLedger(1000, LEDGER_MEAN_CLOSE_SECONDS * 10 + 0.5), 1010);
+  assert.equal(estimateLedger(1000, LEDGER_MEAN_CLOSE_SECONDS * 10 - 0.5), 1009);
 });
 
 test('the estimate never runs behind the protocol floor', () => {
@@ -45,6 +52,103 @@ test('an offline deadline is the estimate plus the lifetime', () => {
   const config = TESTNET_XLM_CONFIG;
   assert.equal(offlineExpireAt(config, 5000, 0, LIFETIMES['15m']), 5000 + LIFETIMES['15m']);
   assert.equal(offlineExpireAt(config, 5000, 0, DEFAULT_LIFETIME_LEDGERS), 5180);
+});
+
+test('a reading at the staleness limit passes', () => {
+  assert.equal(assertFreshLedger(OFFLINE_STALENESS_LIMIT_SECONDS), OFFLINE_STALENESS_LIMIT_SECONDS);
+  assert.equal(assertFreshLedger(0), 0);
+  assert.equal(
+    offlineExpireAt(TESTNET_XLM_CONFIG, 5000, OFFLINE_STALENESS_LIMIT_SECONDS, LIFETIMES['15m']),
+    estimateLedger(5000, OFFLINE_STALENESS_LIMIT_SECONDS) + LIFETIMES['15m'],
+  );
+});
+
+test('a reading one second past the limit raises StaleLedgerError', () => {
+  const elapsed = OFFLINE_STALENESS_LIMIT_SECONDS + 1;
+  assert.throws(
+    () => assertFreshLedger(elapsed),
+    (error: unknown) => {
+      assert.ok(error instanceof StaleLedgerError);
+      assert.equal(error.elapsedSeconds, elapsed);
+      assert.equal(error.limitSeconds, OFFLINE_STALENESS_LIMIT_SECONDS);
+      return true;
+    },
+  );
+});
+
+test('an offline deadline from a stale reading raises StaleLedgerError', () => {
+  for (const config of TESTNET_CONFIGS) {
+    for (const ledgers of Object.values(LIFETIMES)) {
+      assert.throws(
+        () => offlineExpireAt(config, 5000, OFFLINE_STALENESS_LIMIT_SECONDS + 1, ledgers),
+        StaleLedgerError,
+      );
+    }
+  }
+});
+
+test('a reading newer than the device clock raises StaleLedgerError', () => {
+  // The clock moved back after the device read the ledger, so the real age is
+  // not known.
+  for (const elapsed of [-0.001, -1, -OFFLINE_STALENESS_LIMIT_SECONDS]) {
+    assert.throws(
+      () => offlineExpireAt(TESTNET_XLM_CONFIG, 5000, elapsed, LIFETIMES['5m']),
+      (error: unknown) => {
+        assert.ok(error instanceof StaleLedgerError);
+        assert.equal(error.elapsedSeconds, elapsed);
+        return true;
+      },
+    );
+  }
+});
+
+test('an age that is not a finite number raises StaleLedgerError', () => {
+  for (const elapsed of [Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY]) {
+    assert.throws(() => assertFreshLedger(elapsed), StaleLedgerError);
+  }
+});
+
+test('an offline deadline at the cap keeps the headroom below the cap', () => {
+  for (const config of TESTNET_CONFIGS) {
+    assert.equal(
+      offlineExpireAt(config, 5000, 0, config.maxTtlLedgers),
+      5000 + config.maxTtlLedgers - OFFLINE_CAP_HEADROOM_LEDGERS,
+    );
+    assert.equal(offlineExpireAt(config, 5000, 0, LIFETIMES['1h']), 5000 + LIFETIMES['1h']);
+  }
+});
+
+/**
+ * The worst case from which the staleness limit comes.
+ *
+ * No interval is below 5000 ms. In the measurement, a run of n ledgers, for n
+ * up to 2048, lasts at most n x 5000 + 177 ms. Here the whole excess comes
+ * first, so ledger k closes k x 5000 + 177 ms after ledger 0. The device
+ * reads ledger 0 at its close, and its clock runs 500 ppm fast. The check reads
+ * the estimate one millisecond before each close, where the estimate runs
+ * furthest ahead.
+ */
+function largestLeadAtOrBelowLimit(): number {
+  const slowestExcessMs = 177;
+  const clockRate = 1 + 500e-6;
+  let lead = 0;
+  for (let ledger = 1; ; ledger += 1) {
+    const realMs = ledger * LEDGER_TARGET_CLOSE_MS + slowestExcessMs - 1;
+    const elapsedSeconds = (realMs * clockRate) / 1000;
+    if (elapsedSeconds > OFFLINE_STALENESS_LIMIT_SECONDS) return lead;
+    lead = Math.max(lead, estimateLedger(0, elapsedSeconds) - (ledger - 1));
+  }
+}
+
+test('up to the limit, the estimate runs at most the headroom ahead', () => {
+  assert.ok(largestLeadAtOrBelowLimit() <= OFFLINE_CAP_HEADROOM_LEDGERS);
+});
+
+test('a slow first ledger puts the estimate one ledger ahead', () => {
+  // The slowest measured interval is 5103 ms. At 5.102 s after a close, the
+  // next ledger is still open and the estimate counts it already. This is why
+  // a margin of zero at the cap fails after one interval offline.
+  assert.equal(estimateLedger(0, 5.102), 1);
 });
 
 test('the longest lifetime on offer is the ceiling of each contract', () => {
