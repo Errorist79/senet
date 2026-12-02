@@ -415,6 +415,57 @@ USDC run puts the asset in the name of its record and of each picture, such as
 the payer screen with a balance row for each asset. The record keeps the hash
 of the void and the service reply, with the declared fee and the charged fee.
 
+## The offline check
+
+`offline-check` proves that the payer screen works with no network. It also
+proves that the screen refuses a ledger reading that is too old.
+
+```
+ENV_FILE=/path/to/.env CHROME_PATH=/path/to/chrome \
+  npm run offline-check --workspace @senet/server -- --asset USDC out/offline-check.json
+```
+
+`--asset` and `USDC_DISTRIBUTOR_SECRET` work as they do for `app-check`. The
+check runs these steps in one Chrome page:
+
+1. It creates and funds a passkey account in the asset of the run.
+2. It reloads the payer screen online, so the service worker controls the page.
+   The screen then stores the ledger and a balance of each asset.
+3. It closes the origin and sets the page to offline mode. Offline mode reaches
+   the page and not the worker, so the closed origin stops the worker too.
+4. It reloads, and the worker serves the page. It checks the notice, the last
+   ledger with its age, and each balance as a last known value.
+5. It mints a voucher with the passkey.
+6. It moves the stored ledger back to 60 seconds past the limit, reloads, and
+   presses the mint button.
+7. It moves the stored ledger to 5 seconds below the limit and mints again.
+
+The limit is `OFFLINE_STALENESS_LIMIT_SECONDS` from `senet`. The check passes
+only when all of these hold:
+
+- Each balance row shows the online value with `last known, read on`.
+- The first mint and the mint below the limit each draw a code, store one
+  voucher and ask for the passkey once.
+- The mint past the limit shows the reason `StaleLedgerError` and the sentence
+  that tells the person to open the application with a network. It asks for no
+  passkey and stores no voucher.
+- No mint sends a request. The only request that may fall in that time is the
+  timed ledger read of the shell, `GET /api/ledger`, and it fails.
+- No server answers a request of the page while it is offline.
+
+The page counts each call of `navigator.credentials.get`, which is the passkey
+prompt. The page events log each request while offline, with its origin and
+what answered it. A Chrome before release 149 loses the `navigator.onLine` part
+of offline mode on a reload. The check therefore sets offline mode again after
+each reload. The record keeps both values of `navigator.onLine`.
+
+The record holds the values that the screen showed and the stored readings
+with their times. It also holds the age of each reading when the check pressed
+the button, the request counts and the picture names:
+`offline-1-last-known.png`, `offline-2-code.png`, `offline-3-stale.png` and
+`offline-4-margin.png`. A USDC run puts the asset in each name. The check exits
+with 1 when an expectation fails, and the record lists that expectation.
+
 ## The confirmation check
 
 `confirm-check` drives the merchant screen against a service that answers from

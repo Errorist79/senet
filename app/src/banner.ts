@@ -33,12 +33,26 @@ const DURATION_UNITS = [
  */
 const UNIT_FROM_COUNT = 1.5;
 
-/** A duration in seconds, as a person reads it. */
+/** A count of one unit, as a person reads it. */
+function countText(count: number, name: string): string {
+  return `${count} ${name}${count === 1 ? '' : 's'}`;
+}
+
+/**
+ * A duration in seconds, as a person reads it.
+ *
+ * A large unit also names the whole count of the next unit. A limit of 2 hours
+ * and an age of 2 hours and 1 minute must not read the same.
+ */
 export function durationText(seconds: number): string {
-  const unit = DURATION_UNITS.find((one) => seconds >= one.seconds * UNIT_FROM_COUNT);
-  const amount = Math.round(unit === undefined ? seconds : seconds / unit.seconds);
-  const name = unit?.name ?? 'second';
-  return `${amount} ${name}${amount === 1 ? '' : 's'}`;
+  const at = DURATION_UNITS.findIndex((one) => seconds >= one.seconds * UNIT_FROM_COUNT);
+  const unit = DURATION_UNITS[at];
+  if (unit === undefined) return countText(Math.round(seconds), 'second');
+  const whole = Math.floor(seconds / unit.seconds);
+  const next = DURATION_UNITS[at + 1] ?? { name: 'second', seconds: 1 };
+  const rest = Math.floor((seconds - whole * unit.seconds) / next.seconds);
+  const head = countText(whole, unit.name);
+  return rest === 0 ? head : `${head} ${countText(rest, next.name)}`;
 }
 
 /**

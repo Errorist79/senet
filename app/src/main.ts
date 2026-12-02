@@ -9,7 +9,7 @@ import type { ScreenHooks } from './dom.js';
 import { startMerchantScreen } from './merchant.js';
 import { startPayeeScreen } from './payee.js';
 import { startPayerScreen } from './payer.js';
-import { getChain, setChain, setLedger } from './store.js';
+import { getChain, getLedger, setChain, setLedger } from './store.js';
 
 /**
  * The application shell.
@@ -149,12 +149,15 @@ async function loadChain(): Promise<void> {
 
 /** Read the ledger now, and again while the device has a network. */
 async function readLedger(): Promise<void> {
+  const header = element('ledger', HTMLParagraphElement);
   try {
     const ledger = await fetchLedger();
     setLedger({ sequence: ledger.sequence, seenAtMs: Date.now() });
-    element('ledger', HTMLParagraphElement).textContent = `ledger ${ledger.sequence}`;
+    header.textContent = `ledger ${ledger.sequence}`;
   } catch {
-    // The cached reading still stands, and the banner says how old it is.
+    // The stored ledger still stands, and the banner says how old it is.
+    const seen = getLedger();
+    if (seen !== null) header.textContent = `ledger ${seen.sequence}, last known`;
   }
   showLedgerFact();
 }
