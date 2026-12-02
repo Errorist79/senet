@@ -1,0 +1,130 @@
+{
+  "ranAt": "2026-12-02T02:10:14.002Z",
+  "mode": "payment",
+  "origin": "http://localhost:39697",
+  "network": "Test SDF Network ; September 2015",
+  "asset": "USDC",
+  "contractId": "CA4DG62YVXYBUMBVGX4D3VTDHLEIPXWA4TLWYKLOVWGTBGO53NPEMLXE",
+  "serviceWorkerActive": true,
+  "account": "CABOG3KCL7AJK3Q73RDLKWPTCNVYOOIKWUID7JALU6UJBCS5LNKVCM52",
+  "recipient": "GA5TP2EJO2KNX4IU3ETPZP7QCAGRFS62DNDYKV7IUNWJNCKQ5G4HHZVI",
+  "deployment": {
+    "outcome": "SUCCESS",
+    "stage": "apply",
+    "hash": "3bda5affdaad8b45fb891eed07b282454607c4536b731bae01772510667d3094",
+    "declaredFeeStroops": "7377569",
+    "feeChargedStroops": "6404320",
+    "refusal": null,
+    "reply": {
+      "hash": "3bda5affdaad8b45fb891eed07b282454607c4536b731bae01772510667d3094",
+      "ledger": 6030751,
+      "declaredFeeStroops": "7377569",
+      "feeChargedStroops": "6404320",
+      "contractErrorCode": null,
+      "errorOrigin": null,
+      "resultCode": "txSuccess",
+      "operationResultCode": "invokeHostFunctionSuccess",
+      "attempt": 1,
+      "elapsedMs": 3775,
+      "channel": "GDLAM6SH6XMOX3X5Z7H3Z2T4IQYEOVGYZM4K3ICBLLZSQPRYJSJCPQZ7",
+      "stage": "apply",
+      "outcome": "SUCCESS",
+      "detail": "",
+      "contractId": "CABOG3KCL7AJK3Q73RDLKWPTCNVYOOIKWUID7JALU6UJBCS5LNKVCM52"
+    }
+  },
+  "funding": {
+    "hash": "468d9bb450be35127a513b3d803fd74c6b97544aca753237071588d05a7e37aa",
+    "amount": "10000000"
+  },
+  "accountScreen": {
+    "title": "Your account",
+    "advice": "The passkey stays in this device. There is no seed phrase.",
+    "values": {
+      "Address": "CABOG3KCL7AJK3Q73RDLKWPTCNVYOOIKWUID7JALU6UJBCS5LNKVCM52",
+      "Created by": "3bda5affdaad8b45fb891eed07b282454607c4536b731bae01772510667d3094",
+      "XLM balance": "reading",
+      "USDC balance": "reading"
+    }
+  },
+  "voucherId": "13261043108911148610",
+  "amount": "1000000",
+  "redemption": {
+    "outcome": "SUCCESS",
+    "stage": "apply",
+    "hash": "e1e3be111dc5aefac3f8368d0b47dc94c2f88dc098c0aa80caae853c3c984908",
+    "declaredFeeStroops": "31416",
+    "feeChargedStroops": "16235",
+    "refusal": null,
+    "reply": {
+      "hash": "e1e3be111dc5aefac3f8368d0b47dc94c2f88dc098c0aa80caae853c3c984908",
+      "ledger": 6030753,
+      "declaredFeeStroops": "31416",
+      "feeChargedStroops": "16235",
+      "contractErrorCode": null,
+      "errorOrigin": null,
+      "resultCode": "txSuccess",
+      "operationResultCode": "invokeHostFunctionSuccess",
+      "attempt": 1,
+      "elapsedMs": 2659,
+      "channel": "GDLAM6SH6XMOX3X5Z7H3Z2T4IQYEOVGYZM4K3ICBLLZSQPRYJSJCPQZ7",
+      "stage": "apply",
+      "outcome": "SUCCESS",
+      "detail": "",
+      "voucherId": "13261043108911148610",
+      "contractId": "CA4DG62YVXYBUMBVGX4D3VTDHLEIPXWA4TLWYKLOVWGTBGO53NPEMLXE",
+      "assetCode": "USDC",
+      "amount": "1000000",
+      "payer": "CABOG3KCL7AJK3Q73RDLKWPTCNVYOOIKWUID7JALU6UJBCS5LNKVCM52",
+      "recipient": "GA5TP2EJO2KNX4IU3ETPZP7QCAGRFS62DNDYKV7IUNWJNCKQ5G4HHZVI"
+    },
+    "asset": "USDC"
+  },
+  "takeLabel": "Take 0.1000000 USDC",
+  "confirmation": "The chain confirms this payment of 0.1000000 USDC.",
+  "delivery": {
+    "webhookUrl": "http://127.0.0.1:8793/redemption",
+    "delivered": 1,
+    "stuckOn": null
+  },
+  "screens": {
+    "minted": {
+      "title": "0.1000000 USDC",
+      "advice": "Show this to the merchant. It works with no network.",
+      "values": {
+        "Voucher": "13261043108911148610"
+      }
+    },
+    "offered": {
+      "title": "0.1000000 USDC",
+      "advice": "about 15 minutes left",
+      "values": {
+        "Payer": "CABOG3KCL7AJK3Q73RDLKWPTCNVYOOIKWUID7JALU6UJBCS5LNKVCM52",
+        "Voucher": "13261043108911148610"
+      }
+    },
+    "merchant": {
+      "title": "Paid",
+      "advice": "The ledger holds the payment. Give the goods to the payer.",
+      "values": {
+        "Outcome": "SUCCESS",
+        "Amount": "0.1000000 USDC",
+        "Contract": "CA4DG62YVXYBUMBVGX4D3VTDHLEIPXWA4TLWYKLOVWGTBGO53NPEMLXE",
+        "Voucher": "13261043108911148610",
+        "Payer": "CABOG3KCL7AJK3Q73RDLKWPTCNVYOOIKWUID7JALU6UJBCS5LNKVCM52",
+        "Recipient": "GA5TP2EJO2KNX4IU3ETPZP7QCAGRFS62DNDYKV7IUNWJNCKQ5G4HHZVI",
+        "Transaction": "e1e3be111dc5aefac3f8368d0b47dc94c2f88dc098c0aa80caae853c3c984908",
+        "Ledger": "6030753",
+        "Fee charged": "0.0016235 XLM",
+        "Confirmed in ledger": "6030753",
+        "Confirmed hash": "e1e3be111dc5aefac3f8368d0b47dc94c2f88dc098c0aa80caae853c3c984908"
+      }
+    }
+  },
+  "pictures": [
+    "/root/senet-product/scripts/out/delivery-2026-12-02/app-check-runs/app-1-offer-usdc.png",
+    "/root/senet-product/scripts/out/delivery-2026-12-02/app-check-runs/app-2-confirmed-usdc.png"
+  ],
+  "passed": true,
+  "signedBy": "a virtual authenticator, which signs a smaller assertion than a phone"
+}
