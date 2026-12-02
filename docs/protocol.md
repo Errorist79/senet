@@ -191,6 +191,7 @@ It computes the deadline as follows:
 elapsed_seconds = (current_local_time_ms - cached_local_time_ms) / 1000
 refuse unless 0 <= elapsed_seconds <= 7200                StaleLedgerError
 refuse unless 1 <= lifetime_ledgers <= max_ttl_ledgers    ExpiryWindowError
+refuse when max_ttl_ledgers - 2 < 1                       ExpiryWindowError
 estimated_ledger = cached_ledger + floor(elapsed_seconds / 5.000031) + 0
 lifetime = min(lifetime_ledgers, max_ttl_ledgers - 2)
 expire_at = estimated_ledger + lifetime

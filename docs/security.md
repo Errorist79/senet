@@ -127,7 +127,7 @@ Their funds stay on chain, under the passkey that created them.
 4. A cap that the admin lowers can strand vouchers already in circulation for up to twelve hours.
 5. The SDK preserves authorization entries that the caller supplies. The project verifies this behavior from source, not published documentation, so the project pins the SDK version.
 6. The offline flow has one target platform: iOS on an iPhone, with a passkey that the phone created. Senet does not test Android devices.
-7. The archived passkey records come from Chrome with a virtual authenticator, on a local origin (`http://localhost`). A virtual authenticator signs a smaller assertion than a phone. These records do not show the behavior of a phone authenticator, camera or clock.
+7. Every USDC passkey record, and every record on the current wallet code, comes from Chrome with a virtual authenticator, on a local origin (`http://localhost`). A virtual authenticator signs a smaller assertion than a phone. These records do not show the behavior of a phone authenticator, camera or clock. The phone passkey records in the archive are XLM redemptions on the earlier wallet code, such as [this one](../scripts/out/sow-run-1791813590042/passkey-fresh.json). The archive holds no phone record for USDC or for the current wallet code yet.
 8. The project did not test passkeys synchronized from another device.
 9. The staleness limit rests on an assumed fast clock drift of 500 ppm. It also rests on an ingestion delay of up to 1,268 ms, which one poll over 18 ledgers observed. The close times cover one week. A later week, a network halt or a clock change by the person can exceed these figures. A 12 hour voucher can then fail with `TtlTooLong`, and no funds move.
 10. A voucher reserves no funds. An offline payer can sign a voucher above the real balance. The merchant learns of the shortfall only at the simulation.
@@ -171,14 +171,14 @@ The deploy route accepts only a deployment of the current passkey wallet code. I
 Each ceiling starts from the most that a legitimate request of its kind cost on the day of a measurement.
 It scales that cost to the highest rent rate below the target state size, and it adds 10 percent.
 The rent rate grows with the live state size of testnet.
-On 4 October 2026 it was 5,403 stroops per KB. On 1 December 2026 it was 2,068, and on 2 December 2026 it was 2,069.
+On 4 October 2026 it was 5,403 stroops per KB. On 1 December 2026 it was 2,068 at 20:09 UTC, and 2,069 at 21:11 UTC.
 The network setting `rentFee1KbSorobanStateSizeHigh` is 10,000.
 
 The channel floor is 60,000,000 stroops.
 It holds the largest ceiling, 42,000,000, plus the minimum balance of a channel account, 10,000,000.
 So a channel at the floor can pay a whole ceiling and keep its minimum balance.
 
-The deployment ceiling comes from two deployments of the current wallet code on 2 December 2026, at 2,069 stroops per KB.
+The deployment ceiling comes from two deployments of the current wallet code on 1 December 2026, at 2,069 stroops per KB.
 The larger one declared 7,848,121 stroops, and the other declared 7,204,493.
 Scaled to 10,000 stroops per KB and with 10 percent added, the larger one gives about 41,725,148 stroops.
 The service rounds that up to 42,000,000.
@@ -203,7 +203,7 @@ The passkey ceiling is the sum of three parts, at 10,000 stroops per KB:
 
 - The three wallet entries hold 1,204 bytes. Their extension to the maximum TTL of 3,110,399 ledgers costs about 30,099,990 stroops. The rent formula divides by the network setting `persistentRentRateDenominator`, which is 1,215.
 - Up to three asset balances extend to 30 days. Each one cost 587,890 stroops at 5,403 stroops per KB, which is 1,088,081 at 10,000.
-- A passkey USDC redemption declared 31,415 stroops on 2 December 2026, at 2,069 stroops per KB. That is 151,837 at 10,000.
+- A passkey USDC redemption declared 31,415 stroops on 1 December 2026, at 2,069 stroops per KB. That is 151,837 at 10,000.
 
 The sum is 33,516,070 stroops. With 10 percent added it is about 36,867,677, and the service rounds that up to 37,000,000.
 The earlier wallet code stored no proof record, so its figures do not apply to the current code.
@@ -293,7 +293,7 @@ The first redemption pays rent for a new entry: the USDC balance of the voucher 
 Later redemptions find that entry in place, as the void shows.
 Both fit the ceiling of 1,400,000 for a key payer.
 A `C` recipient with no USDC balance has a simulation only, and the ceiling derivation above covers it.
-The passkey requests below ran on 2 December 2026, on the current wallet code, at 2,069 stroops per KB:
+The passkey requests below ran on 1 December 2026, on the current wallet code, at 2,069 stroops per KB:
 
 | Request | Transaction | Declared fee | Charged fee |
 |---|---|---:|---:|
