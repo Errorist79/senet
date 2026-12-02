@@ -1,0 +1,156 @@
+{
+  "measuredAt": "2026-12-01T23:56:39.828Z",
+  "rpcUrl": "https://soroban-testnet.stellar.org",
+  "archiveUrl": "https://history.stellar.org/prd/core-testnet/core_testnet_001/",
+  "rpcWindow": {
+    "oldestLedger": 5908171,
+    "latestLedger": 6029130,
+    "ledgerRetentionWindow": 120960
+  },
+  "archiveCurrentLedger": 6029119,
+  "window": {
+    "firstLedger": 5908183,
+    "lastLedger": 6029119,
+    "firstCloseTimeMs": 1795564557928,
+    "lastCloseTimeMs": 1796169241578,
+    "firstCloseTime": "2026-11-24T23:55:57.928Z",
+    "lastCloseTime": "2026-12-01T23:54:01.578Z",
+    "ledgers": 120937
+  },
+  "resolution": "milliseconds, from closeTimeMs in StellarValue.ext (CAP-0088, protocol 30)",
+  "checks": {
+    "headerHash": "each header hashes to the hash that its archive entry names",
+    "hashChain": "each header names the hash of the header before it",
+    "rpcFirstHash": "d19f72eb7ef2ba1ebfd2b9391ed2a7ca3a0453954454e09e83102831da9469b3",
+    "rpcLastHash": "49324759da7d79bda2f52b03274b68f3b8469c37a16966851f34b07fc583ee52"
+  },
+  "methods": {
+    "percentile": "nearest rank",
+    "stdDev": "population, over every interval in the window",
+    "drift": "slowest and fastest sum over each run of the given number of intervals"
+  },
+  "raw": "ledger-close-2026-12-01.txt",
+  "intervals": {
+    "count": 120936,
+    "meanMs": 5000.030181252894,
+    "medianMs": 5000,
+    "stdDevMs": 0.34222574841772235,
+    "minMs": 5000,
+    "maxMs": 5103,
+    "percentilesMs": {
+      "p1": 5000,
+      "p5": 5000,
+      "p50": 5000,
+      "p95": 5000,
+      "p99": 5001,
+      "p99.9": 5001
+    },
+    "drift": [
+      {
+        "ledgers": 1,
+        "fastestMs": 5000,
+        "slowestMs": 5103,
+        "estimateAheadLedgers": 0.02059383943984594,
+        "estimateBehindLedgers": 0.0000060362141427461324
+      },
+      {
+        "ledgers": 2,
+        "fastestMs": 10000,
+        "slowestMs": 10103,
+        "estimateAheadLedgers": 0.020587803225703194,
+        "estimateBehindLedgers": 0.000012072428285492265
+      },
+      {
+        "ledgers": 4,
+        "fastestMs": 20000,
+        "slowestMs": 20103,
+        "estimateAheadLedgers": 0.020575730797418146,
+        "estimateBehindLedgers": 0.00002414485657098453
+      },
+      {
+        "ledgers": 8,
+        "fastestMs": 40000,
+        "slowestMs": 40103,
+        "estimateAheadLedgers": 0.02055158594084716,
+        "estimateBehindLedgers": 0.00004828971314196906
+      },
+      {
+        "ledgers": 16,
+        "fastestMs": 80000,
+        "slowestMs": 80105,
+        "estimateAheadLedgers": 0.020903293813219648,
+        "estimateBehindLedgers": 0.00009657942628393812
+      },
+      {
+        "ledgers": 32,
+        "fastestMs": 160000,
+        "slowestMs": 160106,
+        "estimateAheadLedgers": 0.021006713179694714,
+        "estimateBehindLedgers": 0.00019315885256787624
+      },
+      {
+        "ledgers": 64,
+        "fastestMs": 320000,
+        "slowestMs": 320108,
+        "estimateAheadLedgers": 0.02121355191263774,
+        "estimateBehindLedgers": 0.0003863177051357525
+      },
+      {
+        "ledgers": 128,
+        "fastestMs": 640000,
+        "slowestMs": 640110,
+        "estimateAheadLedgers": 0.021227231793005785,
+        "estimateBehindLedgers": 0.000772635410271505
+      },
+      {
+        "ledgers": 256,
+        "fastestMs": 1280000,
+        "slowestMs": 1280114,
+        "estimateAheadLedgers": 0.021254591553770297,
+        "estimateBehindLedgers": 0.00154527082054301
+      },
+      {
+        "ledgers": 512,
+        "fastestMs": 2560003,
+        "slowestMs": 2560121,
+        "estimateAheadLedgers": 0.02110931228253321,
+        "estimateBehindLedgers": 0.002490545262787691
+      },
+      {
+        "ledgers": 1024,
+        "fastestMs": 5120012,
+        "slowestMs": 5120135,
+        "estimateAheadLedgers": 0.020818753740059037,
+        "estimateBehindLedgers": 0.003781097769092412
+      },
+      {
+        "ledgers": 2048,
+        "fastestMs": 10240032,
+        "slowestMs": 10240177,
+        "estimateAheadLedgers": 0.023037619753722538,
+        "estimateBehindLedgers": 0.0059622051960559475
+      },
+      {
+        "ledgers": 4096,
+        "fastestMs": 20480093,
+        "slowestMs": 20480229,
+        "estimateAheadLedgers": 0.02107539041298878,
+        "estimateBehindLedgers": 0.006124445402292622
+      },
+      {
+        "ledgers": 8192,
+        "fastestMs": 40960204,
+        "slowestMs": 40960347,
+        "estimateAheadLedgers": 0.019950914829678368,
+        "estimateBehindLedgers": 0.008648912535136333
+      },
+      {
+        "ledgers": 16384,
+        "fastestMs": 81920434,
+        "slowestMs": 81920576,
+        "estimateAheadLedgers": 0.016301972114888486,
+        "estimateBehindLedgers": 0.012097856457330636
+      }
+    ]
+  }
+}
