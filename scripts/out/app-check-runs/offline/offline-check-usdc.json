@@ -1,19 +1,19 @@
 {
-  "ranAt": "2026-12-02T00:25:49.673Z",
-  "origin": "http://localhost:46003",
+  "ranAt": "2026-12-02T00:47:49.944Z",
+  "origin": "http://localhost:37965",
   "network": "Test SDF Network ; September 2015",
   "asset": "USDC",
   "contractId": "CA4DG62YVXYBUMBVGX4D3VTDHLEIPXWA4TLWYKLOVWGTBGO53NPEMLXE",
-  "account": "CAGIBSDH65HTOGB6LBJ7BZKPQTT5GRLXNC5DG5PMEEX4ZHJPSWYS3YZF",
+  "account": "CA7JFUXYROMKTSC7TFTCMP6TJZA6O2YHWBL5VHAMAJ7V6YCNFU6NHTHL",
   "funding": {
-    "hash": "400dc18fccfd372a0c66c67999fac93f8e9f0db655fe6dfbf3565b6505dfa0cd",
+    "hash": "4814ce047a0da5731dc107b2528e75192099de790a168a4cbb86d344f33f74bf",
     "amount": "10000000"
   },
   "limitSeconds": 7200,
   "online": {
     "view": {
       "noticeShown": false,
-      "ledger": "6029500, read 0 seconds ago",
+      "ledger": "6029762, read 11 seconds ago",
       "balances": {
         "XLM": "0.0000000 XLM",
         "USDC": "1.0000000 USDC"
@@ -24,19 +24,19 @@
       "controlledByWorker": true
     },
     "ledger": {
-      "sequence": 6029500,
-      "seenAtMs": 1796171148975
+      "sequence": 6029762,
+      "seenAtMs": 1796172458265
     },
     "balances": [
       {
-        "assetCode": "USDC",
-        "amount": "10000000",
-        "readAtMs": 1796171148979
-      },
-      {
         "assetCode": "XLM",
         "amount": "0",
-        "readAtMs": 1796171148748
+        "readAtMs": 1796172469169
+      },
+      {
+        "assetCode": "USDC",
+        "amount": "10000000",
+        "readAtMs": 1796172469163
       }
     ]
   },
@@ -48,10 +48,10 @@
     },
     "view": {
       "noticeShown": true,
-      "ledger": "6029500, read 0 seconds ago",
+      "ledger": "6029762, read 11 seconds ago",
       "balances": {
-        "XLM": "0.0000000 XLM, last known, read on Dec 2, 2026, 1:25 AM",
-        "USDC": "1.0000000 USDC, last known, read on Dec 2, 2026, 1:25 AM"
+        "XLM": "0.0000000 XLM, last known, read on Dec 2, 2026, 1:47 AM",
+        "USDC": "1.0000000 USDC, last known, read on Dec 2, 2026, 1:47 AM"
       },
       "staleShown": false,
       "stale": "",
@@ -60,24 +60,26 @@
     }
   },
   "mint": {
-    "clickedAtMs": 1796171149193,
+    "clickedAtMs": 1796172469760,
     "panel": {
       "title": "0.1000000 USDC",
       "advice": "Show this to the merchant. It works with no network.",
       "values": {
-        "Voucher": "8520897446932298463"
+        "Voucher": "14906604779459381642"
       }
     },
     "codeDrawn": true,
     "prompts": 1,
     "vouchersAdded": 1,
     "requests": [],
-    "mintRequests": 0
+    "mintRequests": 0,
+    "elapsedAtClickSeconds": 11.495
   },
+  "ledgerWrites": "The check wrote the stored ledger three times, which no person does: back past the limit, back to just below the limit, and then back to the reading that the device stored online. The voucher of the margin case therefore lists about two hours more life in the last picture.",
   "stale": {
     "ageSeconds": 7260,
-    "seenAtMs": 1796163889339,
-    "elapsedAtClickSeconds": 7260.103,
+    "seenAtMs": 1796165209373,
+    "elapsedAtClickSeconds": 7260.13,
     "reload": {
       "servedByWorker": true,
       "onLineAfterReload": false,
@@ -85,10 +87,10 @@
     },
     "view": {
       "noticeShown": true,
-      "ledger": "6029500, read 2 hours 1 minute ago",
+      "ledger": "6029762, read 2 hours 1 minute ago",
       "balances": {
-        "XLM": "0.0000000 XLM, last known, read on Dec 2, 2026, 1:25 AM",
-        "USDC": "1.0000000 USDC, last known, read on Dec 2, 2026, 1:25 AM"
+        "XLM": "0.0000000 XLM, last known, read on Dec 2, 2026, 1:47 AM",
+        "USDC": "1.0000000 USDC, last known, read on Dec 2, 2026, 1:47 AM"
       },
       "staleShown": true,
       "stale": "This device read the ledger 2 hours 1 minute ago. A voucher needs a reading that is at most 2 hours old. Open the application once with a network. The device then reads the ledger again.",
@@ -96,7 +98,7 @@
       "controlledByWorker": true
     },
     "attempt": {
-      "clickedAtMs": 1796171149442,
+      "clickedAtMs": 1796172469503,
       "panel": {
         "title": "That did not work",
         "advice": "This device read the ledger 2 hours 1 minute ago. A voucher needs a reading that is at most 2 hours old. Open the application once with a network. The device then reads the ledger again.",
@@ -113,15 +115,15 @@
   },
   "margin": {
     "ageSeconds": 7195,
-    "seenAtMs": 1796163954536,
-    "elapsedAtClickSeconds": 7195.002,
+    "seenAtMs": 1796165274595,
+    "elapsedAtClickSeconds": 7195.003,
     "attempt": {
-      "clickedAtMs": 1796171149538,
+      "clickedAtMs": 1796172469598,
       "panel": {
         "title": "0.1000000 USDC",
         "advice": "Show this to the merchant. It works with no network.",
         "values": {
-          "Voucher": "15446983763353893245"
+          "Voucher": "12760459742289238116"
         }
       },
       "codeDrawn": true,
@@ -143,8 +145,8 @@
   "passed": true,
   "screenshots": [
     "offline-1-last-known-usdc.png",
-    "offline-2-code-usdc.png",
-    "offline-3-stale-usdc.png",
-    "offline-4-margin-usdc.png"
+    "offline-2-stale-usdc.png",
+    "offline-3-margin-usdc.png",
+    "offline-4-code-usdc.png"
   ]
 }
