@@ -22,7 +22,8 @@ The service exposes its configuration at `GET /api/config`, with one entry in `c
 
 ## Assets
 
-Two instances of one voucher contract Wasm run on testnet. Each instance moves one asset:
+Two instances of one voucher contract run on testnet. Both run the Wasm with hash `c93a39a97541555caf3136dfa13dc33e1592ce492a07ad2f00d050352f98bf55`.
+Each instance moves one asset:
 
 | Asset | Voucher contract | Token contract |
 |---|---|---|
@@ -35,7 +36,7 @@ Each contract stores its token contract at initialization. `init` stores the nat
 The contract address inside the signed entry selects the asset.
 The payer signs that address in the root node, so a change of contract invalidates the signature.
 A reader accepts only the contracts on its list. It refuses any other contract with `UnknownContractError` before simulation.
-The QR payload format does not change. A USDC voucher and an XLM voucher differ only in the contract address and the token address inside the entry.
+The QR payload format is the same for both assets. A USDC voucher and an XLM voucher differ only in the contract address and the token address inside the entry.
 
 A classic account (`G`) receives a classic asset, such as USDC, only through a trustline that the issuer authorized.
 Without it, the transfer to the recipient fails on chain.
@@ -188,9 +189,10 @@ It computes the deadline as follows:
 
 ```text
 elapsed_seconds = (current_local_time_ms - cached_local_time_ms) / 1000
-refuse unless 0 <= elapsed_seconds <= 7200          StaleLedgerError
+refuse unless 0 <= elapsed_seconds <= 7200                StaleLedgerError
+refuse unless 1 <= lifetime_ledgers <= max_ttl_ledgers    ExpiryWindowError
 estimated_ledger = cached_ledger + floor(elapsed_seconds / 5.000031) + 0
-lifetime = min(lifetime_ledgers, max_ttl_ledgers - 1)
+lifetime = min(lifetime_ledgers, max_ttl_ledgers - 2)
 expire_at = estimated_ledger + lifetime
 signatureExpirationLedger = expire_at
 ```
@@ -198,7 +200,7 @@ signatureExpirationLedger = expire_at
 The divisor 5.000031 is the measured mean close time on testnet, in seconds. It is not a guarantee of the next ledger's close time.
 A wrong clock or an old observation can put the estimate ahead of or behind the current ledger.
 The formula has no positive margin and no clock correction.
-The [staleness rule](#the-staleness-rule) gives the reason for the limit of 7,200 seconds and for `max_ttl_ledgers - 1`.
+The [staleness rule](#the-staleness-rule) gives the reason for the limit of 7,200 seconds and for the two ledgers of headroom below the cap.
 
 The application offers these approximate wall-clock lifetimes:
 
@@ -208,6 +210,8 @@ The application offers these approximate wall-clock lifetimes:
 | 15 minutes, default | 180 |
 | 1 hour | 720 |
 | 12 hours | 8,640 |
+
+The 12 hour choice equals the cap of both contracts. The payer application therefore signs a deadline 8,638 ledgers after the estimate.
 
 The contract uses the current ledger at redemption, not the estimated ledger at creation.
 It rejects `expire_at < current_ledger` with `Expired`, code `6`.
