@@ -1,0 +1,32 @@
+
+added 44 packages in 2s
+
+> senet-example-usdc-voucher@0.1.0 start
+> node index.mjs
+
+
+1. Create three testnet accounts with friendbot
+   payer      GCOUTQM3OIANQMH3FW3GEHOS3DB3OCVGR3YRIDEJE3W4G25BME5KJDHJ  funded in 558224764ac97f02a08242a66a7c3e2ad02c467c45eb95a1a1df66a4c3f0c25b
+   submitter  GCOIWD4T6NM5VGHQUVC37RLK7URTFDCB5SWDQ7XXTDOFNTRPJOMDOQMR  funded in 7c070a616e8ae88c46a1c7a023af4a31f7ea2b63c94ada093c69c2042e8106bb
+   merchant   GAHWJRHC3ZGS5QOVROCWW4PYN3LC5BYSTZXOX4GP7JZTZGFHZ44FOGWI  funded in 3326a50013efa6d6bbd1e1edf4af2674e7c996d471fac1cfa4c1aacd1ce60c0a
+
+2. Add a USDC trustline to the payer and to the merchant
+   payer      trustline in 0d8158b4b056d48a1cfa5a3f33c7344bbd01361f77752df667039b6a361b4698
+   merchant   trustline in 3e0eb5693fb75a4195e5a89a4c4337a020da95785afd61198570ca53d3a3ec97
+
+3. Buy 1.0000000 USDC for the payer on the testnet order book
+   the book quotes 0.3987614 XLM, and the payer pays at most 0.4186994 XLM
+   purchase in 48a80ff5b53851a35f0dabb91485c6509022d7bfca41ac7d57108f0ef859d5ae
+   the payer holds 1.0000000 USDC
+
+4. The payer signs a voucher with its ed25519 key
+   the QR code carries 501 bytes
+
+5. The merchant decodes the bytes and checks the voucher
+   voucher 11474595370611486577 for 1.0000000 USDC from GCOUTQM3OIANQMH3FW3GEHOS3DB3OCVGR3YRIDEJE3W4G25BME5KJDHJ
+   it expires at ledger 6031480, 180 ledgers after ledger 6031300
+
+6. The submitter redeems the voucher to the merchant
+   redemption in f6bb42293022874088836f89c434cde8e96270bb00f6074d19d7d99d67811863
+   https://stellar.expert/explorer/testnet/tx/f6bb42293022874088836f89c434cde8e96270bb00f6074d19d7d99d67811863
+   the merchant holds 1.0000000 USDC

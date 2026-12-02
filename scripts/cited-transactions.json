@@ -107,6 +107,12 @@
       "hash": "2accbf99595b274a81b0c473dec21fa821ca0f7ca5f1c48c8537d238d08ed4ac",
       "producer": "script",
       "note": "The library example ran from a packed package and redeemed a voucher of 1 USDC on the USDC voucher contract."
+    },
+    {
+      "name": "example-usdc-redemption-npm",
+      "hash": "f6bb42293022874088836f89c434cde8e96270bb00f6074d19d7d99d67811863",
+      "producer": "script",
+      "note": "The library example installed senet-voucher 0.1.0 from the npm registry and redeemed a voucher of 1 USDC on the USDC voucher contract."
     }
   ]
 }

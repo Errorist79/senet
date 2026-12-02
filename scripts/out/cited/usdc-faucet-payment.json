@@ -3,7 +3,7 @@
   "hash": "fbf50b5fbc700a38660bbf8a7e83ebc5fdec04f9679855bd1a478ed0ad7876a3",
   "contractId": "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA",
   "note": "A classic faucet payment sent 20 USDC to the distributor account that funds the passkey accounts of the browser checks. The payment calls no contract, so the row names the USDC asset contract.",
-  "archivedAt": "2026-12-02T02:11:33.685Z",
+  "archivedAt": "2026-12-02T02:56:09.980Z",
   "rpc": {
     "status": "SUCCESS",
     "ledger": 6026855,

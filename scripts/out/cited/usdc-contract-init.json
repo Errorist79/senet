@@ -3,7 +3,7 @@
   "hash": "77b71ae5202641f93a52890b3e3138ade6d53dcf180a4487863d0a4ff7506b2c",
   "note": "The admin account initialized the USDC voucher contract with init_with_token.",
   "contractId": "CA4DG62YVXYBUMBVGX4D3VTDHLEIPXWA4TLWYKLOVWGTBGO53NPEMLXE",
-  "archivedAt": "2026-12-02T02:11:33.455Z",
+  "archivedAt": "2026-12-02T02:56:09.746Z",
   "rpc": {
     "status": "SUCCESS",
     "ledger": 6026080,

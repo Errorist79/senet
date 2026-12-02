@@ -4,7 +4,7 @@
   "producer": "script",
   "contractId": "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA",
   "note": "The distributor sent 1 USDC through the USDC asset contract to the passkey account of that USDC application check.",
-  "archivedAt": "2026-12-02T02:11:34.375Z",
+  "archivedAt": "2026-12-02T02:56:10.654Z",
   "rpc": {
     "status": "SUCCESS",
     "ledger": 6027169,
