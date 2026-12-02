@@ -13,7 +13,8 @@ lives in the service.
 - The shell, which installs the service worker and shows the service, the
   accepted assets and the last ledger that the device saw.
 - The payer screen, which mints an XLM or a USDC voucher with no network and
-  draws its code.
+  draws its code. With no network, it shows the last known ledger and
+  balances. It refuses a mint when the ledger reading is too old.
 - The merchant screen, which scans a code or takes a pasted voucher, names the
   account that receives the funds, and shows one typed outcome. The offer and
   the button that takes the payment name the amount and the asset that the
@@ -74,7 +75,8 @@ The screen shows one balance row for each asset, with the id
 `GET /api/balance`. A passkey account keeps its balance inside the asset
 contract of each asset, so it needs no trustline. A row says `no USDC yet` when
 that asset contract holds no balance for the account. The balance read needs a
-network, and the mint does not.
+network, and the mint does not. A row without an answer from the service shows
+the last known value, as the section "Offline" describes.
 
 Each stored voucher records its amount, the contract that it authorizes and
 the code of its asset. A void reads the payload against that one contract, and
@@ -149,8 +151,66 @@ merchant can change the account, and the same code works again.
 
 A payer mints a voucher with no network, so the application itself must open
 with no network. The service worker holds the shell files and serves them from
-the cache. It never holds a service reply, because a stale balance or a stale
-ledger is worse than no answer at all.
+the cache. It never holds a service reply. A reply from the cache carries no
+time, so a person would take an old balance for a fresh one.
+
+### Last known values
+
+The application keeps two records in local storage, under the keys that
+`@senet/storage` names:
+
+- The ledger record holds the last ledger sequence and the time that the
+  device saw it.
+- The balance record holds one entry for each account and asset. Each entry
+  holds the amount and the time that the answer arrived.
+
+A balance row has no answer from the service in two cases:
+
+- `navigator.onLine` is false. The device then has no network link, so the
+  screen sends no request. A request would wait for the timeout and then fail.
+- The read failed. `navigator.onLine` is also true on a link that carries no
+  traffic, and when the service is down. Only a failed read shows those cases.
+
+In both cases the row shows the last known value for the same account and
+asset, with the date and the time of the read. An example is
+`12.5000000 XLM, last known, read on Dec 2, 2026, 2:02 PM`. The screen finds
+the stored value by the account, so a balance of another account never shows.
+A row with no stored value says `unknown, the service did not answer`. The
+account screen uses the same rows and the same rule.
+
+When a row has no answer, the payer screen shows a notice above the rows. The
+notice says that the screen shows last known values. It also names the last
+ledger and the age of that reading, and the screen writes the age again each
+second. The browser events `online` and `offline` make the screen read the
+balances again at once. With a network, each row shows the balance that the
+service reported now, and the notice stays hidden.
+
+### The staleness rule
+
+The device counts the current ledger forward from the last ledger that it saw.
+The device clock can run fast or slow by up to 500 parts in a million, and
+ledger close times vary. The error of the count therefore grows with the age of
+the stored ledger. The library refuses an offline mint when the stored ledger
+is older than `OFFLINE_STALENESS_LIMIT_SECONDS`, which is 7200 seconds. It also
+refuses a stored ledger with a negative age, because the device clock then
+moved back. `offlineExpireAt` makes that check, and it throws
+`StaleLedgerError` with the age and the limit.
+
+The payer screen applies the rule in these steps:
+
+1. It calls `offlineExpireAt` before it asks for the passkey. A refused mint
+   therefore shows no passkey prompt.
+2. It shows the reason `StaleLedgerError`. It selects the text by the class of
+   the error, not by its message.
+3. It shows a sentence that names the age of the stored ledger and the limit.
+4. The sentence tells the person to open the application once with a network.
+
+The screen also shows that sentence above the form while the stored ledger is
+too old, before the person tries a mint. The mint button stays active, so the
+library makes the one decision and the screen shows its reason. The ledger fact
+at the bottom of every screen turns red when a mint can no longer use the
+stored ledger. The build checks that the name `StaleLedgerError` survives into
+the bundle.
 
 ## Build
 

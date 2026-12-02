@@ -126,6 +126,7 @@ const SHOWN_BY_THE_SCREENS = [
   'ExpiryWindowError',
   'AmountWindowError',
   'AmountFormatError',
+  'StaleLedgerError',
 ];
 
 // A bundler renames a class. These names are what a person reads as the reason

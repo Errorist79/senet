@@ -5,7 +5,7 @@ import { assetAmount, detail, element, fill, make, short } from './dom.js';
 import type { ScreenHooks } from './dom.js';
 import { PasskeyKitError, PasskeyKitErrorCode } from 'passkey-kit';
 import { createAccount, restoreAccount, signInAccount } from './passkey.js';
-import { clearAccount, getAccount, getChain } from './store.js';
+import { clearAccount, getAccount, getBalance, getChain, setBalance } from './store.js';
 import type { StoredAccount } from './store.js';
 
 /**
@@ -103,17 +103,53 @@ function holding(amount: string | null, assetCode: string): string {
   return amount === null ? `no ${assetCode} yet` : assetAmount(amount, assetCode);
 }
 
-/** Read every balance of one address, and write each into its row. */
-export async function readBalances(address: string, rows: readonly BalanceRow[]): Promise<void> {
-  await Promise.all(
+/** How a row names the moment of a read. A phone can stay offline for days, so it names the date. */
+const READ_TIME = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+
+/**
+ * The last balance that this device kept for one address and asset, in words.
+ *
+ * The text names the time of the read, so a person never takes it for a
+ * balance that the service reported now.
+ */
+function lastKnown(address: string, assetCode: string): string {
+  const kept = getBalance(address, assetCode);
+  if (kept === null) return 'unknown, the service did not answer';
+  return `${holding(kept.amount, assetCode)}, last known, read on ${READ_TIME.format(kept.readAtMs)}`;
+}
+
+/**
+ * Read every balance of one address, and write each into its row.
+ *
+ * The device keeps each answer with the time that it arrived. A row without an
+ * answer shows the last known value for the same address and asset. A row has
+ * no answer in two cases:
+ *
+ * - `navigator.onLine` is false. The device then has no network link, so the
+ *   row sends no request. A request would wait for the timeout and then fail.
+ * - The read failed. `navigator.onLine` is also true on a link that carries no
+ *   traffic, and when the service is down. Only a failed read shows those.
+ *
+ * The result is `true` when every row shows an answer that arrived now.
+ */
+export async function readBalances(address: string, rows: readonly BalanceRow[]): Promise<boolean> {
+  const answered = await Promise.all(
     rows.map(async ({ assetCode, row }) => {
-      try {
-        writeRow(row, holding((await fetchBalance(address, assetCode)).amount, assetCode));
-      } catch {
-        writeRow(row, 'unknown, the service did not answer');
+      let fresh: string | null = null;
+      if (navigator.onLine) {
+        try {
+          const { amount } = await fetchBalance(address, assetCode);
+          setBalance({ address, assetCode, amount, readAtMs: Date.now() });
+          fresh = holding(amount, assetCode);
+        } catch {
+          // The row shows the last known value instead.
+        }
       }
+      writeRow(row, fresh ?? lastKnown(address, assetCode));
+      return fresh !== null;
     }),
   );
+  return answered.every((one) => one);
 }
 
 /** Show one failure, in the same shape that every screen uses. */
@@ -267,7 +303,9 @@ export function startAccountScreen(): ScreenHooks {
     button.disabled = true;
     writeXlm(balances, 'adding funds');
     try {
-      writeXlm(balances, holding(await fundAddress(account.contractId), XLM_CODE));
+      const amount = await fundAddress(account.contractId);
+      setBalance({ address: account.contractId, assetCode: XLM_CODE, amount, readAtMs: Date.now() });
+      writeXlm(balances, holding(amount, XLM_CODE));
     } catch (caught) {
       showProblem(panel, reason(caught));
     } finally {

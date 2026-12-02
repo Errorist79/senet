@@ -13,6 +13,9 @@
  * belong to the application, so the public library does not carry them.
  */
 export const STORAGE_KEYS = Object.freeze({
+  // The last balance that the service reported, for each account and asset,
+  // with the time that it arrived.
+  balances: 'senet.balances',
   // A record under the old key `senet.account` names an account on the old
   // wallet code, and the service no longer accepts that code. The new key makes
   // such a record read as absent, so the device offers a new account.
