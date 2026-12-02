@@ -25,6 +25,14 @@ export function contractVariable(assetCode) {
   return `${assetCode}_CONTRACT_ID`;
 }
 
+/** The row that archives a passkey redemption from a phone, before the prefix of its asset. */
+const DEVICE_ROW = 'passkey-fresh';
+
+/** The name of the phone redemption row of one asset. The XLM row keeps the name that came first. */
+export function deviceRowName(assetCode) {
+  return `${ROW_PREFIX[assetCode]}${DEVICE_ROW}`;
+}
+
 /**
  * Take `--asset CODE` out of a list of arguments.
  *

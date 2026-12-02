@@ -18,7 +18,7 @@ function write(file, value) {
 function fixture(t, device = false, asset = 'XLM') {
   const root = fs.mkdtempSync(path.join(ROOT, '.evidence-cli-test-'));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
-  for (const name of ['run-confirmation.mjs', 'webhook-receiver.mjs', 'run-sow-evidence.mjs', 'evidence-assets.mjs']) {
+  for (const name of ['run-confirmation.mjs', 'webhook-receiver.mjs', 'webhook-capture.mjs', 'run-sow-evidence.mjs', 'evidence-assets.mjs']) {
     const source = path.join(ROOT, 'scripts', name);
     if (fs.existsSync(source)) write(path.join(root, 'scripts', name), fs.readFileSync(source, 'utf8'));
   }
@@ -55,7 +55,8 @@ function fixture(t, device = false, asset = 'XLM') {
     }
   `);
   const source = path.join(root, 'fresh-evidence');
-  const names = asset === 'XLM' ? [...ROWS, ...(device ? ['passkey-fresh'] : [])] : USDC_ROWS;
+  const deviceRow = asset === 'XLM' ? 'passkey-fresh' : 'usdc-passkey-fresh';
+  const names = [...(asset === 'XLM' ? ROWS : USDC_ROWS), ...(device ? [deviceRow] : [])];
   const rows = names.map((name, index) => ({
     name, hash: String(index + 1).padStart(64, '0'), note: name,
   }));
@@ -127,6 +128,18 @@ test('a USDC archive confirms its own rows, names its asset, and lists what it p
   assert.deepEqual(listed.stdout.trim().split('\n').sort(), names);
 });
 
+test('a USDC archive with a phone redemption confirms that row under the USDC name', (t) => {
+  const f = fixture(t, true, 'USDC');
+  const result = run(f, 'run-confirmation.mjs', ['--evidence', f.source, '--output', f.output]);
+  assert.equal(result.status, 0, result.stderr + result.stdout);
+  const manifest = JSON.parse(fs.readFileSync(path.join(f.output, 'manifest.json')));
+  assert.equal(manifest.complete, true);
+  assert.equal(manifest.rows.find((row) => row.name === 'confirm-usdc-passkey-fresh').hash, '4'.padStart(64, '0'));
+  const listed = run(f, 'run-confirmation.mjs', [...manifest.producedArgs, '--list']);
+  assert.equal(listed.status, 0, listed.stderr);
+  assert.deepEqual(listed.stdout.trim().split('\n').sort(), manifest.rows.map((row) => row.name).sort());
+});
+
 test('the command refuses an existing output and preserves its files', (t) => {
   const f = fixture(t);
   write(path.join(f.output, 'keep.json'), 'keep');
@@ -193,6 +206,32 @@ test('combined USDC mode passes the asset to the producer and needs no device ha
   assert.equal(producer.includes('--device-hash'), false);
   assert.equal(fs.existsSync(output + '-device-replay'), false);
   assert.equal(JSON.parse(fs.readFileSync(path.join(output, 'run.json'))).complete, true);
+});
+
+test('combined USDC mode with a phone redemption delegates its replay and its confirmation', (t) => {
+  const f = combinedFixture(t);
+  const output = path.join(f.root, 'usdc-device-run');
+  const hash = 'b'.repeat(64);
+  const result = run(f, 'run-sow-evidence.mjs', ['--asset', 'USDC', '--device-hash', hash, '--output', output]);
+  assert.equal(result.status, 0, result.stderr + result.stdout);
+  const producer = JSON.parse(fs.readFileSync(path.join(output, 'arguments.json')));
+  assert.equal(producer[producer.indexOf('--asset') + 1], 'USDC');
+  assert.equal(producer[producer.indexOf('--device-hash') + 1], hash);
+  assert.equal(producer[producer.indexOf('--replay-output') + 1], output + '-device-replay');
+  const confirmation = JSON.parse(fs.readFileSync(path.join(output + '-confirmations', 'arguments.json')));
+  assert.ok(confirmation.includes('--device-confirmation'));
+  const report = JSON.parse(fs.readFileSync(path.join(output, 'run.json')));
+  assert.equal(report.complete, true);
+  assert.equal(report.scope, 'core-transactions-device-replay-and-confirmations');
+});
+
+test('combined USDC mode refuses the voucher scope of XLM', (t) => {
+  const f = combinedFixture(t);
+  const output = path.join(f.root, 'usdc-vouchers');
+  const result = run(f, 'run-sow-evidence.mjs', ['--asset', 'USDC', '--vouchers-only', '--output', output]);
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /takes no --vouchers-only/);
+  assert.equal(fs.existsSync(output), false);
 });
 
 for (const failure of ['FAIL_PRODUCER', 'FAIL_CONFIRMATION']) {

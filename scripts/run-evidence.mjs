@@ -3,7 +3,8 @@
 // A full run needs a fresh device redemption and a published SEP-7 key.
 // Use --vouchers-only for the contract path with fresh testnet keys.
 // Use --asset USDC for the USDC contract. That run produces the five core rows,
-// each with the prefix `usdc-`.
+// each with the prefix `usdc-`. It also takes an optional --device-hash of a
+// phone redemption on the USDC contract, with an optional --replay-output.
 // Each run writes a new directory and keeps previous archives intact.
 //
 // Run it with `node scripts/run-evidence.mjs`.
@@ -44,7 +45,7 @@ import {
   ENDPOINTS, HORIZON_URL, OUT_DIR, ROOT, RPC_URL, archiveRow, deriveRequestClaims, describeRedeem,
   loadEnv, publishesTheKey, refusalReasons, requireEnv, voucherConfigFor, writeManifest,
 } from './evidence-set.mjs';
-import { ASSET_FLAG, DEFAULT_ASSET, ROW_PREFIX, takeAsset } from './evidence-assets.mjs';
+import { ASSET_FLAG, DEFAULT_ASSET, ROW_PREFIX, deviceRowName, takeAsset } from './evidence-assets.mjs';
 
 /**
  * The value of one voucher in the smallest unit of its asset. That is 0.5 XLM
@@ -175,14 +176,18 @@ for (let index = 0; index < args.length; index += 1) {
     else outputDirectory = value;
   } else throw new Error(`unknown argument: ${argument}`);
 }
-if (coreOnly && (vouchersOnly || deviceHash || replayDirectory)) {
-  throw new Error(`${ASSET_FLAG} ${assetCode} produces the core rows alone, `
-    + 'so it takes no --vouchers-only, --device-hash or --replay-output');
+if (coreOnly && vouchersOnly) {
+  throw new Error(`${ASSET_FLAG} ${assetCode} produces the core rows alone, so it takes no --vouchers-only`);
 }
 /** A full run adds a device redemption and a SEP-7 payment to the voucher rows. */
 const fullRun = !coreOnly && !vouchersOnly;
+/**
+ * A run with a device hash archives that phone redemption first. A full XLM
+ * run needs one. A run for another asset takes one when a person supplies it.
+ */
+const deviceRun = deviceHash !== undefined;
 if (vouchersOnly && deviceHash) throw new Error('--device-hash requires a full run');
-if (vouchersOnly && replayDirectory) throw new Error('--replay-output requires a full run');
+if (replayDirectory && !deviceRun) throw new Error('--replay-output requires --device-hash');
 if (replayDirectory && fs.existsSync(replayDirectory)) throw new Error('Choose a new replay output directory.');
 if (fullRun && !deviceHash) {
   throw new Error('A full run needs --device-hash from a fresh phone redemption. Use --vouchers-only for the contract path.');
@@ -215,7 +220,7 @@ const merchant = requireEnv('MERCHANT_ADDRESS');
 const otherMerchant = requireEnv('SECOND_MERCHANT_ADDRESS');
 
 let deviceRow;
-if (fullRun) {
+if (deviceRun) {
   if (!/^[0-9a-f]{64}$/.test(deviceHash)) throw new Error('--device-hash needs a transaction hash');
   const described = await describeRedeem(deviceHash);
   const response = await fetch(`${HORIZON_URL}/transactions/${deviceHash}`);
@@ -224,12 +229,14 @@ if (fullRun) {
       || described.credentialType !== 'ADDRESS_V2'
       || described.contractId !== config.contractId || described.redeem === null
       || described.redeem.payer === described.redeem.recipient) {
-    throw new Error('The device hash must name a live successful passkey redemption on the configured contract.');
+    throw new Error(`The device hash must name a live successful passkey redemption on the ${assetCode} contract ${config.contractId}.`);
   }
   deviceRow = {
-    name: 'passkey-fresh', hash: deviceHash, producer: 'device', contractId: config.contractId,
+    name: deviceRowName(assetCode), hash: deviceHash, producer: 'device', contractId: config.contractId,
     note: 'A person supplied this passkey redemption hash. The transaction does not prove which phones created or scanned the code.',
   };
+}
+if (fullRun) {
   const signingKey = Keypair.fromSecret(requireEnv('SEP7_SIGNING_SECRET'));
   const published = await publishesTheKey({
     tomlUrl: `https://${RP_ID}${STELLAR_TOML_PATH}`, signingKey: signingKey.publicKey(),
@@ -387,7 +394,8 @@ const manifest = {
   network: config.network, contractId: config.contractId, assetCode, producedAt: new Date().toISOString(),
   producedBy: 'scripts/run-evidence.mjs',
   producedArgs: coreOnly ? [ASSET_FLAG, assetCode] : vouchersOnly ? ['--vouchers-only'] : [],
-  scope: coreOnly ? 'core-transactions' : vouchersOnly ? 'vouchers-only' : 'full-transactions',
+  scope: coreOnly ? (deviceRun ? 'core-transactions-and-device' : 'core-transactions')
+    : vouchersOnly ? 'vouchers-only' : 'full-transactions',
   complete: false, rows,
 };
 
@@ -488,7 +496,7 @@ console.log(`archive ${evidenceDirectory}`);
 if (deviceRow) await saveRow(deviceRow);
 if (replayDirectory) {
   const replay = spawnSync(process.execPath, [
-    'scripts/replay-voucher.mjs', path.join(evidenceDirectory, 'passkey-fresh.json'), replayDirectory,
+    'scripts/replay-voucher.mjs', path.join(evidenceDirectory, `${deviceRow.name}.json`), replayDirectory,
   ], { cwd: ROOT, stdio: 'inherit' });
   if (replay.error) throw replay.error;
   if (replay.status !== 0) throw new Error('The device voucher replay failed. The transaction archive remains incomplete.');

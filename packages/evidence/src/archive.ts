@@ -238,7 +238,8 @@ export function readArchivedRow(dir: string, name: string): ArchivedRow {
   };
 }
 
-function hasCompleteEvidence(row: ArchivedRow): boolean {
+/** Whether an archived row holds the envelope, the result, the meta and the Horizon summary. */
+export function hasCompleteEvidence(row: ArchivedRow): boolean {
   return row.horizon !== null && [row.rpc.envelopeXdr, row.rpc.resultXdr, row.rpc.resultMetaXdr]
     .every((value) => value !== null && value.length > 0);
 }

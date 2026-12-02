@@ -2,6 +2,9 @@
 
 Senet is a payer-presented QR payment system on Stellar, for testnet only.
 
+The [evidence index](docs/evidence.md) lists the evidence for each deliverable,
+with a link to each transaction, test and file.
+
 Every QR payment on Stellar today runs one way: the payee presents the code and
 the payer scans it. Senet runs the other way. The payer signs one Soroban
 authorization entry, and that entry authorizes an amount, a voucher identifier
@@ -509,6 +512,92 @@ transaction hash is therefore not a durable citation. This repository archives
 every cited transaction. Each file holds the envelope, the result, the meta and
 the diagnostic events, plus the summary that Horizon holds.
 
+### What the archive holds
+
+Each tree below holds a `manifest.json` and one file for each row, unless the
+table says otherwise.
+
+| Path | Contents |
+|---|---|
+| `scripts/out/evidence/` | The proof rows of the XLM contract. |
+| `scripts/out/confirm-check/` | The webhook captures of the XLM proof rows. |
+| `scripts/out/device-check/` | A passkey redemption that a person made on a phone. |
+| `scripts/out/load-check/` | The cost and throughput run on the XLM contract, with 25 redemptions. |
+| `scripts/out/fee-check/` | The fee analysis, which `analyze-fees.mjs` derives from archived rows. |
+| `scripts/out/usdc-evidence/` | The five core rows of the USDC contract, each with the prefix `usdc-`. |
+| `scripts/out/usdc-evidence-confirmations/` | The webhook captures of `usdc-1a-success` and `usdc-8-void-success`. |
+| `scripts/out/load-check-usdc/` | The cost and throughput run on the USDC contract, with 25 redemptions. |
+| `scripts/out/app-check/` | The passkey rows from browser checks, each with what the screen showed. They include redemptions on both contracts, a void of a USDC voucher and an account deployment. |
+| `scripts/out/app-check-runs/` | The records and pictures of the browser checks. This folder holds no manifest. `usdc-app/` holds the USDC application check with its webhook captures, the short balance check, the payer check and the payment request check. `offline/` holds the offline check. |
+| `scripts/out/ledger-close/ledger-close-2026-12-01.json` | The ledger close time measurement, with its sources and checks. `npm run measure-ledger-close` writes it, and the `.txt` file beside it holds the raw values. |
+| `scripts/out/cited/` | The cited transactions that no other producer makes. The section below names them. |
+| `scripts/out/delivery-YYYY-MM-DD/` | One run of the whole set, as the next section describes. |
+
+### Run the whole set with one command
+
+One command runs every producer of the set again. It writes the result into
+one dated folder, and it submits nothing in a dry run:
+
+```bash
+npm run delivery-evidence -- --dry-run
+npm run delivery-evidence -- --list
+```
+
+The command runs these parts, in this order:
+
+1. `npm run build`. Every later part needs the built library, service and application.
+2. The USDC set, with `run-sow-evidence.mjs --asset USDC`.
+3. The XLM set, with `run-sow-evidence.mjs`.
+4. With `--browser`, the five browser checks of the USDC application, and the archive of their transactions.
+5. `archive-cited.mjs`, which refreshes `scripts/out/cited/`.
+
+It takes these options:
+
+- `--usdc-device-hash HASH` gives the USDC set a passkey redemption from a phone
+  on the USDC contract. The set then adds that row, its replay and its webhook capture.
+- `--xlm-device-hash HASH` does the same for the XLM set, and it adds the SEP-7
+  row. Without it, the XLM set runs its `--vouchers-only` scope.
+- `--browser` adds `app-check`, `payer-check`, `pay-check`, `app-check --short-balance`
+  and `offline-check`, each with `--asset USDC`.
+- `--webhook-port PORT` sets the port of the webhook receiver for `app-check`.
+  The default is 8793.
+- `--output DIR` sets the folder. The default is `scripts/out/delivery-YYYY-MM-DD/`,
+  with the UTC date of the start.
+- `--list` prints each part and its folders.
+- `--dry-run` prints each command, the commit and the scope. It writes nothing.
+
+A device hash makes its set submit the signed entry of that voucher again. The
+signature must still be valid when the set starts, and the build runs first.
+On the phone, select a voucher lifetime of one hour. The USDC set runs before
+the XLM set.
+
+Every part reads `.env` at the root of the repository. The browser checks also
+read `CHROME_PATH`, `MERCHANT_ADDRESS` and `USDC_DISTRIBUTOR_SECRET`.
+[server/README.md](server/README.md) describes each of these values.
+
+The folder holds these paths:
+
+| Path in the folder | Contents |
+|---|---|
+| `delivery.json` | Each part with its scope, folders, commands and result, plus the commit and the state of the working tree. |
+| `usdc/`, `usdc-confirmations/` | The USDC set. `usdc-device-replay/` holds the replay when the run has a USDC device hash. |
+| `xlm/`, `xlm-confirmations/` | The XLM set. `xlm-device-replay/` holds the replay when the run has an XLM device hash. |
+| `app-check-runs/` | The record and the pictures of each browser check. `webhook/` holds the webhook captures of `app-check`. |
+| `app-check/` | Each passkey row whose screen a record keeps, with what the screen showed. `archive-app-row.mjs` writes it. |
+| `transactions/` | The other transactions of the browser checks. These are the USDC transfer to each new account, the SEP-7 payment and the first payment of the short balance check. |
+
+In `delivery.json`, `scope` is `full` only with both device hashes and
+`--browser`. Otherwise it is `partial`, and `omitted` names each part that the
+run left out. `complete` is `true` only when every part completes. A failed
+part does not stop the parts after it, but a failed build stops every part. The
+command exits with a nonzero status when one part fails.
+
+The top-level file is not a `manifest.json`. `archive-evidence.mjs` and the
+reproducibility check therefore skip the folder, and each tree in it keeps its
+own manifest.
+
+### The transaction sets
+
 Prepare these inputs for a full transaction evidence run:
 
 1. Set `XLM_CONTRACT_ID` to the XLM contract that the application uses, or leave it empty for the deployed testnet contract.
@@ -580,12 +669,13 @@ Add `--vouchers-only` to that list command to see its ten rows.
 The command does not produce the two-phone video, the phone void, the screenshots or the merchant screen confirmation.
 A person captures that evidence on two phones.
 
-The USDC contract has its own run. It needs no phone, because it produces the
-five core rows alone: the offline build, the lifetimes, a passkey and SEP-7 do
-not depend on the token, and the XLM rows prove them.
+The USDC contract has its own run. Without a phone, it produces the five core
+rows alone: the offline build, the lifetimes and SEP-7 do not depend on the
+token, and the XLM rows prove them.
 
 ```bash
 node scripts/run-sow-evidence.mjs --asset USDC
+node scripts/run-sow-evidence.mjs --asset USDC --device-hash <phone-redemption-hash>
 node scripts/run-evidence.mjs --asset USDC --list
 ```
 
@@ -596,6 +686,12 @@ row never takes the name of an XLM row. The manifest names the asset in
 reproducibility check asks the producer for the USDC rows. Step 7 of the
 reproduce path names the accounts that a USDC run needs, and the setup that
 puts them in place.
+
+The second command also takes a passkey redemption from a phone on the USDC
+contract. It archives that row as `usdc-passkey-fresh`, replays its signed
+entry into a `-device-replay` sibling, and confirms its webhook as
+`confirm-usdc-passkey-fresh`. Start it while the signature of that voucher is
+still valid.
 
 To capture webhooks again for an existing complete transaction archive, choose a new output directory:
 
@@ -686,6 +782,25 @@ A complete refresh replaces the row file.
 The command skips manifests with `kind: "derived-analysis"`.
 Use `node scripts/analyze-fees.mjs --write` to update the fee analysis from its archived inputs.
 Use the evidence runner's new output directory to produce fresh transaction evidence.
+
+### Cited transactions that no producer makes
+
+Some cited transactions come from a person or from a browser check. Examples
+are the deployment and the initialization of the USDC contract, a faucet
+payment, the earlier browser checks and the library example.
+`scripts/cited-transactions.json` names each hash with one sentence. This
+command archives them into `scripts/out/cited/`:
+
+```bash
+node scripts/archive-cited.mjs
+node scripts/archive-cited.mjs --list
+```
+
+Only RPC returns the envelope, the result and the meta, and RPC keeps about
+seven days. Run the command within seven days after a new hash enters the file.
+A later run keeps each complete file that RPC can no longer refresh, and it
+counts that row as complete. It exits with a nonzero status when a row holds
+no complete file.
 
 ## The load check
 

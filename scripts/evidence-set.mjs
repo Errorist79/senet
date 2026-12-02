@@ -24,7 +24,7 @@ import {
 import { DEFAULT_ASSET, ROW_PREFIX, contractVariable } from './evidence-assets.mjs';
 
 export {
-  archiveManifest, archiveRow, readArchivedRow, readManifest, writeManifest,
+  archiveManifest, archiveRow, hasCompleteEvidence, readArchivedRow, readManifest, writeManifest,
 } from '@senet/evidence';
 
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
