@@ -14,10 +14,10 @@ if (!sourceFile || !outputDirectory || process.argv.length !== 4) {
   throw new Error('Use: node scripts/replay-voucher.mjs SUCCESSFUL-ARCHIVE.json NEW-OUTPUT-DIRECTORY');
 }
 if (fs.existsSync(outputDirectory)) throw new Error('Choose a new output directory.');
-const { ENDPOINTS, loadEnv, requireEnv, archiveRow, refusalReasons, writeManifest } =
+const { ENDPOINTS, acceptedConfigs, loadEnv, requireEnv, archiveRow, refusalReasons, writeManifest } =
   await import('./evidence-set.mjs');
 const { Address, Keypair, Networks, TransactionBuilder, rpc, xdr } = await import('@stellar/stellar-sdk');
-const { TX_TIMEOUT_SECONDS, nativeTokenId, readVoucher } = await import('@senet/core');
+const { TX_TIMEOUT_SECONDS, readAcceptedVoucher } = await import('senet-voucher');
 const { POLL_ATTEMPTS, POLL_INTERVAL_MS } = await import('@senet/server');
 loadEnv();
 const original = JSON.parse(fs.readFileSync(sourceFile, 'utf8'));
@@ -45,7 +45,9 @@ if (call.functionName().toString() !== 'redeem' || invocation.auth().length !== 
 const contractId = Address.fromScAddress(call.contractAddress()).toString();
 if (original.contractId !== contractId) throw new Error('The archived contract does not match the transaction.');
 const entry = invocation.auth()[0];
-const voucher = readVoucher({ network: Networks.TESTNET, contractId, tokenId: nativeTokenId(Networks.TESTNET) }, entry);
+// The contract inside the entry selects the asset. A contract that no asset
+// names stops the replay here, before it spends a fee.
+const voucher = readAcceptedVoucher(acceptedConfigs(), entry);
 if (transaction.ext().switch() !== 1) throw new Error('The source transaction has no Soroban resource data.');
 const server = new rpc.Server(ENDPOINTS.rpcUrl);
 const latest = await server.getLatestLedger();

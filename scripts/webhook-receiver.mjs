@@ -80,7 +80,18 @@ function readBody(request) {
 }
 
 /**
- * Name a capture after the voucher that it reports.
+ * The form of a Stellar asset code: one to twelve letters and digits. A value
+ * of another form stays out of a file name, because it could name another
+ * directory.
+ */
+const ASSET_CODE = /^[A-Za-z0-9]{1,12}$/;
+
+/**
+ * Name a capture after the asset and the voucher that it reports.
+ *
+ * Each contract keeps its own voucher identifiers, so an XLM voucher and a
+ * USDC voucher can carry one identifier. The asset in the name keeps the two
+ * captures apart.
  *
  * A message that names no voucher still gets a file, named after its digest.
  * A run that captures nothing because it could not name something is worse
@@ -90,7 +101,9 @@ function nameFor(body, digest, receivedAt) {
   try {
     const parsed = JSON.parse(body.toString('utf8'));
     if (parsed !== null && typeof parsed === 'object' && typeof parsed.voucher_id === 'string') {
-      return `webhook-${parsed.voucher_id}`;
+      const code = parsed.asset_code;
+      const asset = typeof code === 'string' && ASSET_CODE.test(code) ? `${code.toLowerCase()}-` : '';
+      return `webhook-${asset}${parsed.voucher_id}`;
     }
   } catch {
     // The body is not JSON. The digest still names it, and the file still holds

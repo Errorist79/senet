@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { Address, xdr } from '@stellar/stellar-sdk';
+import { TESTNET_XLM_CONFIG } from '../src/index.js';
 import type { VoucherConfig, Voucher } from '../src/index.js';
 
 /**
@@ -59,7 +60,10 @@ export function readReferenceEntry(): ReferenceEntry {
   const root = readFixture('reference-entry.json');
   const input = asObject(root['input'], 'input');
   return {
+    // The record names the chain identities. The asset and the limits are the
+    // XLM contract's, because the recorded entry moves the native asset.
     config: {
+      ...TESTNET_XLM_CONFIG,
       network: stringField(input, 'network'),
       contractId: stringField(input, 'contractId'),
       tokenId: stringField(input, 'tokenId'),

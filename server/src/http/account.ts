@@ -1,4 +1,5 @@
-import { xdr } from '@stellar/stellar-sdk';
+import { StrKey, hash, xdr } from '@stellar/stellar-sdk';
+import { XLM_CODE, configForAsset, networkOf } from 'senet-voucher';
 import type { SubmitResult } from '../feepayer.js';
 import { readBalance, waitForFunds } from '../balance.js';
 import { MAX_DEPLOY_FEE_STROOPS } from '../constants.js';
@@ -22,22 +23,46 @@ export interface FundReply {
   readonly waitedMs: number;
 }
 
-/** Whether a host function deploys the passkey wallet code, and does nothing else. */
-export function isWalletDeployment(hostFunction: xdr.HostFunction, walletWasmHash: string): boolean {
-  if (hostFunction.switch().name !== 'hostFunctionTypeCreateContractV2') return false;
-  const executable = hostFunction.createContractV2().executable();
-  return (
-    executable.switch().name === 'contractExecutableWasm' &&
-    executable.wasmHash().toString('hex') === walletWasmHash.toLowerCase()
+/**
+ * The address that a host function creates, when it deploys the passkey wallet
+ * code and does nothing else. Any other host function gives `null`.
+ *
+ * The code hash pins the constructor too, so a deployment of any other wallet
+ * code, an older release included, gives `null`. The address follows from the
+ * deployer and the salt in the host function, as the network derives it. The
+ * caller therefore cannot name an address that the deployment does not create.
+ */
+export function walletDeploymentAddress(
+  hostFunction: xdr.HostFunction,
+  walletWasmHash: string,
+  networkPassphrase: string,
+): string | null {
+  if (hostFunction.switch().name !== 'hostFunctionTypeCreateContractV2') return null;
+  const create = hostFunction.createContractV2();
+  const executable = create.executable();
+  if (
+    executable.switch().name !== 'contractExecutableWasm' ||
+    executable.wasmHash().toString('hex') !== walletWasmHash.toLowerCase()
+  ) {
+    return null;
+  }
+  const preimage = xdr.HashIdPreimage.envelopeTypeContractId(
+    new xdr.HashIdPreimageContractId({
+      networkId: hash(Buffer.from(networkPassphrase)),
+      contractIdPreimage: create.contractIdPreimage(),
+    }),
   );
+  return StrKey.encodeContract(hash(preimage.toXDR()));
 }
 
 /**
- * Submit a host function that the caller already authorized.
+ * Submit an account deployment that the caller already authorized.
  *
  * A person who registers a passkey has no account yet, so they cannot pay for
- * the deployment of their own smart account. The registration ceremony signs
- * the authorization, and this route supplies the source account and the fee.
+ * the deployment of their own smart account. The passkey signs the proof that
+ * the wallet constructor checks. The shared deployer key of the passkey kit
+ * signs the authorization of the deployment. This route supplies the source
+ * account and the fee.
  *
  * The service never signs the authorization. It signs only the transaction
  * that carries it, so it pays for the deployment and it cannot change it.
@@ -46,7 +71,6 @@ export async function deployRoute(
   context: RouteContext,
   body: Record<string, unknown>,
 ): Promise<DeployReply> {
-  const contractId = requireString(body, 'contractId');
   let hostFunction: xdr.HostFunction;
   try {
     hostFunction = xdr.HostFunction.fromXDR(requireString(body, 'hostFunction'), 'base64');
@@ -56,7 +80,12 @@ export async function deployRoute(
   // The route pays for a wallet deployment and for nothing else. A caller who
   // could name any host function could make the service pay for work of the
   // caller's choice, up to the deploy ceiling.
-  if (!isWalletDeployment(hostFunction, context.config.walletWasmHash)) {
+  const contractId = walletDeploymentAddress(
+    hostFunction,
+    context.config.walletWasmHash,
+    networkOf(context.config.vouchers),
+  );
+  if (contractId === null) {
     throw badRequest('NOT_A_WALLET_DEPLOYMENT', 'hostFunction must deploy the passkey wallet code');
   }
 
@@ -76,7 +105,7 @@ export async function deployRoute(
     }
   }
   return {
-    ...(await context.feePayer.invoke(hostFunction, auth, MAX_DEPLOY_FEE_STROOPS)),
+    ...(await context.feePayer.invoke(hostFunction, auth, MAX_DEPLOY_FEE_STROOPS, null)),
     contractId,
   };
 }
@@ -98,11 +127,13 @@ export async function fundRoute(
   body: Record<string, unknown>,
 ): Promise<FundReply> {
   const address = requireString(body, 'address');
+  // The funding service hands out the native asset and nothing else.
+  const native = configForAsset(context.config.vouchers, XLM_CODE);
   const started = Date.now();
   const created = await friendbotFund(context.config.friendbotUrl, address);
   const held = await waitForFunds(async () => {
-    const balance = await readBalance(context.config, context.server, address);
-    return balance.stroops;
+    const balance = await readBalance(context.config.horizonUrl, context.server, native, address);
+    return balance.amount;
   });
   const waitedMs = Date.now() - started;
   console.log(`funded ${address} created=${created} held=${held ?? 'none'} in ${waitedMs}ms`);

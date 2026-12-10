@@ -1,5 +1,5 @@
 import { Address, nativeToScVal, xdr } from '@stellar/stellar-sdk';
-import { contractFn } from './voucher.js';
+import { TRANSFER_FUNCTION, assertRecipient, contractFn } from './voucher.js';
 import type { SignEntry } from './voucher.js';
 import type { VoucherConfig } from './config.js';
 
@@ -10,13 +10,10 @@ import type { VoucherConfig } from './config.js';
  * the other direction: a payee presents a request, and the payer's account
  * pays it directly. The two share a signer and a fee-payer and nothing else.
  *
- * The transfer is a call on the native asset contract. The payer's account
- * authorizes it, the passkey signs the authorization, and the fee-payer holds
- * the transaction that carries it.
+ * The transfer is a call on the asset contract of the configuration. The
+ * payer's account authorizes it, the passkey signs the authorization, and the
+ * fee-payer holds the transaction that carries it.
  */
-
-/** The function that moves a balance on the native asset contract. */
-const TRANSFER_FUNCTION = 'transfer';
 
 /** One payment, as the payer authorizes it. */
 export interface Payment {
@@ -37,7 +34,7 @@ export function transferInvocation(
   return new xdr.SorobanAuthorizedInvocation({
     function: contractFn(config.tokenId, TRANSFER_FUNCTION, [
       new Address(payment.from).toScVal(),
-      new Address(payment.to).toScVal(),
+      new Address(assertRecipient(payment.to)).toScVal(),
       nativeToScVal(payment.amount, { type: 'i128' }),
     ]),
     subInvocations: [],

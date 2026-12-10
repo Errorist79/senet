@@ -25,25 +25,15 @@ import { fileURLToPath } from 'node:url';
 import { rpc } from '@stellar/stellar-sdk';
 import { launch } from 'puppeteer-core';
 import { FeePayer, createApiHandler, loadEnvFile, readConfig } from '../src/index.js';
+import { addPasskeyAuthenticator, readPanel } from './browser.js';
+import { STEP_TIMEOUT_MS, required } from './check-run.js';
 import { serveBuiltApplication } from './serve-build.js';
 
 /** The relying party that a browser accepts on a loopback origin. */
 const LOOPBACK_RP_ID = 'localhost';
 
-/** How long the check waits for a step that reaches the network. */
-const STEP_TIMEOUT_MS = 150_000;
-
 const HERE = dirname(fileURLToPath(import.meta.url));
 const DIST = resolve(HERE, '..', '..', '..', 'app', 'dist');
-
-/** Read a variable that the check cannot run without. */
-function required(name: string): string {
-  const value = process.env[name];
-  if (value === undefined || value === '') {
-    throw new Error(`${name} is not set, and the check needs it`);
-  }
-  return value;
-}
 
 /** Serve the build and the service on one loopback origin, for a local check. */
 async function serveLocally(): Promise<{ origin: string; close: () => void }> {
@@ -85,20 +75,7 @@ async function main(): Promise<void> {
   });
   try {
     const page = await browser.newPage();
-    const session = await page.createCDPSession();
-    await session.send('WebAuthn.enable');
-    // A platform authenticator that holds a resident key and reports the user
-    // as verified, which is what a phone's own authenticator reports.
-    const { authenticatorId } = await session.send('WebAuthn.addVirtualAuthenticator', {
-      options: {
-        protocol: 'ctap2',
-        transport: 'internal',
-        hasResidentKey: true,
-        hasUserVerification: true,
-        isUserVerified: true,
-        automaticPresenceSimulation: true,
-      },
-    });
+    const authenticatorId = await addPasskeyAuthenticator(page);
     console.log(`authenticator ${authenticatorId}`);
 
     page.on('console', (message) => console.log(`  page: ${message.text()}`));
@@ -115,7 +92,7 @@ async function main(): Promise<void> {
     await page.click('#account-create');
     await page.waitForSelector('#account-panel .result', { timeout: STEP_TIMEOUT_MS });
 
-    const created = await read(page);
+    const created = await readPanel(page, 'account-panel');
     if (created === null) throw new Error('the account screen showed no result');
     if (created.title !== 'Your account') {
       throw new Error(`the account screen said: ${created.title}. ${created.advice}`);
@@ -129,16 +106,14 @@ async function main(): Promise<void> {
     // word `reading` matches the balance from before the funds arrive.
     await page.waitForFunction(
       () => {
-        const rows = Array.from(document.querySelectorAll('#account-panel .detail'));
-        const row = rows.find((one) => one.querySelector('.detail-label')?.textContent === 'Balance');
-        const shown = row?.querySelector('.detail-value')?.textContent ?? '';
+        const shown = document.querySelector('#account-balance-xlm .detail-value')?.textContent ?? '';
         return /^[1-9]/.test(shown) && shown.includes('XLM');
       },
       { timeout: STEP_TIMEOUT_MS },
     );
-    const funded = await read(page);
+    const funded = await readPanel(page, 'account-panel');
     if (funded === null) throw new Error('the account screen showed no balance');
-    console.log(`balance    ${funded.values['Balance'] ?? 'none'}`);
+    console.log(`balance    ${funded.values['XLM balance'] ?? 'none'}`);
 
     const record = {
       ranAt: new Date().toISOString(),
@@ -154,28 +129,6 @@ async function main(): Promise<void> {
     await browser.close();
     service.close();
   }
-}
-
-/** What the account panel shows, as a person reads it. */
-async function read(page: Awaited<ReturnType<Awaited<ReturnType<typeof launch>>['newPage']>>) {
-  return page.evaluate(() => {
-    const box = document.querySelector('#account-panel .result');
-    if (box === null) return null;
-    const values: Record<string, string> = {};
-    for (const row of Array.from(box.querySelectorAll('.detail'))) {
-      const label = row.querySelector('.detail-label')?.textContent ?? '';
-      const shown = row.querySelector('.detail-value');
-      // A row shows a shortened identifier and keeps the whole one beside it.
-      const value =
-        shown instanceof HTMLElement ? (shown.dataset['full'] ?? shown.textContent ?? '') : '';
-      if (label !== '') values[label] = value;
-    }
-    return {
-      title: box.querySelector('.result-title')?.textContent ?? '',
-      advice: box.querySelector('.result-advice')?.textContent ?? '',
-      values,
-    };
-  });
 }
 
 await main();

@@ -1,0 +1,74 @@
+{
+  "ranAt": "2026-12-01T21:11:37.615Z",
+  "origin": "http://localhost:32947",
+  "network": "Test SDF Network ; September 2015",
+  "asset": "USDC",
+  "contractId": "CA4DG62YVXYBUMBVGX4D3VTDHLEIPXWA4TLWYKLOVWGTBGO53NPEMLXE",
+  "serviceWorkerActive": true,
+  "account": "CAUY3ZDPS7CEOF4GQEFNGXH35KYMVFUMWMWJPENZNBXJVEZZF37FNH35",
+  "recipient": "GA5TP2EJO2KNX4IU3ETPZP7QCAGRFS62DNDYKV7IUNWJNCKQ5G4HHZVI",
+  "voucherId": "1631997244586551156",
+  "amount": "1000000",
+  "deployment": {
+    "outcome": "SUCCESS",
+    "hash": "a3f10a0efc116fe3063780cb47ca9b27a55f4ca667465401ead01354308b9ed3",
+    "declaredFeeStroops": "7204493",
+    "feeChargedStroops": "6253819",
+    "refusal": null
+  },
+  "funding": {
+    "hash": "fb0a3f058749818d58b4f9f30d7ade35fe2557019b2025954651eb1be1fca27a",
+    "amount": "10000000"
+  },
+  "redemption": {
+    "outcome": "SUCCESS",
+    "hash": "a78d10653cf8619a07a7ec032d1b1712f805286287c26c258cbc23720ffbcec2",
+    "declaredFeeStroops": "31415",
+    "feeChargedStroops": "16234",
+    "refusal": null,
+    "asset": "USDC"
+  },
+  "screens": {
+    "account": {
+      "title": "Your account",
+      "advice": "The passkey stays in this device. There is no seed phrase.",
+      "values": {
+        "Address": "CAUY3ZDPS7CEOF4GQEFNGXH35KYMVFUMWMWJPENZNBXJVEZZF37FNH35",
+        "Created by": "a3f10a0efc116fe3063780cb47ca9b27a55f4ca667465401ead01354308b9ed3",
+        "XLM balance": "reading",
+        "USDC balance": "reading"
+      }
+    },
+    "minted": {
+      "title": "0.1000000 USDC",
+      "advice": "Show this to the merchant. It works with no network.",
+      "values": {
+        "Voucher": "1631997244586551156"
+      }
+    },
+    "offered": {
+      "title": "0.1000000 USDC",
+      "advice": "about 15 minutes left",
+      "values": {
+        "Payer": "CAUY3ZDPS7CEOF4GQEFNGXH35KYMVFUMWMWJPENZNBXJVEZZF37FNH35",
+        "Voucher": "1631997244586551156"
+      }
+    },
+    "merchant": {
+      "title": "Paid",
+      "advice": "The ledger holds the payment. Give the goods to the payer.",
+      "values": {
+        "Outcome": "SUCCESS",
+        "Amount": "0.1000000 USDC",
+        "Contract": "CA4DG62YVXYBUMBVGX4D3VTDHLEIPXWA4TLWYKLOVWGTBGO53NPEMLXE",
+        "Voucher": "1631997244586551156",
+        "Payer": "CAUY3ZDPS7CEOF4GQEFNGXH35KYMVFUMWMWJPENZNBXJVEZZF37FNH35",
+        "Recipient": "GA5TP2EJO2KNX4IU3ETPZP7QCAGRFS62DNDYKV7IUNWJNCKQ5G4HHZVI",
+        "Transaction": "a78d10653cf8619a07a7ec032d1b1712f805286287c26c258cbc23720ffbcec2",
+        "Ledger": "6027170",
+        "Fee charged": "0.0016234 XLM"
+      }
+    }
+  },
+  "signedBy": "a virtual authenticator, which signs a smaller assertion than a phone"
+}

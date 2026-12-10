@@ -21,16 +21,21 @@ import { Keypair, rpc } from '@stellar/stellar-sdk';
 import {
   LIFETIMES,
   MIN_REMAINING_LEDGERS,
+  XLM_CODE,
+  configForAsset,
   ed25519Signer,
   encodeVoucher,
   randomNonce,
   randomVoucherId,
   signVoucher,
-} from '@senet/core';
-import type { Voucher } from '@senet/core';
+} from 'senet-voucher';
+import type { Voucher } from 'senet-voucher';
 import { launch } from 'puppeteer-core';
 import { FeePayer, createApiHandler, loadEnvFile, readConfig } from '../src/index.js';
 import { describeSymbol, writeSymbolVideo } from './fake-camera.js';
+import { readPanel } from './browser.js';
+import type { PanelText } from './browser.js';
+import { STEP_TIMEOUT_MS, required } from './check-run.js';
 import { serveBuiltApplication } from './serve-build.js';
 
 /** The amount of the voucher, in stroops. One tenth of an XLM. */
@@ -48,24 +53,15 @@ const LIFETIME_LEDGERS = LIFETIMES['15m'];
  */
 const TOO_SHORT_LEDGERS = MIN_REMAINING_LEDGERS - 1;
 
-/** How long the check waits for a step that reaches the network. */
-const STEP_TIMEOUT_MS = 150_000;
-
 const HERE = dirname(fileURLToPath(import.meta.url));
 const DIST = resolve(HERE, '..', '..', '..', 'app', 'dist');
-
-/** Read a variable that the check cannot run without. */
-function required(name: string): string {
-  const value = process.env[name];
-  if (value === undefined || value === '') {
-    throw new Error(`${name} is not set, and the check needs it`);
-  }
-  return value;
-}
 
 async function main(): Promise<void> {
   loadEnvFile();
   const config = readConfig();
+  // The check signs with an ed25519 payer key, and that account funds an XLM
+  // voucher. A USDC voucher needs a USDC balance there, which the check does not assume.
+  const xlm = configForAsset(config.vouchers, XLM_CODE);
   const payerSecret = required('PAYER_SECRET');
   const merchant = required('MERCHANT_ADDRESS');
   const chromePath = required('CHROME_PATH');
@@ -98,12 +94,12 @@ async function main(): Promise<void> {
     expireAt: latest.sequence + LIFETIME_LEDGERS,
   };
   const entry = await signVoucher(
-    config.voucher,
+    xlm,
     voucher,
     randomNonce(),
-    ed25519Signer(config.voucher, payerSecret),
+    ed25519Signer(xlm, payerSecret),
   );
-  const payload = encodeVoucher(config.voucher, entry);
+  const payload = encodeVoucher(xlm, entry);
   const drawn = describeSymbol(payload);
 
   console.log(`origin     ${origin}`);
@@ -117,12 +113,12 @@ async function main(): Promise<void> {
     expireAt: latest.sequence + TOO_SHORT_LEDGERS,
   };
   const refusedPayload = encodeVoucher(
-    config.voucher,
+    xlm,
     await signVoucher(
-      config.voucher,
+      xlm,
       refusedVoucher,
       randomNonce(),
-      ed25519Signer(config.voucher, payerSecret),
+      ed25519Signer(xlm, payerSecret),
     ),
   );
 
@@ -143,8 +139,8 @@ async function main(): Promise<void> {
     const record = {
       ranAt: new Date().toISOString(),
       origin,
-      contractId: config.voucher.contractId,
-      network: config.voucher.network,
+      contractId: xlm.contractId,
+      network: xlm.network,
       voucherId: voucher.voucherId.toString(),
       amountStroops: voucher.amount.toString(),
       payloadBytes: payload.length,
@@ -204,7 +200,7 @@ async function scanOnce(
     await page.waitForSelector('#merchant-result .result', { timeout: STEP_TIMEOUT_MS });
 
     if (take) {
-      const offered = await readPanel(page);
+      const offered = await readPanel(page, 'merchant-result');
       if (offered === null) throw new Error('the screen showed no voucher');
       console.log(`scanned    ${offered.title}, ${offered.advice}`);
       await page.click('#merchant-result .submit');
@@ -212,41 +208,13 @@ async function scanOnce(
         timeout: STEP_TIMEOUT_MS,
       });
     }
-    const shown = await readPanel(page);
+    const shown = await readPanel(page, 'merchant-result');
     if (shown === null) throw new Error('the screen showed nothing');
     return shown;
   } finally {
     await browser.close();
     rmSync(videoPath, { force: true });
   }
-}
-
-/** What a panel shows, as a person reads it. */
-interface PanelText {
-  readonly title: string;
-  readonly advice: string;
-  readonly values: Record<string, string>;
-}
-
-/** What the merchant panel shows, as a person reads it. */
-async function readPanel(page: Awaited<ReturnType<Awaited<ReturnType<typeof launch>>['newPage']>>) {
-  return page.evaluate(() => {
-    const box = document.querySelector('#merchant-result .result');
-    if (box === null) return null;
-    const values: Record<string, string> = {};
-    for (const row of Array.from(box.querySelectorAll('.detail'))) {
-      const label = row.querySelector('.detail-label')?.textContent ?? '';
-      const shown = row.querySelector('.detail-value');
-      const value =
-        shown instanceof HTMLElement ? (shown.dataset['full'] ?? shown.textContent ?? '') : '';
-      if (label !== '') values[label] = value;
-    }
-    return {
-      title: box.querySelector('.result-title')?.textContent ?? '',
-      advice: box.querySelector('.result-advice')?.textContent ?? '',
-      values,
-    };
-  });
 }
 
 await main();

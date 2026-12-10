@@ -17,6 +17,12 @@
   box-sizing: border-box;
 }
 
+/* A class that sets `display` beats the user agent rule for `hidden`. The
+ * screens hide and show elements through that attribute, so it must win. */
+[hidden] {
+  display: none !important;
+}
+
 body {
   margin: 0;
   min-height: 100dvh;
@@ -398,6 +404,11 @@ body {
 
 .notice-line:last-child {
   margin-bottom: 0;
+}
+
+.notice-top {
+  margin: 0 0 16px;
+  font-size: 14px;
 }
 
 

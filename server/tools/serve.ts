@@ -8,10 +8,12 @@
  */
 import { createServer } from 'node:http';
 import { rpc } from '@stellar/stellar-sdk';
+import { assertSdkVersion } from 'senet-voucher';
 import {
   FeePayer,
   MIN_CHANNEL_BALANCE_STROOPS,
   createApiHandler,
+  installedSdkVersion,
   loadEnvFile,
   readConfig,
 } from '../src/index.js';
@@ -23,6 +25,9 @@ const DEFAULT_PORT = 8791;
 const DEFAULT_HOST = '127.0.0.1';
 
 async function main(): Promise<void> {
+  // A release that cannot read the network stops here, at start, and not at
+  // the first request that reads a ledger.
+  assertSdkVersion(installedSdkVersion());
   loadEnvFile();
   const config = readConfig();
   const port = Number(process.env['API_PORT'] ?? DEFAULT_PORT);
@@ -43,13 +48,15 @@ async function main(): Promise<void> {
 
   service.listen(port, host, () => {
     console.log(`senet service on http://${host}:${port}`);
-    console.log(`  contract   ${config.voucher.contractId}`);
-    console.log(`  token      ${config.voucher.tokenId}`);
-    console.log(`  channels   ${feePayer.addresses.join(', ')}`);
-    const limits = feePayer.contractLimits;
-    if (limits !== null) {
-      console.log(`  limits     ${limits.maxAmountStroops} stroops, ${limits.maxTtlLedgers} ledgers`);
+    // The service started, so every contract carries the limits that it read.
+    for (const { config: voucher, limits } of feePayer.contractLimits ?? []) {
+      console.log(`  ${voucher.assetCode.padEnd(10)} contract ${voucher.contractId}`);
+      console.log(`             token    ${voucher.tokenId}`);
+      console.log(
+        `             limits   ${limits.maxAmount} of the smallest unit, ${limits.maxTtlLedgers} ledgers`,
+      );
     }
+    console.log(`  channels   ${feePayer.addresses.join(', ')}`);
   });
 
   const low = await feePayer.lowChannels();

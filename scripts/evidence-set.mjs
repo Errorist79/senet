@@ -14,13 +14,19 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Address, Networks, StrKey, scValToNative, xdr } from '@stellar/stellar-sdk';
-import { parseUri, requestNetwork, verifyUri } from '@senet/core';
 import {
-  TESTNET_HORIZON_URL, TESTNET_RPC_URL, archiveRow, readArchivedRow, readManifest, writeManifest,
+  AmountFormatError, TESTNET_CONFIGS, XLM_CODE, configForAsset, formatAmount, parseAmount, parseUri,
+  requestNetwork, verifyUri,
+} from 'senet-voucher';
+import {
+  TESTNET_HORIZON_URL, TESTNET_RPC_URL, TRANSACTION_HASH, archiveRow, readArchivedRow, readManifest,
+  writeManifest,
 } from '@senet/evidence';
+import { DEFAULT_ASSET, ROW_PREFIX, contractVariable } from './evidence-assets.mjs';
 
 export {
-  archiveManifest, archiveRow, readArchivedRow, readManifest, writeManifest,
+  TRANSACTION_HASH, archiveManifest, archiveRow, hasCompleteEvidence, readArchivedRow, readManifest,
+  writeManifest,
 } from '@senet/evidence';
 
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -59,6 +65,34 @@ export function requireEnv(name) {
   const value = process.env[name];
   if (!value) throw new Error(`${name} is absent from the environment and from .env`);
   return value;
+}
+
+/**
+ * The voucher contracts that a command accepts, one for each asset.
+ *
+ * Each asset takes its contract from the variable that the service reads, or
+ * the library's testnet contract when that variable is empty. A command and the
+ * service then agree on the contracts. Call `loadEnv` first.
+ *
+ * The asset codes in `evidence-assets.mjs` stand there as text, so that a
+ * listing needs no built output. This holds them equal to the library's list
+ * before a command spends anything.
+ */
+export function acceptedConfigs() {
+  const named = Object.keys(ROW_PREFIX);
+  const held = TESTNET_CONFIGS.map((config) => config.assetCode);
+  if (named.length !== held.length || held.some((code) => !named.includes(code))) {
+    throw new Error(`evidence-assets.mjs names ${named.join(', ')}, and the library accepts ${held.join(', ')}`);
+  }
+  return TESTNET_CONFIGS.map((config) => {
+    const contractId = process.env[contractVariable(config.assetCode)];
+    return contractId === undefined || contractId === '' ? config : { ...config, contractId };
+  });
+}
+
+/** The voucher contract for one asset, as `acceptedConfigs` selects it. */
+export function voucherConfigFor(assetCode) {
+  return configForAsset(acceptedConfigs(), assetCode);
 }
 
 async function rpcTransaction(hash) {
@@ -178,6 +212,7 @@ export function redeemFromEnvelope(envelopeXdr) {
       voucherId: String(voucherId),
       expireAt: Number(expireAt),
       recipient: String(recipient),
+      contractId: Address.fromScAddress(invocation.contractAddress()).toString(),
     },
   };
 }
@@ -283,31 +318,6 @@ export function deriveLoadClaims(dir, manifest) {
   return { derived: { successful, sequential, concurrent }, problems };
 }
 
-/** Seven decimal places separate one XLM from one stroop. */
-const STROOPS_IN_ONE_XLM = 10_000_000n;
-
-/**
- * Read a decimal amount as stroops.
- *
- * An amount carries seven decimal places exactly, so the conversion runs
- * through text and BigInt. A number would lose the last place on a large
- * amount, and it would give no sign that it did.
- */
-function xlmAsStroops(amount) {
-  if (!/^\d+(\.\d{1,7})?$/.test(amount)) return null;
-  const [whole, fraction = ''] = amount.split('.');
-  return BigInt(whole) * STROOPS_IN_ONE_XLM + BigInt(fraction.padEnd(7, '0'));
-}
-
-/** The amount that a screen shows for a figure that the chain holds in stroops. */
-function stroopsAsXlm(stroops) {
-  if (stroops === null || stroops === undefined) return null;
-  const value = BigInt(stroops);
-  const whole = value / STROOPS_IN_ONE_XLM;
-  const fraction = (value % STROOPS_IN_ONE_XLM).toString().padStart(7, '0');
-  return `${whole}.${fraction} XLM`;
-}
-
 /**
  * Whether a value that a screen shortened still names the same text.
  *
@@ -345,7 +355,9 @@ export function compareShownToChain(values, horizon, hash) {
     }
   };
   compare('the ledger', values.Ledger, String(horizon.ledger));
-  compare('the fee', values['Fee charged'], stroopsAsXlm(horizon.fee_charged));
+  const fee = horizon.fee_charged;
+  compare('the fee', values['Fee charged'],
+    fee === null || fee === undefined ? null : `${formatAmount(BigInt(fee))} ${XLM_CODE}`);
   compare('the outcome', values.Outcome, horizon.successful ? 'SUCCESS' : 'FAILED');
   const transaction = values.Transaction;
   if (transaction !== undefined) {
@@ -397,7 +409,17 @@ const DELIVERED_FIELDS = Object.freeze([
   ['payer', 'any', (redeem) => redeem.payer],
   ['recipient', 'any', (redeem) => redeem.recipient],
   ['expire_at', 'any', (redeem) => String(redeem.expireAt)],
+  ['contract_id', 'any', (redeem) => redeem.contractId],
+  // The chain carries the contract and not the asset. The asset is the one
+  // that the accepted list holds for that contract.
+  ['asset_code', 'any', (redeem) => assetOfContract(redeem.contractId)],
 ]);
+
+/** The asset of an accepted contract, or a text that no message can match. */
+function assetOfContract(contractId) {
+  const found = acceptedConfigs().find((config) => config.contractId === contractId);
+  return found === undefined ? `no asset, because ${contractId} is not an accepted contract` : found.assetCode;
+}
 
 /** The shape of an event identifier, which is the deduplication key. */
 const EVENT_ID_SHAPE = /^\d{19}-\d{10}$/;
@@ -560,12 +582,12 @@ export function paymentFromEnvelope(envelopeXdr) {
   const destination = payment.destination();
   const kind = destination.switch().name;
   if (kind !== 'keyTypeEd25519') {
-    return { destination: null, muxedKind: kind, amountStroops: payment.amount().toString(), assetType: asset.switch().name };
+    return { destination: null, muxedKind: kind, amount: payment.amount().toString(), assetType: asset.switch().name };
   }
   return {
     destination: StrKey.encodeEd25519PublicKey(destination.ed25519()),
     muxedKind: kind,
-    amountStroops: payment.amount().toString(),
+    amount: payment.amount().toString(),
     assetType: asset.switch().name,
   };
 }
@@ -637,16 +659,20 @@ export function compareRequestToChain(request, payment, horizon, network) {
     const askedAmount = fields['amount'];
     if (askedAmount !== undefined) {
       checked += 1;
-      // Compare in stroops rather than in decimal text. An amount carries seven
-      // decimal places, and a comparison through a floating point number loses
-      // the smallest of them silently. The display formatter is not usable
-      // here either, because it appends the name of the asset.
-      const wantedStroops = xlmAsStroops(askedAmount);
-      if (wantedStroops === null) {
+      // Compare in the smallest unit rather than in decimal text. A request may
+      // write fewer places than the screen shows, so two texts of one amount
+      // can differ.
+      let wantedUnits = null;
+      try {
+        wantedUnits = parseAmount(askedAmount);
+      } catch (caught) {
+        if (!(caught instanceof AmountFormatError)) throw caught;
+      }
+      if (wantedUnits === null) {
         problems.push(`the request asks for ${askedAmount}, which is not an amount`);
-      } else if (wantedStroops !== BigInt(payment.amountStroops)) {
+      } else if (wantedUnits !== BigInt(payment.amount)) {
         problems.push(
-          `the request asks for ${wantedStroops} stroops and the payment carried ${payment.amountStroops}`,
+          `the request asks for ${wantedUnits} units and the payment carried ${payment.amount}`,
         );
       }
     }
@@ -783,7 +809,7 @@ export async function archiveScreenRow(settings) {
       options.values[value.slice(0, split)] = value.slice(split + 1);
     } else usage(`${flag} is not an option of this command`);
   }
-  if (!/^[0-9a-f]{64}$/.test(options.hash)) usage(`${options.hash} is not a transaction hash`);
+  if (!TRANSACTION_HASH.test(options.hash)) usage(`${options.hash} is not a transaction hash`);
   if (options.screen === undefined) usage('name the screen with --screen');
   if (!screens.includes(options.screen)) usage(`--screen takes one of: ${screens.join(', ')}`);
   if (options.title === undefined) usage('give the title with --title');
@@ -809,7 +835,7 @@ export async function archiveScreenRow(settings) {
     process.exit(1);
   }
 
-  const configuredContract = process.env.CONTRACT_ID;
+  const accepted = acceptedConfigs();
   const { redeem } = described;
   // A redemption takes its name from the voucher that both parties share. A
   // deployment has no voucher, so it takes the first characters of its hash.
@@ -846,7 +872,7 @@ export async function archiveScreenRow(settings) {
     const voided = redeem.payer === redeem.recipient ? '   the payer voided it' : '';
     console.log(`  payer       ${redeem.payer}`);
     console.log(`  recipient   ${redeem.recipient}${voided}`);
-    console.log(`  amount      ${redeem.amount} stroops`);
+    console.log(`  amount      ${redeem.amount}, in the smallest unit of the asset`);
     console.log(`  voucher     ${redeem.voucherId}`);
   }
   console.log(`  ledger      ${horizon?.ledger ?? 'unknown'}`);
@@ -856,9 +882,9 @@ export async function archiveScreenRow(settings) {
   console.log(`  figures     ${shown.checked} compared against the chain`);
   for (const problem of shown.problems) console.log(`  PROBLEM     ${problem}`);
 
-  if (configuredContract !== undefined && described.contractId !== null
-    && described.contractId !== configuredContract) {
-    console.log(`  NOTE        this contract is not the one that .env names, ${configuredContract}`);
+  if (described.contractId !== null && !accepted.some((config) => config.contractId === described.contractId)) {
+    const named = accepted.map((config) => `${config.assetCode} ${config.contractId}`).join(', ');
+    console.log(`  NOTE        this contract is none of the ones that .env names: ${named}`);
   }
 
   if (shown.problems.length > 0) {
@@ -875,7 +901,7 @@ export async function archiveScreenRow(settings) {
     ? readManifest(dir)
     : {
         network: process.env.NETWORK_PASSPHRASE ?? Networks.TESTNET,
-        contractId: described.contractId ?? configuredContract ?? '',
+        contractId: described.contractId ?? configForAsset(accepted, DEFAULT_ASSET).contractId,
         producedAt: new Date().toISOString(),
         rows: [],
       };

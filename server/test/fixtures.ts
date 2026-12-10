@@ -1,5 +1,27 @@
 import { readFileSync } from 'node:fs';
-import { xdr } from '@stellar/stellar-sdk';
+import { Address, xdr } from '@stellar/stellar-sdk';
+
+/**
+ * The wallet code that accounts ran before the move to passkey-kit 0.20.1. Its
+ * constructor takes no passkey proof, and the service no longer pays to deploy it.
+ */
+export const OLD_WALLET_WASM_HASH = '502ea4e7bdb3ea99880941f1d35ceb67fb598692c0bb40f842ef9c9f17d58b58';
+
+/** A host function that deploys one code from one deployer and salt. */
+export function deployment(wasmHash: string, deployer: string, salt: Buffer): xdr.HostFunction {
+  return xdr.HostFunction.hostFunctionTypeCreateContractV2(
+    new xdr.CreateContractArgsV2({
+      contractIdPreimage: xdr.ContractIdPreimage.contractIdPreimageFromAddress(
+        new xdr.ContractIdPreimageFromAddress({
+          address: Address.fromString(deployer).toScAddress(),
+          salt,
+        }),
+      ),
+      executable: xdr.ContractExecutable.contractExecutableWasm(Buffer.from(wasmHash, 'hex')),
+      constructorArgs: [],
+    }),
+  );
+}
 
 /** One failure that testnet produced, recorded as the host reported it. */
 export interface HostFailure {

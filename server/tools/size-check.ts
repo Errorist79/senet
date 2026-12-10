@@ -19,9 +19,12 @@ import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { rpc, xdr } from '@stellar/stellar-sdk';
-import { PAYLOAD_PREFIX_BYTES } from '@senet/core';
+import { STORAGE_KEYS } from '@senet/storage';
+import { PAYLOAD_PREFIX_BYTES } from 'senet-voucher';
 import { launch } from 'puppeteer-core';
 import { FeePayer, createApiHandler, loadEnvFile, readConfig } from '../src/index.js';
+import { addPasskeyAuthenticator } from './browser.js';
+import { STEP_TIMEOUT_MS, required } from './check-run.js';
 import { serveBuiltApplication } from './serve-build.js';
 
 /** How many vouchers the check mints when the environment names no count. */
@@ -30,20 +33,8 @@ const DEFAULT_MINTS = 5;
 /** The amount of each voucher, in XLM, as a person types it. */
 const AMOUNT_XLM = '0.1';
 
-/** How long the check waits for a step that reaches the network. */
-const STEP_TIMEOUT_MS = 150_000;
-
 const HERE = dirname(fileURLToPath(import.meta.url));
 const DIST = resolve(HERE, '..', '..', '..', 'app', 'dist');
-
-/** Read a variable that the check cannot run without. */
-function required(name: string): string {
-  const value = process.env[name];
-  if (value === undefined || value === '') {
-    throw new Error(`${name} is not set, and the check needs it`);
-  }
-  return value;
-}
 
 /** One part of a signature, named and measured. */
 interface Part {
@@ -123,18 +114,7 @@ async function main(): Promise<void> {
   });
   try {
     const page = await browser.newPage();
-    const session = await page.createCDPSession();
-    await session.send('WebAuthn.enable');
-    await session.send('WebAuthn.addVirtualAuthenticator', {
-      options: {
-        protocol: 'ctap2',
-        transport: 'internal',
-        hasResidentKey: true,
-        hasUserVerification: true,
-        isUserVerified: true,
-        automaticPresenceSimulation: true,
-      },
-    });
+    await addPasskeyAuthenticator(page);
 
     await page.goto(origin, { waitUntil: 'load' });
     await page.waitForSelector('#account-create', { timeout: STEP_TIMEOUT_MS });
@@ -143,9 +123,8 @@ async function main(): Promise<void> {
     await page.click('#account-panel .submit-quiet');
     await page.waitForFunction(
       () => {
-        const rows = Array.from(document.querySelectorAll('#account-panel .detail'));
-        const row = rows.find((one) => one.querySelector('.detail-label')?.textContent === 'Balance');
-        return /^[1-9]/.test(row?.querySelector('.detail-value')?.textContent ?? '');
+        const value = document.querySelector('#account-balance-xlm .detail-value');
+        return /^[1-9]/.test(value?.textContent ?? '');
       },
       { timeout: STEP_TIMEOUT_MS },
     );
@@ -166,8 +145,8 @@ async function main(): Promise<void> {
       );
     }
 
-    const payloads = await page.evaluate(() => {
-      const raw = window.localStorage.getItem('senet.vouchers');
+    const payloads = await page.evaluate((key: string) => {
+      const raw = window.localStorage.getItem(key);
       if (raw === null) return [];
       const parsed: unknown = JSON.parse(raw);
       if (!Array.isArray(parsed)) return [];
@@ -175,7 +154,7 @@ async function main(): Promise<void> {
         const fields: Record<string, unknown> = { ...one };
         return typeof fields['payloadBase64'] === 'string' ? fields['payloadBase64'] : '';
       });
-    });
+    }, STORAGE_KEYS.vouchers);
 
     // The check takes every entry apart, because one entry shows no variance.
     const measured: { bytes: number; parts: Part[] }[] = [];

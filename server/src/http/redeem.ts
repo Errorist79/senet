@@ -1,6 +1,7 @@
 import { xdr } from '@stellar/stellar-sdk';
-import { VoucherError } from '@senet/core';
+import { VoucherError } from 'senet-voucher';
 import type { SubmitResult } from '../feepayer.js';
+import { TrustlineError } from '../trustline.js';
 import type { RouteContext } from './router.js';
 import { badRequest, requireString } from './transport.js';
 
@@ -12,7 +13,12 @@ import { badRequest, requireString } from './transport.js';
  */
 export interface RedeemReply extends SubmitResult {
   readonly voucherId: string;
-  readonly amountStroops: string;
+  /** The voucher contract that the entry named. */
+  readonly contractId: string;
+  /** The asset that the contract moves. */
+  readonly assetCode: string;
+  /** The amount in the smallest unit of the asset, as decimal text. */
+  readonly amount: string;
   readonly payer: string;
   readonly recipient: string;
 }
@@ -23,7 +29,8 @@ export interface RedeemReply extends SubmitResult {
  * The terms come out of the signed entry and never out of the request. A
  * request that also carried an amount could disagree with the entry, and the
  * payer signed the entry. The caller supplies only the recipient, which the
- * entry deliberately omits.
+ * entry deliberately omits. The contract that the entry names selects the
+ * asset, so the request names no asset either.
  *
  * The library runs the credential and the deadline invariants inside
  * `readVoucher`, which the fee-payer calls before it touches the network. This
@@ -44,18 +51,22 @@ export async function redeemRoute(
   }
 
   try {
-    const { voucher, ...result } = await context.feePayer.redeem(entry, recipient);
+    const { voucher, contract, ...result } = await context.feePayer.redeem(entry, recipient);
     return {
       ...result,
       voucherId: voucher.voucherId.toString(),
-      amountStroops: voucher.amount.toString(),
+      contractId: contract.contractId,
+      assetCode: contract.assetCode,
+      amount: voucher.amount.toString(),
       payer: voucher.payer,
       recipient,
     };
   } catch (caught) {
     // A library refusal names its own class, and that name is the code that a
-    // client branches on. Anything else is not this route's to interpret.
+    // client branches on. A trustline refusal carries its own code. Anything
+    // else is not this route's to interpret.
     if (caught instanceof VoucherError) throw badRequest(caught.name, caught.message);
+    if (caught instanceof TrustlineError) throw badRequest(caught.code, caught.message);
     throw caught;
   }
 }

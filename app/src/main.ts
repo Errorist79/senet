@@ -1,4 +1,6 @@
+import { TESTNET_CONFIGS, networkOf } from 'senet-voucher';
 import { fetchConfig, fetchLedger, fetchRelease } from './api.js';
+import type { ChainConfig } from './api.js';
 import { startAccountScreen } from './account.js';
 import { showBuildFact, showDeviceFact, showLedgerFact, showServiceFact } from './banner.js';
 import { LEDGER_REFRESH_MS } from './config.js';
@@ -7,7 +9,7 @@ import type { ScreenHooks } from './dom.js';
 import { startMerchantScreen } from './merchant.js';
 import { startPayeeScreen } from './payee.js';
 import { startPayerScreen } from './payer.js';
-import { getChain, setChain, setLedger } from './store.js';
+import { getChain, getLedger, setChain, setLedger } from './store.js';
 
 /**
  * The application shell.
@@ -98,22 +100,48 @@ function installWorker(): void {
 }
 
 /**
+ * Whether the service names the network and the voucher contracts that this
+ * build carries.
+ *
+ * The build reads and signs a voucher with its own list, and the service
+ * redeems with its own list. Each bundled contract must appear once in the
+ * service's list, and the service may name no other contract. The asset, the
+ * token and both limits must match. The payer signs against the limits of
+ * the build, and the service reads the limits on chain at start.
+ */
+function contractsAgree(chain: ChainConfig): boolean {
+  if (chain.network !== networkOf(TESTNET_CONFIGS)) return false;
+  if (chain.contracts.length !== TESTNET_CONFIGS.length) return false;
+  return TESTNET_CONFIGS.every((bundled) =>
+    chain.contracts.some(
+      (named) =>
+        named.contractId === bundled.contractId &&
+        named.assetCode === bundled.assetCode &&
+        named.tokenId === bundled.tokenId &&
+        named.maxAmount === bundled.maxAmount.toString() &&
+        named.maxTtlLedgers === bundled.maxTtlLedgers,
+    ),
+  );
+}
+
+/**
  * Read the chain identities, and remember them.
  *
  * A payer mints with no network. The signer needs the account code to do
- * that, so the application keeps the last answer.
+ * that, so the application keeps the last answer. It also keeps the verdict
+ * on the contracts, so that a payer with no network still obeys it.
  */
 async function loadChain(): Promise<void> {
   try {
     const chain = await fetchConfig();
+    const agrees = contractsAgree(chain);
     setChain({
       network: chain.network,
-      contractId: chain.contractId,
-      tokenId: chain.tokenId,
       rpcUrl: chain.rpcUrl,
       walletWasmHash: chain.walletWasmHash,
+      agrees,
     });
-    showServiceFact(chain.contractId, true);
+    showServiceFact(agrees, true);
   } catch {
     showServiceFact(null, getChain() !== null);
   }
@@ -121,12 +149,15 @@ async function loadChain(): Promise<void> {
 
 /** Read the ledger now, and again while the device has a network. */
 async function readLedger(): Promise<void> {
+  const header = element('ledger', HTMLParagraphElement);
   try {
     const ledger = await fetchLedger();
     setLedger({ sequence: ledger.sequence, seenAtMs: Date.now() });
-    element('ledger', HTMLParagraphElement).textContent = `ledger ${ledger.sequence}`;
+    header.textContent = `ledger ${ledger.sequence}`;
   } catch {
-    // The cached reading still stands, and the banner says how old it is.
+    // The stored ledger still stands, and the banner says how old it is.
+    const seen = getLedger();
+    if (seen !== null) header.textContent = `ledger ${seen.sequence}, last known`;
   }
   showLedgerFact();
 }
@@ -150,8 +181,8 @@ async function start(): Promise<void> {
 
   // The screens read the chain identities, so they wait for the first answer.
   await loadChain();
-  startAccountScreen();
-  startPayerScreen();
+  hooks.set('account', startAccountScreen());
+  hooks.set('payer', startPayerScreen());
   hooks.set('merchant', startMerchantScreen());
   hooks.set('payee', startPayeeScreen());
   showDeviceFact();

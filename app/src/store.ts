@@ -1,5 +1,5 @@
-import type { VoucherConfig } from '@senet/core';
-import { STORAGE } from './config.js';
+import { STORAGE_KEYS } from '@senet/storage';
+import { isUnits } from './dom.js';
 
 /**
  * What the browser remembers between visits.
@@ -41,36 +41,55 @@ export interface StoredLedger {
   readonly seenAtMs: number;
 }
 
-/** The chain identities, as the service last reported them. */
+/**
+ * The chain identities, as the service last reported them.
+ *
+ * The voucher contracts are not here. The build carries its own list, and it
+ * reads and signs every voucher with that list.
+ */
 export interface StoredChain {
   readonly network: string;
-  readonly contractId: string;
-  readonly tokenId: string;
   readonly rpcUrl: string;
   readonly walletWasmHash: string;
+  /**
+   * Whether the service named the same voucher contracts and network as this
+   * build. When it did not, the two can read one code in two different ways.
+   */
+  readonly agrees: boolean;
 }
 
-/** The chain identities that the library needs. */
-export function voucherConfig(chain: StoredChain): VoucherConfig {
-  return { network: chain.network, contractId: chain.contractId, tokenId: chain.tokenId };
+/** Read one stored text as JSON, or nothing when it is absent or does not parse. */
+function readJson(key: string): unknown {
+  try {
+    const stored = window.localStorage.getItem(key);
+    return stored === null ? null : JSON.parse(stored);
+  } catch {
+    return null;
+  }
+}
+
+/** The fields of one value, or nothing when it is not a plain object. */
+function fieldsOf(value: unknown): Record<string, unknown> | null {
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) return null;
+  return { ...value };
 }
 
 /** Read one stored value, or nothing when it is absent or no longer fits. */
 function read(key: string): Record<string, unknown> | null {
-  let text: string | null = null;
-  try {
-    text = window.localStorage.getItem(key);
-  } catch {
-    return null;
+  return fieldsOf(readJson(key));
+}
+
+/** Read every entry of a stored list that still fits, and drop the others. */
+function readList<T extends object>(key: string, readOne: (fields: Record<string, unknown>) => T | null): T[] {
+  const parsed = readJson(key);
+  if (!Array.isArray(parsed)) return [];
+  const found: T[] = [];
+  for (const one of parsed) {
+    const fields = fieldsOf(one);
+    const entry = fields === null ? null : readOne(fields);
+    if (entry !== null) found.push(entry);
   }
-  if (text === null) return null;
-  try {
-    const parsed: unknown = JSON.parse(text);
-    if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
-    return { ...parsed };
-  } catch {
-    return null;
-  }
+  return found;
 }
 
 /** Write one value, and carry on when the browser refuses. */
@@ -94,7 +113,7 @@ function count(fields: Record<string, unknown>, key: string): number | null {
 
 /** The account on this device. */
 export function getAccount(): StoredAccount | null {
-  const fields = read(STORAGE.account);
+  const fields = read(STORAGE_KEYS.account);
   if (fields === null) return null;
   const keyId = text(fields, 'keyId');
   const contractId = text(fields, 'contractId');
@@ -108,13 +127,13 @@ export function getAccount(): StoredAccount | null {
 }
 
 export function setAccount(account: StoredAccount): void {
-  write(STORAGE.account, account);
+  write(STORAGE_KEYS.account, account);
 }
 
 /** Forget the account on this device. The chain still holds the funds. */
 export function clearAccount(): void {
   try {
-    window.localStorage.removeItem(STORAGE.account);
+    window.localStorage.removeItem(STORAGE_KEYS.account);
   } catch {
     // Nothing to do. The screen reports what it can still read.
   }
@@ -122,7 +141,7 @@ export function clearAccount(): void {
 
 /** The last ledger that this device saw. */
 export function getLedger(): StoredLedger | null {
-  const fields = read(STORAGE.ledger);
+  const fields = read(STORAGE_KEYS.ledger);
   if (fields === null) return null;
   const sequence = count(fields, 'sequence');
   const seenAtMs = count(fields, 'seenAtMs');
@@ -131,7 +150,12 @@ export function getLedger(): StoredLedger | null {
 }
 
 export function setLedger(ledger: StoredLedger): void {
-  write(STORAGE.ledger, ledger);
+  write(STORAGE_KEYS.ledger, ledger);
+}
+
+/** The seconds since this device saw a ledger, by the device clock. */
+export function ledgerAgeSeconds(ledger: StoredLedger): number {
+  return (Date.now() - ledger.seenAtMs) / 1000;
 }
 
 /**
@@ -141,34 +165,37 @@ export function setLedger(ledger: StoredLedger): void {
  * needs the account code at that moment.
  */
 export function getChain(): StoredChain | null {
-  const fields = read(STORAGE.chain);
+  const fields = read(STORAGE_KEYS.chain);
   if (fields === null) return null;
   const network = text(fields, 'network');
-  const contractId = text(fields, 'contractId');
-  const tokenId = text(fields, 'tokenId');
   const rpcUrl = text(fields, 'rpcUrl');
   const walletWasmHash = text(fields, 'walletWasmHash');
+  const agrees = fields['agrees'];
   if (
     network === null ||
-    contractId === null ||
-    tokenId === null ||
     rpcUrl === null ||
-    walletWasmHash === null
+    walletWasmHash === null ||
+    typeof agrees !== 'boolean'
   ) {
     return null;
   }
-  return { network, contractId, tokenId, rpcUrl, walletWasmHash };
+  return { network, rpcUrl, walletWasmHash, agrees };
 }
 
 export function setChain(chain: StoredChain): void {
-  write(STORAGE.chain, chain);
+  write(STORAGE_KEYS.chain, chain);
 }
 
 /** One voucher that this device minted. */
 export interface StoredVoucher {
   /** The identifier that the payer and the merchant share. */
   readonly voucherId: string;
-  readonly amountStroops: string;
+  /** The amount in the smallest unit of the asset that `contractId` moves. */
+  readonly amount: string;
+  /** The voucher contract that the entry authorizes, and that a void submits to. */
+  readonly contractId: string;
+  /** The asset that the contract moves, as the screen shows it. */
+  readonly assetCode: string;
   /** The ledger after which the contract refuses it. */
   readonly expireAt: number;
   readonly mintedAtMs: number;
@@ -181,18 +208,21 @@ export interface StoredVoucher {
 }
 
 /** Read one stored voucher, or nothing when it no longer fits. */
-function readVoucher(value: unknown): StoredVoucher | null {
-  if (value === null || typeof value !== 'object' || Array.isArray(value)) return null;
-  const fields: Record<string, unknown> = { ...value };
+function readVoucher(fields: Record<string, unknown>): StoredVoucher | null {
   const voucherId = text(fields, 'voucherId');
-  const amountStroops = text(fields, 'amountStroops');
+  const amount = text(fields, 'amount');
+  const contractId = text(fields, 'contractId');
+  const assetCode = text(fields, 'assetCode');
   const payloadBase64 = text(fields, 'payloadBase64');
   const expireAt = count(fields, 'expireAt');
   const mintedAtMs = count(fields, 'mintedAtMs');
   const state = fields['state'];
   if (
     voucherId === null ||
-    amountStroops === null ||
+    amount === null ||
+    !isUnits(amount) ||
+    contractId === null ||
+    assetCode === null ||
     payloadBase64 === null ||
     expireAt === null ||
     mintedAtMs === null
@@ -201,7 +231,9 @@ function readVoucher(value: unknown): StoredVoucher | null {
   }
   return {
     voucherId,
-    amountStroops,
+    amount,
+    contractId,
+    assetCode,
     expireAt,
     mintedAtMs,
     payloadBase64,
@@ -218,35 +250,65 @@ function readVoucher(value: unknown): StoredVoucher | null {
  * that nobody can spend until it expires.
  */
 export function getVouchers(): StoredVoucher[] {
-  let text_: string | null = null;
-  try {
-    text_ = window.localStorage.getItem(STORAGE.vouchers);
-  } catch {
-    return [];
-  }
-  if (text_ === null) return [];
-  try {
-    const parsed: unknown = JSON.parse(text_);
-    if (!Array.isArray(parsed)) return [];
-    const found: StoredVoucher[] = [];
-    for (const one of parsed) {
-      const voucher = readVoucher(one);
-      if (voucher !== null) found.push(voucher);
-    }
-    return found;
-  } catch {
-    return [];
-  }
+  return readList(STORAGE_KEYS.vouchers, readVoucher);
 }
 
 export function setVouchers(vouchers: readonly StoredVoucher[]): void {
-  write(STORAGE.vouchers, vouchers);
+  write(STORAGE_KEYS.vouchers, vouchers);
+}
+
+/**
+ * What one account held of one asset, and when the service reported it.
+ *
+ * A payer with no network sees this value, so it carries the time of the read.
+ * A number without that time looks like a fresh one.
+ */
+export interface StoredBalance {
+  readonly address: string;
+  readonly assetCode: string;
+  /** The amount in the asset's smallest unit, or `null` when the account held none. */
+  readonly amount: string | null;
+  readonly readAtMs: number;
+}
+
+/** Read one stored balance, or nothing when it no longer fits. */
+function readBalance(fields: Record<string, unknown>): StoredBalance | null {
+  const address = text(fields, 'address');
+  const assetCode = text(fields, 'assetCode');
+  const readAtMs = count(fields, 'readAtMs');
+  const amount = fields['amount'];
+  const units = typeof amount === 'string' && isUnits(amount) ? amount : null;
+  if (address === null || assetCode === null || readAtMs === null) return null;
+  if (amount !== null && units === null) return null;
+  return { address, assetCode, amount: units, readAtMs };
+}
+
+/**
+ * The last balance that the service reported for one account and one asset.
+ *
+ * The read names the account. A balance of another account that this device
+ * held earlier therefore never answers for this one.
+ */
+export function getBalance(address: string, assetCode: string): StoredBalance | null {
+  return (
+    readList(STORAGE_KEYS.balances, readBalance).find(
+      (one) => one.address === address && one.assetCode === assetCode,
+    ) ?? null
+  );
+}
+
+/** Keep one balance in place of the earlier one for the same account and asset. */
+export function setBalance(balance: StoredBalance): void {
+  const others = readList(STORAGE_KEYS.balances, readBalance).filter(
+    (one) => one.address !== balance.address || one.assetCode !== balance.assetCode,
+  );
+  write(STORAGE_KEYS.balances, [balance, ...others]);
 }
 
 /** The account that a merchant sends funds to. */
 export function getMerchantAddress(): string {
   try {
-    return window.localStorage.getItem(STORAGE.merchant) ?? '';
+    return window.localStorage.getItem(STORAGE_KEYS.merchant) ?? '';
   } catch {
     return '';
   }
@@ -254,7 +316,7 @@ export function getMerchantAddress(): string {
 
 export function setMerchantAddress(address: string): void {
   try {
-    window.localStorage.setItem(STORAGE.merchant, address);
+    window.localStorage.setItem(STORAGE_KEYS.merchant, address);
   } catch {
     // A merchant retypes the address on the next visit, and nothing else breaks.
   }

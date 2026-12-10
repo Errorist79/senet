@@ -40,16 +40,22 @@ import { existsSync, writeFileSync } from 'node:fs';
 import { Keypair, Networks } from '@stellar/stellar-sdk';
 import {
   LIFETIMES,
+  UNITS_PER_WHOLE,
+  XLM_CODE,
+  configForAsset,
   ed25519Signer,
   encodeVoucher,
+  formatAmount,
+  parseAmount,
   parseUri,
   randomNonce,
   randomVoucherId,
   requestNetwork,
   signVoucher,
-} from '@senet/core';
+} from 'senet-voucher';
 import { launch } from 'puppeteer-core';
 import qrcode from 'qrcode-generator';
+import { voucherConfigs } from './service-config.mjs';
 
 const CASES = ['merchant', 'release', 'request', 'no-network', 'public-network', 'voucher', 'pay'];
 /** The cases that spend testnet funds, which run only when a person names them. */
@@ -93,8 +99,6 @@ const SURROUND = 90;
 
 /** The amount that each request asks for, in XLM. */
 const REQUEST_AMOUNT = '1';
-/** Stroops in one XLM. */
-const STROOPS_PER_XLM = 10_000_000n;
 /** Where the application links a transaction. */
 const EXPLORER_TRANSACTION = 'https://stellar.expert/explorer/testnet/tx/';
 
@@ -382,6 +386,7 @@ async function releaseCase() {
 async function signedRequest(chain) {
   const reply = await service('/payee-request', {
     destination: Keypair.random().publicKey(),
+    assetCode: XLM_CODE,
     amount: REQUEST_AMOUNT,
   });
   const asked = requestNetwork(parseUri(reply.uri));
@@ -411,7 +416,7 @@ async function requestCase(chain) {
   );
   expect(box?.title === `${domain} signed this request`, `the payee screen did not judge the request signed`);
   expect(
-    box?.buttons.includes(`Pay ${REQUEST_AMOUNT} XLM`) === true,
+    box?.buttons.includes(`Pay ${formatAmount(parseAmount(REQUEST_AMOUNT))} ${XLM_CODE}`) === true,
     'the payee screen offered no payment for a signed request',
   );
 }
@@ -441,14 +446,14 @@ function publicNetwork(uri) {
 }
 
 async function voucherCase(chain) {
-  const config = { network: chain.network, contractId: chain.contractId, tokenId: chain.tokenId };
+  const config = configForAsset(voucherConfigs(chain), XLM_CODE);
   const payer = Keypair.random();
   const { sequence } = await service('/ledger');
   const entry = await signVoucher(
     config,
     {
       payer: payer.publicKey(),
-      amount: STROOPS_PER_XLM,
+      amount: UNITS_PER_WHOLE,
       voucherId: randomVoucherId(),
       expireAt: sequence + LIFETIMES['15m'],
     },
@@ -559,7 +564,7 @@ async function transactionStatus(rpcUrl, hash) {
 }
 
 async function payCase(chain) {
-  const wanted = (BigInt(REQUEST_AMOUNT) * STROOPS_PER_XLM).toString();
+  const wanted = parseAmount(REQUEST_AMOUNT).toString();
   // The payee's phone makes the request and draws it. It needs no camera.
   const payeeBrowser = await launch({ executablePath: CHROME, args: ['--no-sandbox'] });
   let grid;
@@ -608,9 +613,9 @@ async function payCase(chain) {
   // The screen is a claim. The network is the fact.
   const status = await transactionStatus(chain.rpcUrl, hash);
   expect(status === 'SUCCESS', `the network reports ${status} for ${hash}`);
-  const balance = await service(`/balance?address=${encodeURIComponent(payee)}`);
-  expect(balance.balanceStroops === wanted, `the payee holds ${balance.balanceStroops}, not ${wanted}`);
-  console.log(`  the network reports ${status} for ${hash}, and the payee holds ${balance.balanceStroops} stroops`);
+  const balance = await service(`/balance?address=${encodeURIComponent(payee)}&asset=${XLM_CODE}`);
+  expect(balance.amount === wanted, `the payee holds ${balance.amount}, not ${wanted}`);
+  console.log(`  the network reports ${status} for ${hash}, and the payee holds ${balance.amount} stroops`);
 }
 
 async function main() {

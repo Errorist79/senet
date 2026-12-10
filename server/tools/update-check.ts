@@ -31,6 +31,7 @@ import { dirname, join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { launch } from 'puppeteer-core';
+import { required } from './check-run.js';
 import { serveBuiltApplication } from './serve-build.js';
 
 /** How long the check waits for a browser to do one thing. */
@@ -58,15 +59,6 @@ function writeRelease(dir: string, commit: string): void {
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const DIST = resolve(HERE, '..', '..', '..', 'app', 'dist');
-
-/** Read a variable that the check cannot run without. */
-function required(name: string): string {
-  const value = process.env[name];
-  if (value === undefined || value === '') {
-    throw new Error(`${name} is not set, and the check needs it`);
-  }
-  return value;
-}
 
 /**
  * Copy the build, and make it a different build.

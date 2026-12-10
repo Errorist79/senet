@@ -81,6 +81,12 @@ test('a summary keeps a boolean, a number and a string', () => {
   });
 });
 
+test('the reader keeps the asset that a set names', () => {
+  const dir = tree();
+  writeManifest(dir, { ...manifest([goodRow()]), assetCode: 'USDC' });
+  assert.equal(readManifest(dir).assetCode, 'USDC');
+});
+
 test('writing a manifest checks every row', () => {
   const dir = tree();
   assert.throws(

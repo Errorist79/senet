@@ -9,7 +9,7 @@ import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
-import { VOUCHER_ERROR_NAMES } from '@senet/core';
+import { VOUCHER_ERROR_NAMES, assertSdkVersion } from 'senet-voucher';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const SOURCE = join(HERE, 'src');
@@ -36,7 +36,7 @@ const ZXING_WASM_BASE64 = readFileSync(DECODER_WASM).toString('base64');
 rmSync(DIST, { recursive: true, force: true });
 mkdirSync(DIST, { recursive: true });
 
-await build({
+const bundled = await build({
   entryPoints: [join(SOURCE, 'main.ts')],
   outfile: join(DIST, 'app.js'),
   bundle: true,
@@ -44,9 +44,30 @@ await build({
   target: TARGETS,
   minify: true,
   sourcemap: true,
+  metafile: true,
   define: { ZXING_WASM_BASE64: JSON.stringify(ZXING_WASM_BASE64) },
   logLevel: 'info',
 });
+
+// Every copy of the Stellar SDK inside the bundle must pass the version guard.
+//
+// The phone runs the copy that the bundle carries, and not the one that the
+// lock file names. A dependency can carry a copy of its own, and that copy
+// decodes with its own XDR definitions. A copy that cannot read a protocol 30
+// ledger header fails on a phone, after a release, and nowhere before it.
+// Metafile paths are relative to the working directory, and so is the read.
+const SDK_FOLDER = 'node_modules/@stellar/stellar-sdk';
+const sdkCopies = new Set();
+for (const input of Object.keys(bundled.metafile.inputs)) {
+  const at = input.lastIndexOf(`${SDK_FOLDER}/`);
+  if (at !== -1) sdkCopies.add(input.slice(0, at + SDK_FOLDER.length));
+}
+if (sdkCopies.size === 0) {
+  throw new Error('the bundle carries no Stellar SDK, so the version guard judged nothing');
+}
+for (const copy of sdkCopies) {
+  assertSdkVersion(JSON.parse(readFileSync(join(copy, 'package.json'), 'utf8')).version);
+}
 
 // The decoder must survive into the artifact. Without it the scanner loads
 // nothing, and the failure appears only when a merchant points a camera.
@@ -98,11 +119,14 @@ const SHOWN_BY_THE_SCREENS = [
   'VoucherFormatError',
   'PayloadVersionError',
   'NetworkMismatchError',
+  'UnknownContractError',
   'CredentialTypeError',
   'DeadlineMismatchError',
   'RemainingLifeError',
   'ExpiryWindowError',
   'AmountWindowError',
+  'AmountFormatError',
+  'StaleLedgerError',
 ];
 
 // A bundler renames a class. These names are what a person reads as the reason

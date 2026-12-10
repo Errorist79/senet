@@ -1,4 +1,4 @@
-import { addRedemption, findRedemption, readFromChain } from '../redemptions.js';
+import { addRedemption, findRedemption, readFromChain, redemptionStore } from '../redemptions.js';
 import type { RedemptionMessage } from '../events.js';
 import type { RouteContext } from './router.js';
 import { badRequest, requireParameter, requireString } from './transport.js';
@@ -58,7 +58,7 @@ export async function acceptRedemptionRoute(
     throw badRequest('MISSING_FIELD', 'ledger names the ledger that holds the event');
   }
 
-  const fromChain = await readFromChain(context.server, context.config.voucher.contractId, {
+  const fromChain = await readFromChain(context.server, context.config.vouchers, {
     eventId,
     ledger,
   });
@@ -69,7 +69,7 @@ export async function acceptRedemptionRoute(
     );
   }
 
-  const { added } = addRedemption(context.config.redemptionStorePath, fromChain);
+  const { added } = addRedemption(redemptionStore(context.config), fromChain);
   return { stored: true, repeat: !added, redemption: fromChain };
 }
 
@@ -79,6 +79,6 @@ export function feedRoute(context: RouteContext, url: URL): FeedReply {
   const txHash = requireParameter(url, 'txHash');
   return {
     voucherId,
-    redemption: findRedemption(context.config.redemptionStorePath, voucherId, txHash),
+    redemption: findRedemption(redemptionStore(context.config), voucherId, txHash),
   };
 }

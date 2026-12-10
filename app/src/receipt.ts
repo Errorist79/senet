@@ -1,4 +1,5 @@
-import { detail, make, short, xlm } from './dom.js';
+import { XLM_CODE } from 'senet-voucher';
+import { assetAmount, detail, make, short } from './dom.js';
 import type { RedeemReply } from './api.js';
 
 /**
@@ -37,7 +38,8 @@ export function transactionDetail(hash: string): HTMLElement {
 export function redeemDetails(reply: RedeemReply): readonly HTMLElement[] {
   const rows: HTMLElement[] = [
     detail('Outcome', reply.outcome),
-    detail('Amount', xlm(reply.amountStroops)),
+    detail('Amount', assetAmount(reply.amount, reply.assetCode)),
+    detail('Contract', short(reply.contractId), reply.contractId),
     detail('Voucher', reply.voucherId),
     detail('Payer', short(reply.payer), reply.payer),
     detail('Recipient', short(reply.recipient), reply.recipient),
@@ -45,7 +47,8 @@ export function redeemDetails(reply: RedeemReply): readonly HTMLElement[] {
   if (reply.hash !== null) rows.push(transactionDetail(reply.hash));
   if (reply.ledger !== null) rows.push(detail('Ledger', String(reply.ledger)));
   if (reply.feeChargedStroops !== null) {
-    rows.push(detail('Fee charged', xlm(reply.feeChargedStroops)));
+    // The network charges every fee in XLM, whichever asset the voucher moves.
+    rows.push(detail('Fee charged', assetAmount(reply.feeChargedStroops, XLM_CODE)));
   }
   return rows;
 }

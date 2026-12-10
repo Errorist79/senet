@@ -1,0 +1,11 @@
+{
+  "producedBy": "scripts/run-sow-evidence.mjs",
+  "producedAt": "2026-12-10T16:31:48.655Z",
+  "scope": "vouchers-only",
+  "complete": true,
+  "archives": {
+    "transactions": ".",
+    "confirmations": "../xlm-confirmations"
+  },
+  "humanEvidence": "Phone actions, merchant screen, phone void, and video require separate capture."
+}

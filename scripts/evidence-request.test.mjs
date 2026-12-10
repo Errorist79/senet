@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Keypair, Networks } from '@stellar/stellar-sdk';
-import { buildPayUri, signUri } from '@senet/core';
+import { buildPayUri, formatAmount, signUri } from 'senet-voucher';
 import {
   EVIDENCE_DIR,
   compareRequestToChain,
@@ -19,8 +19,7 @@ const DOMAIN = 'senet.hoodrun.io';
 
 /** The archived amount, as the decimal text that a request carries. */
 function paidAmount() {
-  const stroops = BigInt(payment.amountStroops);
-  return `${stroops / 10_000_000n}.${(stroops % 10_000_000n).toString().padStart(7, '0')}`;
+  return formatAmount(BigInt(payment.amount));
 }
 
 /** A signed request in the shape that the producer archives. */
@@ -60,11 +59,10 @@ test('a request that the payment answers raises nothing', () => {
 });
 
 test('a request for another amount does not match its payment', () => {
-  const more = (BigInt(payment.amountStroops) + 1n).toString().padStart(8, '0');
-  const amount = `${more.slice(0, -7)}.${more.slice(-7)}`;
+  const amount = formatAmount(BigInt(payment.amount) + 1n);
   const found = compare(unsignedRequest({ amount }));
   assert.equal(found.problems.length, 1);
-  assert.match(found.problems[0] ?? '', /stroops and the payment carried/);
+  assert.match(found.problems[0] ?? '', /units and the payment carried/);
 });
 
 test('a request for another destination does not match its payment', () => {

@@ -1,0 +1,66 @@
+{
+  "network": "Test SDF Network ; September 2015",
+  "contractId": "CA4DG62YVXYBUMBVGX4D3VTDHLEIPXWA4TLWYKLOVWGTBGO53NPEMLXE",
+  "assetCode": "USDC",
+  "producedAt": "2026-12-10T16:31:47.203Z",
+  "producedBy": "scripts/run-confirmation.mjs",
+  "producedArgs": [
+    "--asset",
+    "USDC"
+  ],
+  "sourceEvidence": "../usdc",
+  "scope": "transaction-confirmations",
+  "complete": true,
+  "missing": [],
+  "rows": [
+    {
+      "name": "confirm-usdc-1a-success",
+      "hash": "46dd0491636e2b621d45e94651797845103bbd037ce51a142a74676752c2d0db",
+      "producer": "script",
+      "delivery": {
+        "receivedAt": "2026-12-10T16:31:47.676Z",
+        "method": "POST",
+        "path": "/redemption",
+        "headers": {
+          "host": "127.0.0.1:8894",
+          "connection": "keep-alive",
+          "content-type": "application/json",
+          "accept": "*/*",
+          "accept-language": "*",
+          "sec-fetch-mode": "cors",
+          "user-agent": "node",
+          "accept-encoding": "gzip, deflate",
+          "content-length": "486"
+        },
+        "bodySha256": "681627fcc2f6ccf4d79a287dbc3d822a55d57572dda6a0f7f7386c6edd7345d7",
+        "body": "{\"voucher_id\":\"3219865917596654206\",\"payer\":\"GC63MDVCZIYZJ4XG4X7LI7O5H6EZ3KD2LX2NK2DL4D4AKCWLTUNEJCHP\",\"recipient\":\"GA5TP2EJO2KNX4IU3ETPZP7QCAGRFS62DNDYKV7IUNWJNCKQ5G4HHZVI\",\"amount\":\"5000000\",\"contract_id\":\"CA4DG62YVXYBUMBVGX4D3VTDHLEIPXWA4TLWYKLOVWGTBGO53NPEMLXE\",\"asset_code\":\"USDC\",\"expire_at\":6179506,\"tx_hash\":\"46dd0491636e2b621d45e94651797845103bbd037ce51a142a74676752c2d0db\",\"ledger\":6179327,\"ledger_closed_at\":\"2026-12-10T16:31:26Z\",\"event_id\":\"0026540007376326656-0000000002\"}"
+      },
+      "note": "The receiver captured a webhook for usdc-1a-success. The archive checks its content against the transaction, without proof of sender identity."
+    },
+    {
+      "name": "confirm-usdc-8-void-success",
+      "hash": "ca4b4e8fbcc8f7f0f66c4a0c3942866de69a2202865315c543995e56d5dbb127",
+      "producer": "script",
+      "delivery": {
+        "receivedAt": "2026-12-10T16:31:47.683Z",
+        "method": "POST",
+        "path": "/redemption",
+        "headers": {
+          "host": "127.0.0.1:8894",
+          "connection": "keep-alive",
+          "content-type": "application/json",
+          "accept": "*/*",
+          "accept-language": "*",
+          "sec-fetch-mode": "cors",
+          "user-agent": "node",
+          "accept-encoding": "gzip, deflate",
+          "content-length": "486"
+        },
+        "bodySha256": "0dd6b1c92286d4f79d312ce8bf573ebe544a3631e19203d2c753b0378db6d55d",
+        "body": "{\"voucher_id\":\"2142911399103444716\",\"payer\":\"GC63MDVCZIYZJ4XG4X7LI7O5H6EZ3KD2LX2NK2DL4D4AKCWLTUNEJCHP\",\"recipient\":\"GC63MDVCZIYZJ4XG4X7LI7O5H6EZ3KD2LX2NK2DL4D4AKCWLTUNEJCHP\",\"amount\":\"5000000\",\"contract_id\":\"CA4DG62YVXYBUMBVGX4D3VTDHLEIPXWA4TLWYKLOVWGTBGO53NPEMLXE\",\"asset_code\":\"USDC\",\"expire_at\":6179509,\"tx_hash\":\"ca4b4e8fbcc8f7f0f66c4a0c3942866de69a2202865315c543995e56d5dbb127\",\"ledger\":6179330,\"ledger_closed_at\":\"2026-12-10T16:31:41Z\",\"event_id\":\"0026540020261216256-0000000002\"}"
+      },
+      "note": "The receiver captured a webhook for usdc-8-void-success. The archive checks its content against the transaction, without proof of sender identity."
+    }
+  ],
+  "problems": []
+}

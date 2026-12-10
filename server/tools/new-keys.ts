@@ -61,14 +61,20 @@ async function main(): Promise<void> {
   console.log(`FEEPAYER_CHANNELS=${channels.map((key) => key.secret()).join(',')}`);
   console.log(`PAYER_SECRET=${payer.secret()}`);
   console.log(`SUBMITTER_SECRET=${submitter.secret()}`);
-  // A merchant receives funds and it signs nothing, so the file keeps its
-  // address. A secret for an account that never signs is a liability with no
-  // purpose. The payer's address is absent for a related reason, because it
-  // derives from the secret, and a copy can disagree with its own source.
+  // A merchant signs no payment. It signs one thing: the trustline that lets
+  // its account receive USDC, which only the account holder can add. The file
+  // therefore keeps each merchant secret. It keeps each merchant address as
+  // well, because the checks that only receive funds name a merchant by its
+  // address. This run prints both from one key, so they agree here. The
+  // payer's address is absent, because every tool derives it from the secret.
+  console.log(`MERCHANT_SECRET=${merchant.secret()}`);
   console.log(`MERCHANT_ADDRESS=${merchant.publicKey()}`);
+  console.log(`SECOND_MERCHANT_SECRET=${secondMerchant.secret()}`);
   console.log(`SECOND_MERCHANT_ADDRESS=${secondMerchant.publicKey()}`);
   console.log(`SEP7_SIGNING_SECRET=${Keypair.random().secret()}`);
-  console.log('CONTRACT_ID=');
+  // An empty value selects the testnet contract that the library names.
+  console.log('XLM_CONTRACT_ID=');
+  console.log('USDC_CONTRACT_ID=');
   console.log(`RPC_URL=${TESTNET_RPC_URL}`);
   console.log(`HORIZON_URL=${TESTNET_HORIZON_URL}`);
   console.error('Publish the SEP-7 public key at your HTTPS origin before you use signed payment requests.');

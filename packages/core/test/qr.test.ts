@@ -199,7 +199,7 @@ test('a real payload survives the whole path, from encode to decode', async () =
   const scanned = await throughTheCamera(payload);
   assert.deepEqual(scanned.bytes, payload);
   assert.equal(
-    decodeVoucher(config, scanned.bytes).entry.toXDR('base64'),
+    decodeVoucher([config], scanned.bytes).entry.toXDR('base64'),
     entry.toXDR('base64'),
   );
 });
@@ -212,7 +212,7 @@ test('a payload of the passkey size survives the whole path', async () => {
   assert.equal(scanned.version, VOUCHER_QR_VERSION);
   assert.deepEqual(scanned.bytes, payload);
   assert.equal(
-    decodeVoucher(config, scanned.bytes).entry.toXDR('base64'),
+    decodeVoucher([config], scanned.bytes).entry.toXDR('base64'),
     entry.toXDR('base64'),
   );
 });

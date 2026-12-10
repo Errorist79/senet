@@ -61,7 +61,7 @@ function refuses(bytes: Uint8Array, what: string): string {
   let outcome: 'read' | 'threw' = 'threw';
   let caught: unknown = null;
   try {
-    decodeVoucher(config, bytes);
+    decodeVoucher([config], bytes);
     outcome = 'read';
   } catch (error) {
     caught = error;
@@ -212,7 +212,7 @@ test('the reader refuses or reads whole a voucher with mutated bytes', { timeout
     let outcome: 'read' | 'threw' = 'threw';
     let caught: unknown = null;
     try {
-      decodeVoucher(config, bytes);
+      decodeVoucher([config], bytes);
       outcome = 'read';
     } catch (error) {
       caught = error;

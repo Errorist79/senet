@@ -7,9 +7,10 @@
 // happened while the listener was not running. Those two pull against each
 // other: a cursor stored too early repeats, and a cursor stored too late skips.
 //
-// The proof drives real events that this contract already emitted, so it costs
-// no fee and it runs the same way twice. It needs the events to be inside the
-// window that the RPC keeps.
+// The proof drives real events that the voucher contracts already emitted, so
+// it costs no fee and it runs the same way twice. It needs the events to be
+// inside the window that the RPC keeps. The listener reads every accepted
+// contract in one filter, so the proof counts the events of all of them.
 //
 // The stop is a receiver that refuses. That is the honest shape of a listener
 // that goes down mid-batch, and it leaves the cursor where a crash would.
@@ -21,7 +22,7 @@
 import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { OUT_DIR, ROOT, loadEnv, requireEnv } from './evidence-set.mjs';
+import { OUT_DIR, ROOT, acceptedConfigs, loadEnv } from './evidence-set.mjs';
 
 /** Where the proof keeps its captures and its cursor. */
 const PROOF_DIR = path.join(OUT_DIR, 'restart-proof');
@@ -111,7 +112,7 @@ function expect(condition, message) {
 }
 
 loadEnv();
-const contractId = requireEnv('CONTRACT_ID');
+const contractIds = acceptedConfigs().map((config) => config.contractId);
 process.env['WEBHOOK_URL'] = `http://127.0.0.1:${PORT}/redemption`;
 process.env['LISTENER_STATE_FILE'] = STATE_FILE;
 
@@ -127,7 +128,7 @@ const health = await (await fetch(rpcUrl, {
 const from = Math.max(health.result.oldestLedger, health.result.latestLedger - HISTORY_LEDGERS);
 process.env['LISTENER_START_LEDGER'] = String(from);
 
-console.log(`contract ${contractId}`);
+console.log(`contracts ${contractIds.join(', ')}`);
 console.log(`reading from ledger ${from} to ${health.result.latestLedger}`);
 console.log(`captures in ${CAPTURE_DIR}\n`);
 
@@ -143,13 +144,13 @@ const available = await (await fetch(rpcUrl, {
     method: 'getEvents',
     params: {
       startLedger: from,
-      filters: [{ type: 'contract', contractIds: [contractId] }],
+      filters: [{ type: 'contract', contractIds }],
       pagination: { limit: 200 },
     },
   }),
 })).json();
 const inWindow = available.result?.events?.length ?? 0;
-console.log(`the window holds ${inWindow} events of this contract`);
+console.log(`the window holds ${inWindow} events of these contracts`);
 if (inWindow < 2) {
   console.log('\nThe proof needs at least two redemptions inside one scan of the window.');
   console.log('Redeem two vouchers, then run this again.');

@@ -12,6 +12,11 @@ ORG_NAME="Senet"
 ORG_DESCRIPTION="Payer-presented QR payments on Stellar testnet."
 ORG_URL="https://senet.hoodrun.io"
 
+# Two instances of one voucher contract Wasm. Each one moves one asset.
 [[CONTRACTS]]
-name="Senet voucher"
+name="Senet voucher for XLM"
 contract="CADGZVNCAFRHJ44P33RODTVXGXCX5EMVCYFHYFMGWNFYVILC556XGWBY"
+
+[[CONTRACTS]]
+name="Senet voucher for USDC"
+contract="CA4DG62YVXYBUMBVGX4D3VTDHLEIPXWA4TLWYKLOVWGTBGO53NPEMLXE"

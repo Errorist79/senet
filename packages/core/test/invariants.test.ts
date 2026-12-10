@@ -119,6 +119,6 @@ test('the pinned SDK version passes the guard', () => {
 
 test('a wrong SDK version raises SdkVersionError', () => {
   assert.throws(() => assertSdkVersion('17.0.1'), SdkVersionError);
-  assert.throws(() => assertSdkVersion('16.2.9'), SdkVersionError);
+  assert.throws(() => assertSdkVersion('16.3.0'), SdkVersionError);
   assert.throws(() => assertSdkVersion('not a version'), SdkVersionError);
 });

@@ -1,0 +1,53 @@
+{
+  "ranAt": "2026-12-10T16:33:36.611Z",
+  "origin": "http://localhost:37397",
+  "originDomain": "senet.hoodrun.io",
+  "network": "Test SDF Network ; September 2015",
+  "assetCode": "USDC",
+  "assetIssuer": "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5",
+  "tokenId": "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA",
+  "requestUri": "web+stellar:pay?destination=GA5TP2EJO2KNX4IU3ETPZP7QCAGRFS62DNDYKV7IUNWJNCKQ5G4HHZVI&amount=0.5000000&asset_code=USDC&asset_issuer=GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5&network_passphrase=Test+SDF+Network+%3B+September+2015&origin_domain=senet.hoodrun.io&signature=HOnhkuuoUFKjYwNB8ALlA669bLmSCOKwFHNrL%2BRUVuPfvXyzqZ89lJMd10FwsJhndFhmmLK0DEkgA0vCgEV1Cg%3D%3D",
+  "payer": "CDBY75NLELUO5CFCUV3QK7ESVF37XCXG57BR2KADRXXZ3IRCIB7BA4FF",
+  "deployment": {
+    "outcome": "SUCCESS",
+    "stage": "apply",
+    "hash": "0f0ff09a39db57372c23dc445fa417f07b598b586001eeb5c0eb603ec51cf787",
+    "declaredFeeStroops": "8457565",
+    "feeChargedStroops": "7343447",
+    "refusal": null,
+    "reply": {
+      "hash": "0f0ff09a39db57372c23dc445fa417f07b598b586001eeb5c0eb603ec51cf787",
+      "ledger": 6179351,
+      "declaredFeeStroops": "8457565",
+      "feeChargedStroops": "7343447",
+      "contractErrorCode": null,
+      "errorOrigin": null,
+      "resultCode": "txSuccess",
+      "operationResultCode": "invokeHostFunctionSuccess",
+      "attempt": 1,
+      "elapsedMs": 4882,
+      "channel": "GDLAM6SH6XMOX3X5Z7H3Z2T4IQYEOVGYZM4K3ICBLLZSQPRYJSJCPQZ7",
+      "stage": "apply",
+      "outcome": "SUCCESS",
+      "detail": "",
+      "contractId": "CDBY75NLELUO5CFCUV3QK7ESVF37XCXG57BR2KADRXXZ3IRCIB7BA4FF"
+    }
+  },
+  "accountScreen": {
+    "title": "Your account",
+    "advice": "The passkey stays in this device. There is no seed phrase.",
+    "values": {
+      "Address": "CDBY75NLELUO5CFCUV3QK7ESVF37XCXG57BR2KADRXXZ3IRCIB7BA4FF",
+      "Created by": "0f0ff09a39db57372c23dc445fa417f07b598b586001eeb5c0eb603ec51cf787",
+      "XLM balance": "reading",
+      "USDC balance": "reading"
+    }
+  },
+  "fundingHash": "036c2809b5a332fa34994bc16d022e885d7c5bde44e2dbc669890a4e56e7d6cb",
+  "recipient": "GA5TP2EJO2KNX4IU3ETPZP7QCAGRFS62DNDYKV7IUNWJNCKQ5G4HHZVI",
+  "amount": "0.5",
+  "transactionHash": "e30fe8ddc5e0574c55be3242909c7546e0cda0f5bcd2d671c975682d7de5a6e9",
+  "declaredFeeStroops": "27689",
+  "feeChargedStroops": "12696",
+  "signedBy": "a virtual authenticator, which signs a smaller assertion than a phone"
+}

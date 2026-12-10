@@ -1,5 +1,8 @@
 import { readFileSync, renameSync, writeFileSync } from 'node:fs';
 import type { rpc } from '@stellar/stellar-sdk';
+import { XLM_CODE, configForAsset } from 'senet-voucher';
+import type { VoucherConfig } from 'senet-voucher';
+import type { ServerConfig } from './config.js';
 import { EVENT_PAGE_LIMIT } from './constants.js';
 import { readRedemption } from './events.js';
 import type { RedemptionMessage } from './events.js';
@@ -35,11 +38,37 @@ interface Stored {
   readonly redemptions: readonly RedemptionMessage[];
 }
 
+/** One store file, and the contract of the records in it that name none. */
+export interface RedemptionStore {
+  readonly path: string;
+  /**
+   * The contract of a stored record that names no contract and no asset.
+   *
+   * The service wrote such a record before it accepted a second asset. It then
+   * read the events of the XLM contract of its configuration, and of no other.
+   * Every such record is therefore an XLM redemption on that contract. The
+   * reader fills in the two fields rather than drop the record. A dropped
+   * record would turn a payment that the chain took into one that a merchant
+   * screen can never confirm.
+   */
+  readonly beforeSecondAsset: VoucherConfig;
+}
+
+/** The store of one service configuration. */
+export function redemptionStore(
+  config: Pick<ServerConfig, 'redemptionStorePath' | 'vouchers'>,
+): RedemptionStore {
+  return {
+    path: config.redemptionStorePath,
+    beforeSecondAsset: configForAsset(config.vouchers, XLM_CODE),
+  };
+}
+
 /** Read the store, or nothing when no file exists yet. */
-export function readStore(path: string): readonly RedemptionMessage[] {
+export function readStore(store: RedemptionStore): readonly RedemptionMessage[] {
   let raw: string;
   try {
-    raw = readFileSync(path, 'utf8');
+    raw = readFileSync(store.path, 'utf8');
   } catch {
     return [];
   }
@@ -51,7 +80,7 @@ export function readStore(path: string): readonly RedemptionMessage[] {
     if (!Array.isArray(held)) return [];
     const kept: RedemptionMessage[] = [];
     for (const one of held) {
-      const message = readStoredMessage(one);
+      const message = readStoredMessage(one, store.beforeSecondAsset);
       if (message !== null) kept.push(message);
     }
     return kept;
@@ -63,7 +92,10 @@ export function readStore(path: string): readonly RedemptionMessage[] {
 }
 
 /** One stored message, when the value on disk still fits the shape. */
-function readStoredMessage(value: unknown): RedemptionMessage | null {
+function readStoredMessage(
+  value: unknown,
+  beforeSecondAsset: VoucherConfig,
+): RedemptionMessage | null {
   if (value === null || typeof value !== 'object' || Array.isArray(value)) return null;
   const fields: Record<string, unknown> = { ...value };
   const text = (key: string): string | null => {
@@ -78,16 +110,27 @@ function readStoredMessage(value: unknown): RedemptionMessage | null {
   const payer = text('payer');
   const recipient = text('recipient');
   const amount = text('amount');
+  const contractId = text('contract_id');
+  const assetCode = text('asset_code');
   const txHash = text('tx_hash');
   const closedAt = text('ledger_closed_at');
   const eventId = text('event_id');
   const expireAt = count('expire_at');
   const ledger = count('ledger');
+  // A record with one of the two fields is not an old record. It is a record
+  // that does not fit, and the reader guesses nothing for it.
+  const asset =
+    contractId !== null && assetCode !== null
+      ? { contractId, assetCode }
+      : contractId === null && assetCode === null
+        ? { contractId: beforeSecondAsset.contractId, assetCode: beforeSecondAsset.assetCode }
+        : null;
   if (
     voucherId === null ||
     payer === null ||
     recipient === null ||
     amount === null ||
+    asset === null ||
     txHash === null ||
     closedAt === null ||
     eventId === null ||
@@ -101,6 +144,8 @@ function readStoredMessage(value: unknown): RedemptionMessage | null {
     payer,
     recipient,
     amount,
+    contract_id: asset.contractId,
+    asset_code: asset.assetCode,
     expire_at: expireAt,
     tx_hash: txHash,
     ledger,
@@ -118,35 +163,36 @@ function readStoredMessage(value: unknown): RedemptionMessage | null {
  * way as the first.
  */
 export function addRedemption(
-  path: string,
+  store: RedemptionStore,
   message: RedemptionMessage,
 ): { held: readonly RedemptionMessage[]; added: boolean } {
-  const held = readStore(path);
+  const held = readStore(store);
   if (held.some((one) => one.event_id === message.event_id)) {
     return { held, added: false };
   }
   const next: Stored = { redemptions: [...held, message] };
-  const temporary = `${path}.writing`;
+  const temporary = `${store.path}.writing`;
   writeFileSync(temporary, `${JSON.stringify(next)}\n`);
-  renameSync(temporary, path);
+  renameSync(temporary, store.path);
   return { held: next.redemptions, added: true };
 }
 
 /** Read the event for one voucher in the specified transaction. */
 export function findRedemption(
-  path: string,
+  store: RedemptionStore,
   voucherId: string,
   txHash: string,
 ): RedemptionMessage | null {
-  return readStore(path).find((one) => one.voucher_id === voucherId && one.tx_hash === txHash) ?? null;
+  return readStore(store).find((one) => one.voucher_id === voucherId && one.tx_hash === txHash) ?? null;
 }
 
 /**
  * Read one redemption from the chain, given a pointer to it.
  *
- * The lookup covers one ledger, because the pointer names it. The service
- * returns what the contract published, and a pointer that names no such event
- * returns nothing.
+ * The lookup covers one ledger, because the pointer names it. It reads the
+ * events of every accepted contract, because the pointer does not name the
+ * contract. The service returns what the contract published, and a pointer
+ * that names no such event returns nothing.
  *
  * This is what makes a confirmation true because the chain says so, rather
  * than true because a service that we trust said so. The difference is the
@@ -154,7 +200,7 @@ export function findRedemption(
  */
 export async function readFromChain(
   server: Pick<rpc.Server, 'getEvents'>,
-  contractId: string,
+  contracts: readonly VoucherConfig[],
   claim: RedemptionClaim,
 ): Promise<RedemptionMessage | null> {
   const page = await server.getEvents({
@@ -165,9 +211,9 @@ export async function readFromChain(
     // tries to deliver. Measured against this contract: a window ending at the
     // itself returns no events, and one ending at the next returns the event.
     endLedger: claim.ledger + 1,
-    filters: [{ type: 'contract', contractIds: [contractId] }],
+    filters: [{ type: 'contract', contractIds: contracts.map((one) => one.contractId) }],
     limit: EVENT_PAGE_LIMIT,
   });
   const found = page.events.find((one) => one.id === claim.eventId);
-  return found === undefined ? null : readRedemption(found);
+  return found === undefined ? null : readRedemption(contracts, found);
 }

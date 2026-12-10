@@ -3,20 +3,24 @@ import test from 'node:test';
 import { Address, Keypair, nativeToScVal, xdr } from '@stellar/stellar-sdk';
 import {
   AmountWindowError,
-  CONTRACT_MAX_AMOUNT_STROOPS,
   CredentialTypeError,
   DeadlineMismatchError,
-  TESTNET_CONFIG,
+  RecipientAddressError,
+  TESTNET_CONFIGS,
+  TESTNET_XLM_CONFIG,
+  UnknownContractError,
   VoucherFormatError,
   buildVoucherEntry,
   ed25519Signer,
   randomNonce,
   randomVoucherId,
+  readAcceptedVoucher,
   readVoucher,
   redeemArgs,
   signVoucher,
 } from '../src/index.js';
 import type { SignEntry, VoucherConfig } from '../src/index.js';
+import { MUXED_ACCOUNT, MUXED_CONTRACT } from './addresses.js';
 import { credentialsFor, readReferenceEntry } from './reference.js';
 
 const reference = readReferenceEntry();
@@ -53,6 +57,30 @@ test('redeem takes five arguments and the recipient is the last', () => {
   assert.equal(Address.fromScVal(args[4] ?? xdr.ScVal.scvVoid()).toString(), recipient);
 });
 
+test('redeem takes a contract as the recipient', () => {
+  const args = redeemArgs(voucher, config.contractId);
+  assert.equal(Address.fromScVal(args[4] ?? xdr.ScVal.scvVoid()).toString(), config.contractId);
+});
+
+test('redeem refuses a recipient that cannot hold a balance, and names its kind', () => {
+  const refused: readonly [string, string][] = [
+    [MUXED_CONTRACT, 'a muxed contract address'],
+    [MUXED_ACCOUNT, 'a muxed account address'],
+    ['GABC', 'a malformed address'],
+  ];
+  for (const [address, kind] of refused) {
+    assert.throws(
+      () => redeemArgs(voucher, address),
+      (error: unknown) => {
+        assert.ok(error instanceof RecipientAddressError);
+        assert.equal(error.address, address);
+        assert.equal(error.kind, kind);
+        return true;
+      },
+    );
+  }
+});
+
 test('the signed arguments leave the recipient out', () => {
   const entry = buildVoucherEntry(config, voucher, nonce);
   const call = entry.rootInvocation().function().contractFn();
@@ -71,8 +99,14 @@ test('the sub-invocation transfers from the payer to the contract', () => {
 
 test('a reader configured for another contract refuses the entry', () => {
   const entry = buildVoucherEntry(config, voucher, nonce);
-  const other: VoucherConfig = { ...config, contractId: TESTNET_CONFIG.tokenId };
+  const other: VoucherConfig = { ...config, contractId: TESTNET_XLM_CONFIG.tokenId };
   assert.throws(() => readVoucher(other, entry), VoucherFormatError);
+});
+
+test('a reader with a list refuses an entry for a contract that is not on it', () => {
+  const entry = buildVoucherEntry(config, voucher, nonce);
+  assert.throws(() => readAcceptedVoucher(TESTNET_CONFIGS, entry), UnknownContractError);
+  assert.equal(readAcceptedVoucher([config], entry).contractId, config.contractId);
 });
 
 test('the reader refuses an entry that authorizes another function', () => {
@@ -160,7 +194,7 @@ test('two draws differ', () => {
 });
 
 test('the builder refuses an amount that the contract would reject', () => {
-  const tooLarge = { ...voucher, amount: CONTRACT_MAX_AMOUNT_STROOPS + 1n };
+  const tooLarge = { ...voucher, amount: config.maxAmount + 1n };
   assert.throws(() => buildVoucherEntry(config, tooLarge, nonce), AmountWindowError);
   const zero = { ...voucher, amount: 0n };
   assert.throws(() => buildVoucherEntry(config, zero, nonce), AmountWindowError);

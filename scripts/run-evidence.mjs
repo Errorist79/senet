@@ -2,12 +2,17 @@
 //
 // A full run needs a fresh device redemption and a published SEP-7 key.
 // Use --vouchers-only for the contract path with fresh testnet keys.
+// Use --asset USDC for the USDC contract. That run produces the five core rows,
+// each with the prefix `usdc-`. It also takes an optional --device-hash of a
+// phone redemption on the USDC contract, with an optional --replay-output.
 // Each run writes a new directory and keeps previous archives intact.
 //
 // Run it with `node scripts/run-evidence.mjs`.
 //
-// The command needs four funded testnet accounts and the contract identifier,
-// which it reads from `.env`. `.env.example` names every value.
+// The command needs four funded testnet accounts, which it reads from `.env`.
+// `.env.example` names every value. A USDC run also needs a USDC trustline on
+// the payer and on each merchant, and USDC on the payer.
+// `scripts/usdc-setup.mjs` puts both in place.
 //
 // A refusal must land on chain, so that it becomes a public hash rather than a
 // console line. Simulation of a refused voucher fails, and a client that trusts
@@ -25,24 +30,36 @@ import fs from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import path from 'node:path';
 import { tmpdir } from 'node:os';
-import { Asset, Keypair, Networks, Operation, TransactionBuilder, rpc } from '@stellar/stellar-sdk';
+import { Asset, Keypair, Operation, TransactionBuilder, rpc } from '@stellar/stellar-sdk';
 import {
-  LIFETIMES, STELLAR_TOML_PATH, buildPayUri, ed25519Signer, nativeTokenId, parseUri,
+  LIFETIMES, STELLAR_TOML_PATH, buildPayUri, ed25519Signer, formatAmount, parseUri,
   randomNonce, randomVoucherId, readVoucher, redeemArgs, requestNetwork, signUri, signVoucher,
   TX_TIMEOUT_SECONDS, verifyUri,
-} from '@senet/core';
+} from 'senet-voucher';
 // The domain that this deployment serves under. A request names it as its
 // origin, and a wallet reads the signing key from that domain's file. The
 // value must be the one that the deployment declares, and never a second
 // copy.
-import { RP_ID } from '@senet/server';
+import { RP_ID, accountTrustline } from '@senet/server';
 import {
-  ENDPOINTS, HORIZON_URL, OUT_DIR, ROOT, RPC_URL, archiveRow, deriveRequestClaims, describeRedeem,
-  loadEnv, publishesTheKey, refusalReasons, requireEnv, writeManifest,
+  ENDPOINTS, HORIZON_URL, OUT_DIR, ROOT, RPC_URL, TRANSACTION_HASH, archiveRow, deriveRequestClaims,
+  describeRedeem, loadEnv, publishesTheKey, refusalReasons, requireEnv, voucherConfigFor, writeManifest,
 } from './evidence-set.mjs';
+import { ASSET_FLAG, DEFAULT_ASSET, ROW_PREFIX, deviceRowName, takeAsset } from './evidence-assets.mjs';
 
-/** The value of one voucher in stroops, which is 0.5 XLM. */
-const AMOUNT_STROOPS = 5_000_000n;
+/**
+ * The value of one voucher in the smallest unit of its asset. That is 0.5 XLM
+ * or 0.5 USDC, because both assets carry seven decimal places.
+ */
+const AMOUNT = 5_000_000n;
+/**
+ * How many times a run moves the voucher amount out of the payer account.
+ *
+ * The first redemption pays the merchant. The void pays the payer back, but
+ * the amount leaves the account before it returns. A run for a classic asset
+ * therefore needs this many amounts on the payer before it starts.
+ */
+const PAYER_TRANSFERS = 2n;
 /** The fee that a submitter bids above the resource fee, in stroops. */
 const FEE_MARGIN_STROOPS = 500_000n;
 /** The inclusion fee of a transaction that simulation prepares, in stroops. */
@@ -67,26 +84,47 @@ const REASON_SIGNATURE_EXPIRED = 'signature has expired';
 const LIFETIME_NAMES = Object.freeze(['5m', '15m', '1h', '12h']);
 
 /**
- * Every script row that a full run produces.
+ * The core rows, which every voucher contract must show on chain.
  *
- * The list exists so that a check can ask what the runner would produce, and
- * spend no transaction to find out. It follows the same lifetimes that the run
- * itself walks, so a new lifetime reaches both at once.
- *
- * `record` refuses a name that is not here, which is what keeps the list honest.
- * A declaration that nothing tests is documentation, and documentation drifts
- * from the code silently.
+ * They are a redemption that a second account submits, and a refused second
+ * submission. They are also a refused expired entry, a void, and a refused
+ * redemption after the void. A run for an asset other than XLM produces these
+ * and nothing else.
+ * The other rows prove the offline build, the lifetimes, a passkey and SEP-7.
+ * None of them depends on the token of the contract, and the XLM rows prove
+ * them already.
  */
-export const PRODUCED_ROWS = Object.freeze([
+const CORE_ROWS = Object.freeze([
   '1a-success',
   '1b-double-spend-failed',
   '1c-expired-host-signature-failed',
   '8-void-success',
   '8-after-void-failed',
+]);
+
+/**
+ * Every script row that a full XLM run produces.
+ *
+ * The list exists so that a check can ask what the runner would produce, and
+ * spend no transaction to find out. It follows the same lifetimes that the run
+ * itself walks, so a new lifetime reaches both at once.
+ *
+ * `record` refuses a name that is not in the list of its run, which is what
+ * keeps the list honest. A declaration that nothing tests is documentation,
+ * and documentation drifts from the code silently.
+ */
+export const PRODUCED_ROWS = Object.freeze([
+  ...CORE_ROWS,
   'task3-handbuilt',
   ...LIFETIME_NAMES.map((name) => `lifetime-${name}`),
   'sep7-payment',
 ]);
+
+/** The rows that one run produces, for its asset and its scope. */
+function producedRows(assetCode, vouchersOnly) {
+  if (assetCode !== DEFAULT_ASSET) return CORE_ROWS.map((name) => `${ROW_PREFIX[assetCode]}${name}`);
+  return PRODUCED_ROWS.filter((name) => name !== 'sep7-payment' || !vouchersOnly);
+}
 
 // Answer what this command produces, and spend nothing doing it. This stands
 // above every read of configuration, and above the check below that reads the
@@ -99,9 +137,8 @@ export const PRODUCED_ROWS = Object.freeze([
 // that read the table below would answer from a stale build. The archive
 // beside it comes from a commit, so the two would agree for the wrong reason.
 if (process.argv.includes('--list')) {
-  for (const name of PRODUCED_ROWS) {
-    if (name !== 'sep7-payment' || !process.argv.includes('--vouchers-only')) console.log(name);
-  }
+  const { assetCode } = takeAsset(process.argv.slice(2));
+  for (const name of producedRows(assetCode, process.argv.includes('--vouchers-only'))) console.log(name);
   process.exit(0);
 }
 
@@ -121,7 +158,12 @@ if (missing.length > 0 || extra.length > 0) {
 
 loadEnv();
 
-const args = process.argv.slice(2);
+const { assetCode, rest: args } = takeAsset(process.argv.slice(2));
+/**
+ * A run for an asset other than XLM produces the core rows. A device hash
+ * from a person adds the phone redemption and its replay.
+ */
+const coreOnly = assetCode !== DEFAULT_ASSET;
 let vouchersOnly = false;
 let deviceHash;
 let outputDirectory;
@@ -137,10 +179,20 @@ for (let index = 0; index < args.length; index += 1) {
     else outputDirectory = value;
   } else throw new Error(`unknown argument: ${argument}`);
 }
+if (coreOnly && vouchersOnly) {
+  throw new Error(`${ASSET_FLAG} ${assetCode} produces the core rows alone, so it takes no --vouchers-only`);
+}
+/** A full run adds a device redemption and a SEP-7 payment to the voucher rows. */
+const fullRun = !coreOnly && !vouchersOnly;
+/**
+ * A run with a device hash archives that phone redemption first. A full XLM
+ * run needs one. A run for another asset takes one when a person supplies it.
+ */
+const deviceRun = deviceHash !== undefined;
 if (vouchersOnly && deviceHash) throw new Error('--device-hash requires a full run');
-if (vouchersOnly && replayDirectory) throw new Error('--replay-output requires a full run');
+if (replayDirectory && !deviceRun) throw new Error('--replay-output requires --device-hash');
 if (replayDirectory && fs.existsSync(replayDirectory)) throw new Error('Choose a new replay output directory.');
-if (!vouchersOnly && !deviceHash) {
+if (fullRun && !deviceHash) {
   throw new Error('A full run needs --device-hash from a fresh phone redemption. Use --vouchers-only for the contract path.');
 }
 const evidenceDirectory = outputDirectory
@@ -151,12 +203,8 @@ if (fs.existsSync(evidenceDirectory)) {
 }
 
 const server = new rpc.Server(RPC_URL);
-const contractId = requireEnv('CONTRACT_ID');
-const config = {
-  network: Networks.TESTNET,
-  contractId,
-  tokenId: nativeTokenId(Networks.TESTNET),
-};
+const config = voucherConfigFor(assetCode);
+const produced = producedRows(assetCode, vouchersOnly);
 
 /** The payer, who signs every voucher. */
 const payer = Keypair.fromSecret(requireEnv('PAYER_SECRET'));
@@ -165,38 +213,76 @@ const submitter = Keypair.fromSecret(requireEnv('SUBMITTER_SECRET'));
 // Check the remaining configuration before the first submission.
 // A missing SEP-7 key must stop a full run before it spends transaction fees.
 // Later failures retain the archive of each confirmed row.
-requireEnv('MERCHANT_ADDRESS');
-if (!vouchersOnly) requireEnv('SEP7_SIGNING_SECRET');
-// A merchant receives an amount and signs nothing, so each merchant here is an
-// address and not a secret. Every use below passes the address to the contract
-// as the recipient argument.
+if (fullRun) requireEnv('SEP7_SIGNING_SECRET');
+// A merchant signs no payment. It signs only its own trustline, which the USDC
+// setup adds. Each merchant here is therefore an address and not a secret.
+// Every use below passes the address to the contract as the recipient argument.
 /** The first recipient, who stands for a merchant. */
 const merchant = requireEnv('MERCHANT_ADDRESS');
 /** The second recipient, who receives a refused attempt. */
 const otherMerchant = requireEnv('SECOND_MERCHANT_ADDRESS');
 
 let deviceRow;
-if (!vouchersOnly) {
-  if (!/^[0-9a-f]{64}$/.test(deviceHash)) throw new Error('--device-hash needs a transaction hash');
+if (deviceRun) {
+  if (!TRANSACTION_HASH.test(deviceHash)) throw new Error('--device-hash needs a transaction hash');
   const described = await describeRedeem(deviceHash);
   const response = await fetch(`${HORIZON_URL}/transactions/${deviceHash}`);
   const horizon = response.ok ? await response.json() : null;
   if (horizon?.successful !== true || described === null || described.signature !== 'secp256r1'
       || described.credentialType !== 'ADDRESS_V2'
-      || described.contractId !== contractId || described.redeem === null
+      || described.contractId !== config.contractId || described.redeem === null
       || described.redeem.payer === described.redeem.recipient) {
-    throw new Error('The device hash must name a live successful passkey redemption on the configured contract.');
+    throw new Error(`The device hash must name a live successful passkey redemption on the ${assetCode} contract ${config.contractId}.`);
   }
   deviceRow = {
-    name: 'passkey-fresh', hash: deviceHash, producer: 'device', contractId,
+    name: deviceRowName(assetCode), hash: deviceHash, producer: 'device', contractId: config.contractId,
     note: 'A person supplied this passkey redemption hash. The transaction does not prove which phones created or scanned the code.',
   };
+}
+if (fullRun) {
   const signingKey = Keypair.fromSecret(requireEnv('SEP7_SIGNING_SECRET'));
   const published = await publishesTheKey({
     tomlUrl: `https://${RP_ID}${STELLAR_TOML_PATH}`, signingKey: signingKey.publicKey(),
   });
   if (!published.published) throw new Error(`SEP-7 prerequisite failed: ${published.reason}`);
 }
+
+/**
+ * Stop a run for a classic asset before it spends a fee, when an account
+ * cannot take part.
+ *
+ * A classic account receives a classic asset only through an authorized
+ * trustline, and the payer must hold every amount that leaves it. Without
+ * these, a success row fails on chain, and the run spends fees on a refusal
+ * that proves nothing. Each problem names the account and what it lacks.
+ */
+async function assertClassicHoldings() {
+  const { assetCode: code, assetIssuer: issuer } = config;
+  const problems = [];
+  const needed = AMOUNT * PAYER_TRANSFERS;
+  const payerLine = await accountTrustline(HORIZON_URL, payer.publicKey(), code, issuer);
+  if (payerLine === null) {
+    problems.push(`the payer ${payer.publicKey()} holds no ${code} trustline`);
+  } else if (!payerLine.authorized) {
+    problems.push(`the issuer did not authorize the ${code} trustline of the payer ${payer.publicKey()}`);
+  } else if (payerLine.balance < needed) {
+    problems.push(`the payer ${payer.publicKey()} holds ${formatAmount(payerLine.balance)} ${code}, `
+      + `and the run needs ${formatAmount(needed)} ${code}`);
+  }
+  for (const [role, address] of [['merchant', merchant], ['second merchant', otherMerchant]]) {
+    // A contract address holds the asset inside the asset contract, and it
+    // needs no trustline.
+    if (!address.startsWith('G')) continue;
+    const line = await accountTrustline(HORIZON_URL, address, code, issuer);
+    if (line === null) problems.push(`the ${role} ${address} holds no ${code} trustline`);
+    else if (!line.authorized) problems.push(`the issuer did not authorize the ${code} trustline of the ${role} ${address}`);
+  }
+  if (problems.length > 0) {
+    throw new Error(`${problems.join('\n')}\nThis run spent no fee. Run node scripts/usdc-setup.mjs, then run this again.`);
+  }
+}
+
+if (config.assetIssuer !== null) await assertClassicHoldings();
 
 const signPayer = ed25519Signer(config, payer.secret());
 
@@ -205,7 +291,7 @@ async function terms(lifetimeLedgers) {
   const latest = await server.getLatestLedger();
   return {
     payer: payer.publicKey(),
-    amount: AMOUNT_STROOPS,
+    amount: AMOUNT,
     voucherId: randomVoucherId(),
     expireAt: latest.sequence + lifetimeLedgers,
   };
@@ -308,24 +394,28 @@ async function submitRefused(voucher, recipient, entry, resources, reason, label
 
 const rows = [];
 const manifest = {
-  network: config.network, contractId, producedAt: new Date().toISOString(),
+  network: config.network, contractId: config.contractId, assetCode, producedAt: new Date().toISOString(),
   producedBy: 'scripts/run-evidence.mjs',
-  producedArgs: vouchersOnly ? ['--vouchers-only'] : [],
-  scope: vouchersOnly ? 'vouchers-only' : 'full-transactions', complete: false, rows,
+  producedArgs: coreOnly ? [ASSET_FLAG, assetCode] : vouchersOnly ? ['--vouchers-only'] : [],
+  scope: coreOnly ? (deviceRun ? 'core-transactions-and-device' : 'core-transactions')
+    : vouchersOnly ? 'vouchers-only' : 'full-transactions',
+  complete: false, rows,
 };
 
 async function saveRow(row) {
   rows.push(row);
   writeManifest(evidenceDirectory, manifest);
-  const archived = await archiveRow(evidenceDirectory, row, contractId, ENDPOINTS);
+  const archived = await archiveRow(evidenceDirectory, row, config.contractId, ENDPOINTS);
   if (!archived.rpc.envelopeXdr || !archived.rpc.resultXdr || !archived.rpc.resultMetaXdr
       || archived.horizon === null) {
     throw new Error(`${row.name}: the archive lacks RPC or Horizon evidence. The partial manifest stays at ${evidenceDirectory}.`);
   }
 }
 
-async function record(name, outcome, note, request) {
-  if (!PRODUCED_ROWS.includes(name)) {
+/** Record one row under its name for this run, which carries the prefix of the asset. */
+async function record(baseName, outcome, note, request) {
+  const name = `${ROW_PREFIX[assetCode]}${baseName}`;
+  if (!produced.includes(name)) {
     throw new Error(`${name} is recorded but the produced list does not name it`);
   }
   await saveRow({ name, hash: outcome.hash, note, producer: 'script', ...(request ? { request } : {}) });
@@ -350,7 +440,7 @@ async function record(name, outcome, note, request) {
 async function payeePresentedPayment() {
   const signingKey = Keypair.fromSecret(requireEnv('SEP7_SIGNING_SECRET'));
   const merchant = requireEnv('MERCHANT_ADDRESS');
-  const amount = stroopsAsAmount(AMOUNT_STROOPS);
+  const amount = formatAmount(AMOUNT);
 
   const request = signUri(
     buildPayUri({
@@ -402,21 +492,14 @@ async function payeePresentedPayment() {
   };
 }
 
-/** Stroops as the decimal amount that a payment operation and a request take. */
-function stroopsAsAmount(stroops) {
-  const whole = stroops / 10_000_000n;
-  const fraction = (stroops % 10_000_000n).toString().padStart(7, '0');
-  return `${whole}.${fraction}`;
-}
-
-console.log(`contract ${contractId}`);
+console.log(`contract ${config.contractId}, which moves ${config.assetCode}`);
 console.log(`payer ${payer.publicKey()}`);
 console.log(`submitter ${submitter.publicKey()}\n`);
 console.log(`archive ${evidenceDirectory}`);
 if (deviceRow) await saveRow(deviceRow);
 if (replayDirectory) {
   const replay = spawnSync(process.execPath, [
-    'scripts/replay-voucher.mjs', path.join(evidenceDirectory, 'passkey-fresh.json'), replayDirectory,
+    'scripts/replay-voucher.mjs', path.join(evidenceDirectory, `${deviceRow.name}.json`), replayDirectory,
   ], { cwd: ROOT, stdio: 'inherit' });
   if (replay.error) throw replay.error;
   if (replay.status !== 0) throw new Error('The device voucher replay failed. The transaction archive remains incomplete.');
@@ -483,60 +566,64 @@ await record(
   'The network refuses a redemption of a voucher that the payer voided.',
 );
 
-// A voucher that the payer builds with no network access. `fetch` throws for
-// the whole block, so a hidden request fails the run rather than the claim.
-const offline = await terms(LIFETIMES['15m']);
-const realFetch = globalThis.fetch;
-let offlineEntry;
-let violation = null;
-globalThis.fetch = (...args) => {
-  violation = String(args[0]);
-  throw new Error(`the payer path reached the network: ${args[0]}`);
-};
-try {
-  offlineEntry = await mint(offline, randomNonce());
-} finally {
-  globalThis.fetch = realFetch;
-}
-if (violation) throw new Error(`the payer path reached the network: ${violation}`);
-console.log('the payer built and signed one voucher with no network call');
-await record(
-  'task3-handbuilt',
-  await submitAccepted(offline, merchant, offlineEntry, 'task3'),
-  'A client that never called simulation built this voucher. The redemption succeeds.',
-);
-
-/** The text that states what each lifetime row shows. */
-const LIFETIME_NOTES = {
-  '5m': 'A voucher with a lifetime of 60 ledgers, about 5 minutes.',
-  '15m': 'A voucher with a lifetime of 180 ledgers, about 15 minutes. This lifetime is the default.',
-  '1h': 'A voucher with a lifetime of 720 ledgers, about 1 hour.',
-  '12h': 'A voucher with a lifetime of 8,640 ledgers, about 12 hours. This lifetime equals the cap of the contract.',
-};
-for (const [name, lifetime] of Object.entries(LIFETIMES)) {
-  const voucher = await terms(lifetime);
-  const entry = await mint(voucher, randomNonce());
+// The rows below prove the offline build, the lifetimes and SEP-7. None of them
+// depends on the token of the contract, so a run for another asset stops here.
+if (!coreOnly) {
+  // A voucher that the payer builds with no network access. `fetch` throws for
+  // the whole block, so a hidden request fails the run rather than the claim.
+  const offline = await terms(LIFETIMES['15m']);
+  const realFetch = globalThis.fetch;
+  let offlineEntry;
+  let violation = null;
+  globalThis.fetch = (...args) => {
+    violation = String(args[0]);
+    throw new Error(`the payer path reached the network: ${args[0]}`);
+  };
+  try {
+    offlineEntry = await mint(offline, randomNonce());
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+  if (violation) throw new Error(`the payer path reached the network: ${violation}`);
+  console.log('the payer built and signed one voucher with no network call');
   await record(
-    `lifetime-${name}`,
-    await submitAccepted(voucher, merchant, entry, `lifetime-${name}`),
-    LIFETIME_NOTES[name],
+    'task3-handbuilt',
+    await submitAccepted(offline, merchant, offlineEntry, 'task3'),
+    'A client that never called simulation built this voucher. The redemption succeeds.',
   );
-}
 
-// The payee-presented payment. It calls no contract, so it runs after every
-// voucher row rather than among them.
-if (!vouchersOnly) {
-  const sep7 = await payeePresentedPayment();
-  await record(sep7.name, sep7, sep7.note, sep7.request);
-  // The request is the artifact and the payment is the fact. The run compares
-  // the two from the archive, and a disagreement leaves the manifest incomplete.
-  const claims = deriveRequestClaims(evidenceDirectory, manifest);
-  if (claims.checked === 0 || claims.problems.length > 0) {
-    throw new Error(
-      `the archived request and its payment disagree: ${claims.problems.join('; ') || 'the comparison read no row'}`,
+  /** The text that states what each lifetime row shows. */
+  const LIFETIME_NOTES = {
+    '5m': 'A voucher with a lifetime of 60 ledgers, about 5 minutes.',
+    '15m': 'A voucher with a lifetime of 180 ledgers, about 15 minutes. This lifetime is the default.',
+    '1h': 'A voucher with a lifetime of 720 ledgers, about 1 hour.',
+    '12h': 'A voucher with a lifetime of 8,640 ledgers, about 12 hours. This lifetime equals the cap of the contract.',
+  };
+  for (const [name, lifetime] of Object.entries(LIFETIMES)) {
+    const voucher = await terms(lifetime);
+    const entry = await mint(voucher, randomNonce());
+    await record(
+      `lifetime-${name}`,
+      await submitAccepted(voucher, merchant, entry, `lifetime-${name}`),
+      LIFETIME_NOTES[name],
     );
   }
-  console.log(`  the archived payment answers its request, in ${claims.checked} checks`);
+
+  // The payee-presented payment. It calls no contract, so it runs after every
+  // voucher row rather than among them.
+  if (fullRun) {
+    const sep7 = await payeePresentedPayment();
+    await record(sep7.name, sep7, sep7.note, sep7.request);
+    // The request is the artifact and the payment is the fact. The run compares
+    // the two from the archive, and a disagreement leaves the manifest incomplete.
+    const claims = deriveRequestClaims(evidenceDirectory, manifest);
+    if (claims.checked === 0 || claims.problems.length > 0) {
+      throw new Error(
+        `the archived request and its payment disagree: ${claims.problems.join('; ') || 'the comparison read no row'}`,
+      );
+    }
+    console.log(`  the archived payment answers its request, in ${claims.checked} checks`);
+  }
 }
 manifest.complete = true;
 writeManifest(evidenceDirectory, manifest);
@@ -544,3 +631,4 @@ writeManifest(evidenceDirectory, manifest);
 console.log(`\narchived ${rows.length} rows in ${evidenceDirectory}`);
 console.log('Phone capture, video and feed output require separate device evidence.');
 if (vouchersOnly) console.log('The voucher-only run omits passkey and SEP-7 evidence.');
+if (coreOnly) console.log(`The ${assetCode} run produces the core rows and any phone row. The XLM rows prove the rest.`);

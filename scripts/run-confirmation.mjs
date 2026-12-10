@@ -1,23 +1,39 @@
 // Capture webhook evidence for the redemptions in one transaction archive.
 // Each run keeps prior archives and writes its completion status.
+// The archive names its asset, and the run confirms the rows of that asset.
 
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
+import {
+  ASSET_FLAG, DEFAULT_ASSET, ROW_PREFIX, contractVariable, deviceRowName, takeAsset,
+} from './evidence-assets.mjs';
+import { receiverUrl, startReceiver, stopReceiver } from './webhook-capture.mjs';
 
-const CONFIRMS = Object.freeze({
-  'confirm-1a-success': '1a-success',
-  'confirm-8-void-success': '8-void-success',
-  'confirm-lifetime-5m': 'lifetime-5m',
-  'confirm-lifetime-15m': 'lifetime-15m',
-  'confirm-lifetime-1h': 'lifetime-1h',
-  'confirm-lifetime-12h': 'lifetime-12h',
-});
-const DEVICE_CONFIRMATION = 'confirm-passkey-fresh';
-const DEVICE_ROW = 'passkey-fresh';
-export const PRODUCED_ROWS = Object.freeze(Object.keys(CONFIRMS));
-if (process.argv.includes('--list')) {
-  console.log([...PRODUCED_ROWS, ...(process.argv.includes('--device-confirmation') ? [DEVICE_CONFIRMATION] : [])].join('\n'));
+/** The successful core rows, which a run for every asset produces. */
+const CORE_SOURCES = Object.freeze(['1a-success', '8-void-success']);
+/** The successful lifetime rows, which only an XLM run produces. */
+const LIFETIME_SOURCES = Object.freeze(['lifetime-5m', 'lifetime-15m', 'lifetime-1h', 'lifetime-12h']);
+
+/** The name of the confirmation row for one transaction row. */
+function confirmationOf(source) {
+  return `confirm-${source}`;
+}
+
+/** Each confirmation row of one asset, with the transaction row that it confirms. */
+function confirmsFor(assetCode) {
+  const sources = assetCode === DEFAULT_ASSET ? [...CORE_SOURCES, ...LIFETIME_SOURCES] : CORE_SOURCES;
+  return Object.fromEntries(sources.map((base) => {
+    const source = `${ROW_PREFIX[assetCode]}${base}`;
+    return [confirmationOf(source), source];
+  }));
+}
+export const PRODUCED_ROWS = Object.freeze(Object.keys(confirmsFor(DEFAULT_ASSET)));
+const { assetCode: namedAsset, rest: args } = takeAsset(process.argv.slice(2));
+if (args.includes('--list')) {
+  const names = Object.keys(confirmsFor(namedAsset));
+  const device = args.includes('--device-confirmation') ? [confirmationOf(deviceRowName(namedAsset))] : [];
+  console.log([...names, ...device].join('\n'));
   process.exit(0);
 }
 
@@ -26,9 +42,7 @@ const { ENDPOINTS, OUT_DIR, ROOT, archiveRow, deriveDeliveryClaims, loadEnv, rea
   await import('./evidence-set.mjs');
 const PORT = 8894;
 const LEDGERS_BEFORE = 50;
-const RECEIVER_TIMEOUT_MS = 5000;
 const LISTENER = 'server/dist/tools/listen.js';
-const args = process.argv.slice(2);
 let evidenceDirectory;
 let outputDirectory;
 let deviceConfirmation = false;
@@ -50,8 +64,13 @@ const header = JSON.parse(fs.readFileSync(path.join(evidenceDirectory, 'manifest
 if (header.complete === false) throw new Error('The transaction archive is incomplete.');
 const evidence = readManifest(evidenceDirectory);
 if (evidence.network !== Networks.TESTNET) throw new Error('Confirmation evidence requires testnet.');
-deviceConfirmation ||= evidence.rows.some((row) => row.name === DEVICE_ROW);
-const confirms = { ...CONFIRMS, ...(deviceConfirmation ? { [DEVICE_CONFIRMATION]: DEVICE_ROW } : {}) };
+const assetCode = evidence.assetCode ?? DEFAULT_ASSET;
+if (process.argv.includes(ASSET_FLAG) && namedAsset !== assetCode) {
+  throw new Error(`${ASSET_FLAG} names ${namedAsset}, and the transaction archive moves ${assetCode}.`);
+}
+const deviceRow = deviceRowName(assetCode);
+deviceConfirmation ||= evidence.rows.some((row) => row.name === deviceRow);
+const confirms = { ...confirmsFor(assetCode), ...(deviceConfirmation ? { [confirmationOf(deviceRow)]: deviceRow } : {}) };
 const wanted = new Map();
 const ledgers = [];
 for (const [name, sourceName] of Object.entries(confirms)) {
@@ -71,9 +90,12 @@ fs.mkdirSync(path.dirname(outputDirectory), { recursive: true });
 fs.mkdirSync(outputDirectory);
 const captureDirectory = path.join(outputDirectory, 'captures');
 const manifest = {
-  network: evidence.network, contractId: evidence.contractId, producedAt: new Date().toISOString(),
+  network: evidence.network, contractId: evidence.contractId, assetCode, producedAt: new Date().toISOString(),
   producedBy: 'scripts/run-confirmation.mjs',
-  producedArgs: deviceConfirmation ? ['--device-confirmation'] : [],
+  producedArgs: [
+    ...(assetCode === DEFAULT_ASSET ? [] : [ASSET_FLAG, assetCode]),
+    ...(deviceConfirmation ? ['--device-confirmation'] : []),
+  ],
   sourceEvidence: path.relative(outputDirectory, evidenceDirectory),
   scope: deviceConfirmation ? 'transactions-and-device-confirmations' : 'transaction-confirmations',
   complete: false, missing: Object.keys(confirms), rows: [],
@@ -82,36 +104,18 @@ writeManifest(outputDirectory, manifest);
 console.log(`archive ${outputDirectory}`);
 console.log(`confirming ${wanted.size} redemptions from ledger ${from}`);
 
-function startReceiver() {
-  return new Promise((resolve, reject) => {
-    const child = spawn(process.execPath, [
-      'scripts/webhook-receiver.mjs', '--port', String(PORT), '--dir', captureDirectory,
-    ], { cwd: ROOT });
-    const timeout = setTimeout(() => {
-      child.kill('SIGTERM');
-      reject(new Error('The receiver did not start.'));
-    }, RECEIVER_TIMEOUT_MS);
-    let output = '';
-    child.stderr.resume();
-    child.once('error', (error) => { clearTimeout(timeout); reject(error); });
-    child.once('close', () => { clearTimeout(timeout); reject(new Error('The receiver stopped.')); });
-    child.stdout.on('data', (chunk) => {
-      output += chunk;
-      if (output.includes(`the receiver holds 127.0.0.1:${PORT}`)) {
-        clearTimeout(timeout);
-        resolve(child);
-      }
-    });
-  });
-}
-
+// The listener reads every voucher contract that its configuration accepts,
+// and the configuration offers no way to read one. The receiver therefore
+// stores each message in the ledger window, from both contracts and from other
+// redemptions. `captures/` keeps that raw output on purpose. Only the rows of
+// the manifest confirm a transaction, and each row matches its own hash.
 function listen() {
   return new Promise((resolve, reject) => {
     const child = spawn(process.execPath, [LISTENER], {
       cwd: ROOT,
       env: {
-        ...process.env, CONTRACT_ID: evidence.contractId, NETWORK_PASSPHRASE: evidence.network,
-        WEBHOOK_URL: `http://127.0.0.1:${PORT}/redemption`,
+        ...process.env, [contractVariable(assetCode)]: evidence.contractId, NETWORK_PASSPHRASE: evidence.network,
+        WEBHOOK_URL: receiverUrl(PORT),
         LISTENER_STATE_FILE: path.join(outputDirectory, 'listener.json'), LISTENER_START_LEDGER: String(from),
       },
     });
@@ -127,14 +131,11 @@ function listen() {
 }
 
 try {
-  const receiver = await startReceiver();
+  const receiver = await startReceiver(PORT, captureDirectory);
   try {
     await listen();
   } finally {
-    await new Promise((resolve) => {
-      if (receiver.exitCode !== null || receiver.signalCode !== null) resolve();
-      else { receiver.once('close', resolve); receiver.kill('SIGTERM'); }
-    });
+    await stopReceiver(receiver);
   }
   for (const file of fs.readdirSync(captureDirectory).filter((name) => name.startsWith('webhook-'))) {
     const delivery = JSON.parse(fs.readFileSync(path.join(captureDirectory, file), 'utf8'));

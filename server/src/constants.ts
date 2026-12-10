@@ -28,16 +28,17 @@ export const INCLUSION_FEE_STROOPS = 10_000n;
  * with a large footprint would turn into a large charge against a channel.
  *
  * Rent is most of every fee that the service pays. The network computes the
- * rent rate from the live Soroban state size, so the rate grows as testnet
- * grows, and no vote changes it. On 4 October 2026 the rate was 5,403 stroops
- * per KB.
+ * rent rate from the live Soroban state size. The rate therefore changes with
+ * the state of testnet, and no vote changes it. On 4 October 2026 the rate was
+ * 5,403 stroops per KB, and on 2 December 2026 it was 2,069.
  *
  * Each ceiling takes the most that a legitimate request of its kind cost at
- * that rate. It scales that sum to 10,000 stroops per KB, which is the network
- * setting `rentFee1KbSorobanStateSizeHigh`: the highest rate below the target
- * state size. The scale applies to the whole fee, so the part that is not rent
- * gets more room than it needs. A margin of 10 percent then covers the spread
- * between requests of one kind, which measured at most 3.15 percent.
+ * the rate of its measurement. It scales that sum to 10,000 stroops per KB,
+ * which is the network setting `rentFee1KbSorobanStateSizeHigh`: the highest
+ * rate below the target state size. The scale applies to the whole fee, so the
+ * part that is not rent gets more room than it needs. A margin of 10 percent
+ * then covers the spread between requests of one kind, which measured at most
+ * 3.15 percent.
  *
  * No ceiling covers an extension of shared contract code. The voucher contract
  * extends its code during a redemption, and every passkey wallet extends the
@@ -55,8 +56,26 @@ export const INCLUSION_FEE_STROOPS = 10_000n;
  * stroops. A redemption can also extend the TTL of the native asset balance
  * that it touches by up to 30 days. That measured 1.134 stroops per ledger, or
  * 587,890 for 30 days. The derivation above turns the sum into 1,287,970.
+ *
+ * That sum does not cover a transfer that creates a balance entry. The token
+ * contract creates a persistent `Balance` entry for a contract that held none,
+ * and the transaction pays rent for that entry for 30 days. Measured on 1 December 2026,
+ * at a rent rate of 2,068 stroops per KB:
+ *
+ * - The first USDC redemption on the USDC voucher contract declared 254,650
+ *   stroops. The network charged 210,324, and 195,601 of that was rent. Its
+ *   only new persistent entry was the `Balance` entry of the voucher contract
+ *   in the USDC asset contract.
+ * - A simulated USDC redemption to a contract with no USDC balance declared
+ *   253,512.
+ * - A USDC void, where every entry already exists, declared 28,027.
+ *
+ * The derivation above turns 254,650 into 1,354,522, which is above the XLM
+ * figure. The ceiling covers the larger of the two. An XLM redemption to a
+ * contract with no XLM balance creates an entry of the same shape. This value
+ * closes the same gap for XLM.
  */
-export const MAX_REDEEM_FEE_STROOPS = 1_300_000n;
+export const MAX_REDEEM_FEE_STROOPS = 1_400_000n;
 
 /**
  * The largest whole fee that the service pays for one request that a passkey
@@ -64,52 +83,73 @@ export const MAX_REDEEM_FEE_STROOPS = 1_300_000n;
  * service reads the payer's code from the network and checks that it is the
  * wallet code that it knows.
  *
- * Measured on 4 October 2026: a passkey redemption declared 52,035 stroops, a
- * passkey void 47,546, and a SEP-7 payment 45,411. A request can also carry
- * extensions that the network charges once:
+ * Measured on 2 December 2026, at a rent rate of 2,069 stroops per KB, with the
+ * wallet code of passkey-kit 0.20.1: a passkey XLM redemption declared 31,015
+ * stroops, and a passkey USDC redemption declared 31,415. A request can also
+ * carry extensions that the network charges once:
  *
- * - The wallet extends its own instance and signer to the maximum TTL once they
- *   sit more than one week below it. That measured 2.204 stroops per ledger, or
- *   6,855,319 for all 3,110,399 ledgers.
- * - The request can extend up to three native asset balances, each by up to 30
- *   days, at 587,890 each.
+ * - The wallet extends its instance, its signer and the record of the passkey
+ *   proof to the maximum TTL. A deployment writes those three entries, and the
+ *   meta of one deployment gives 1,204 bytes for them. At 10,000 stroops per
+ *   KB and the network setting `persistentRentRateDenominator` of 1,215, all
+ *   3,110,399 ledgers cost 30,099,990.
+ * - The request can extend up to three asset balances, each by up to 30 days.
+ *   One such extension measured 587,890 on 4 October 2026 at 5,403 stroops per
+ *   KB, which scales to 1,088,081.
  *
- * The derivation above turns the redemption into 17,644,031 and the payment
- * into 16,433,656.
+ * The USDC redemption scales to 151,837. The wallet extension, three balance
+ * extensions and that redemption sum to 33,516,070. The margin of 10 percent
+ * turns the sum into 36,867,677.
  *
  * The ceiling covers a wallet that sat idle for as long as the network keeps
  * it. A lower ceiling would refuse the next request of such a wallet. The
  * refusal leaves the extension undone. Every later request of that wallet would
  * then fail the same way, and the wallet would stay stuck for ever.
  *
- * It covers one account's own instance and signer. It never covers the shared
- * wallet code, which the timer keeps out of every request.
+ * It covers one account's own entries. It never covers the shared wallet code,
+ * which the timer keeps out of every request.
  */
-export const MAX_PASSKEY_REQUEST_FEE_STROOPS = 18_000_000n;
+export const MAX_PASSKEY_REQUEST_FEE_STROOPS = 37_000_000n;
 
 /**
  * The largest whole fee that the service pays for one account deployment.
  *
- * A deployment writes a wallet instance and its first signer, and it pays rent
- * for both up to the maximum TTL. Four deployment simulations on 4 October 2026
- * declared at most 6,644,266 stroops. The derivation above turns that into
- * 13,517,742.
+ * A deployment writes a wallet instance, its first signer, and a record that
+ * holds the passkey proof of that signer. It pays rent for each of
+ * them up to the maximum TTL. The constructor also verifies that proof.
+ *
+ * Measured on 2 December 2026, at a rent rate of 2,069 stroops per KB, with
+ * passkey-kit 0.20.1: one deployment declared 7,848,121 stroops, and another
+ * declared 7,204,493. The three new entries of the second held 1,204 bytes.
+ * The derivation above turns the larger figure into 41,725,148.
+ * `deploy/verify.mjs` simulates the deployment against the live network, and
+ * it fails when the fee passes three quarters of this ceiling.
  *
  * The deploy route has this ceiling to itself. A payment and a redemption go
  * through routes with their own ceilings, which follow from their own costs.
  */
-export const MAX_DEPLOY_FEE_STROOPS = 14_000_000n;
+export const MAX_DEPLOY_FEE_STROOPS = 42_000_000n;
+
+/**
+ * The minimum balance of a channel account, in stroops.
+ *
+ * The network asks two base reserves of an account with no subentries. The
+ * testnet base reserve was 5,000,000 stroops on 2 December 2026, and the
+ * channel accounts held no subentries.
+ */
+export const CHANNEL_RESERVE_STROOPS = 10_000_000n;
 
 /**
  * The balance below which the service treats a channel account as spent, in
  * stroops.
  *
- * An account must hold its base reserve and the whole declared fee before
- * validation. This floor exceeds the redemption fee ceiling. The service
- * reports each channel below this floor. It rejects submission when every
- * channel has a known balance below the floor.
+ * An account must hold its minimum balance and the whole declared fee before
+ * validation. So this floor exceeds the largest fee ceiling, the deployment
+ * ceiling, plus the minimum balance. The service reports each channel below
+ * this floor. It rejects submission when every channel has a known balance
+ * below the floor.
  */
-export const MIN_CHANNEL_BALANCE_STROOPS = 50_000_000n;
+export const MIN_CHANNEL_BALANCE_STROOPS = 60_000_000n;
 
 /** How long the service reuses a channel balance reading, in milliseconds. */
 export const BALANCE_CACHE_MS = 60_000;
@@ -143,9 +183,6 @@ export const FUND_CONFIRM_ATTEMPTS = 20;
 
 /** How long a caller waits between two of those questions, in milliseconds. */
 export const FUND_CONFIRM_INTERVAL_MS = 1000;
-
-/** Stroops in one XLM. Horizon reports a balance with seven decimal places. */
-export const STROOPS_PER_XLM = 10_000_000n;
 
 /**
  * How long the listener waits between two polls, in milliseconds.

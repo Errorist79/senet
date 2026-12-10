@@ -1,27 +1,29 @@
 import {
   LEDGER_MEAN_CLOSE_SECONDS,
+  TESTNET_CONFIGS,
   VoucherError,
   assertRemainingLife,
+  configForContract,
   decodeVoucher,
   estimateLedger,
-} from '@senet/core';
-import type { DecodedVoucher, VoucherConfig } from '@senet/core';
+} from 'senet-voucher';
+import type { DecodedVoucher } from 'senet-voucher';
 import { ServiceError, fetchLedger, fetchRedemption, submitRedeem } from './api.js';
 import type { RedeemReply, Redemption } from './api.js';
 import { CameraError, wireScanButton } from './camera.js';
-import { CONFIRM_POLL_MS, CONFIRM_TIMEOUT_MS } from './config.js';
-import { detail, element, fill, lifeLeft, make, short, xlm } from './dom.js';
+import { CONFIRM_POLL_MS, CONFIRM_TIMEOUT_MS, CONTRACTS_DISAGREE } from './config.js';
+import { assetAmount, detail, element, fill, lifeLeft, make, short } from './dom.js';
 import type { ScreenHooks } from './dom.js';
-import { outcomeText } from './outcomes.js';
+import { outcomeText, refusalAdvice } from './outcomes.js';
 import { redeemDetails } from './receipt.js';
 import {
   getAccount,
   getChain,
   getLedger,
   getMerchantAddress,
+  ledgerAgeSeconds,
   setLedger,
   setMerchantAddress,
-  voucherConfig,
 } from './store.js';
 
 /**
@@ -38,6 +40,8 @@ import {
 /** The voucher that a merchant looks at, until they take it or drop it. */
 interface Held {
   readonly voucher: DecodedVoucher;
+  /** The asset that the voucher's contract moves. */
+  readonly assetCode: string;
   /** Ledgers of life left. */
   readonly remaining: number;
 }
@@ -60,7 +64,7 @@ function showRefusal(panel: HTMLElement, code: string, message: string): void {
 
 /** Show what the service answered. */
 function showResult(panel: HTMLElement, reply: RedeemReply): void {
-  const text = outcomeText(reply.outcome);
+  const text = outcomeText(reply.outcome, reply.assetCode);
   const box = make('div', `result result-${text.tone}`);
   box.append(
     make('h2', 'result-title', text.title),
@@ -103,10 +107,12 @@ async function confirmFromFeed(box: HTMLElement, reply: RedeemReply): Promise<vo
       found.voucher_id === reply.voucherId &&
       found.payer === reply.payer &&
       found.recipient === reply.recipient &&
-      found.amount === reply.amountStroops
+      found.contract_id === reply.contractId &&
+      found.asset_code === reply.assetCode &&
+      found.amount === reply.amount
     ) {
       line.className = 'confirmed';
-      line.textContent = 'The chain confirms this payment.';
+      line.textContent = `The chain confirms this payment of ${assetAmount(found.amount, found.asset_code)}.`;
       box.append(detail('Confirmed in ledger', String(found.ledger)));
       box.append(detail('Confirmed hash', short(found.tx_hash), found.tx_hash));
       return;
@@ -145,21 +151,29 @@ async function currentLedger(): Promise<number | null> {
   } catch {
     const seen = getLedger();
     if (seen === null) return null;
-    return estimateLedger(seen.sequence, (Date.now() - seen.seenAtMs) / 1000);
+    return estimateLedger(seen.sequence, ledgerAgeSeconds(seen));
   }
 }
 
 /**
- * Read a voucher out of the bytes that a code carried.
+ * Judge a decoded voucher against the ledger that the network reached.
  *
- * The library refuses an unknown format, another network, a credential that is
- * not address bound, and two deadlines that disagree. This adds the rule that
- * belongs to the merchant: a voucher must live long enough to survive the
- * payment.
+ * The library already refused a code with any of these faults:
+ *
+ * - an unknown format, or another network;
+ * - a contract that is not on the accepted list;
+ * - a credential that is not address bound;
+ * - two deadlines that disagree.
+ *
+ * This adds the rule that belongs to the merchant: a voucher must live long
+ * enough to survive the payment.
  */
-function readCode(config: VoucherConfig, bytes: Uint8Array, now: number): Held {
-  const voucher = decodeVoucher(config, bytes);
-  return { voucher, remaining: assertRemainingLife(voucher.expireAt, now) };
+function hold(voucher: DecodedVoucher, now: number): Held {
+  return {
+    voucher,
+    assetCode: configForContract(TESTNET_CONFIGS, voucher.contractId).assetCode,
+    remaining: assertRemainingLife(voucher.expireAt, now),
+  };
 }
 
 /**
@@ -232,19 +246,22 @@ export function startMerchantScreen(): ScreenHooks {
 
   /** Show the voucher, and offer to take it. */
   function offer(held: Held): void {
+    // The button names the asset and the amount too, so the press that
+    // submits says what it takes.
+    const worth = assetAmount(held.voucher.amount.toString(), held.assetCode);
     const box = make('div', 'result result-wait');
     box.append(
-      make('h2', 'result-title', xlm(held.voucher.amount.toString())),
+      make('h2', 'result-title', worth),
       make('p', 'result-advice', lifeLeft(held.remaining, LEDGER_MEAN_CLOSE_SECONDS)),
       detail('Payer', short(held.voucher.payer), held.voucher.payer),
       detail('Voucher', held.voucher.voucherId.toString()),
     );
-    const take = make('button', 'submit', 'Take the payment');
+    const take = make('button', 'submit', `Take ${worth}`);
     if (take instanceof HTMLButtonElement) {
       take.type = 'button';
       take.addEventListener('click', () => {
         take.disabled = true;
-        void send(held.voucher.entry.toXDR('base64'));
+        void send(held);
       });
       box.append(take);
     }
@@ -259,13 +276,28 @@ export function startMerchantScreen(): ScreenHooks {
    * unknown ledger is therefore a refusal, and not a warning.
    */
   async function present(bytes: Uint8Array): Promise<void> {
+    // The library reads the code with no network. A code for a contract that
+    // is not on the accepted list stops here. No request reaches the service
+    // before this check.
+    let voucher: DecodedVoucher;
+    try {
+      voucher = decodeVoucher(TESTNET_CONFIGS, bytes);
+    } catch (caught) {
+      const { code, message } = reason(caught);
+      showRefusal(panel, code, message);
+      return;
+    }
     const chain = getChain();
     if (chain === null) {
       showRefusal(
         panel,
         'NO_SETTINGS',
-        'The service did not answer, so this device cannot read a voucher yet.',
+        'The service did not answer, so this device cannot take a voucher yet.',
       );
+      return;
+    }
+    if (!chain.agrees) {
+      showRefusal(panel, CONTRACTS_DISAGREE.code, CONTRACTS_DISAGREE.message);
       return;
     }
     const now = await currentLedger();
@@ -279,7 +311,7 @@ export function startMerchantScreen(): ScreenHooks {
       return;
     }
     try {
-      offer(readCode(voucherConfig(chain), bytes, now));
+      offer(hold(voucher, now));
     } catch (caught) {
       const { code, message } = reason(caught);
       showRefusal(panel, code, message);
@@ -314,7 +346,7 @@ export function startMerchantScreen(): ScreenHooks {
   });
 
   /** Send one voucher to the service, and show what it answers. */
-  async function send(entryXdr: string): Promise<void> {
+  async function send(held: Held): Promise<void> {
     const account = getAccount();
     const address = recipient.value.trim() === '' ? (account?.contractId ?? '') : recipient.value.trim();
     if (address === '') {
@@ -326,10 +358,10 @@ export function startMerchantScreen(): ScreenHooks {
     if (account === null || address !== account.contractId) setMerchantAddress(address);
     fill(panel, make('p', 'waiting', 'The service is paying the fee and waiting for a ledger.'));
     try {
-      showResult(panel, await submitRedeem(entryXdr, address));
+      showResult(panel, await submitRedeem(held.voucher.entry.toXDR('base64'), address));
     } catch (caught) {
       const { code, message } = reason(caught);
-      showRefusal(panel, code, message);
+      showRefusal(panel, code, refusalAdvice(code, held.assetCode) ?? message);
     }
   }
 

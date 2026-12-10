@@ -116,6 +116,9 @@ async function horizonSummary(
   };
 }
 
+/** The shape of a transaction hash: 64 lower case hexadecimal characters. */
+export const TRANSACTION_HASH = /^[0-9a-f]{64}$/;
+
 /**
  * Check a row before the archive writes it.
  *
@@ -130,7 +133,7 @@ export function validateRow(row: Row): Row {
       throw new Error(`a row needs a ${field}, and this one carries ${JSON.stringify(value)}`);
     }
   }
-  if (!/^[0-9a-f]{64}$/.test(row.hash)) {
+  if (!TRANSACTION_HASH.test(row.hash)) {
     throw new Error(`${row.name}: the hash ${row.hash} is not 64 hexadecimal characters`);
   }
   if (!/^[a-z0-9-]+$/.test(row.name)) {
@@ -167,10 +170,12 @@ export function readManifest(dir: string): Manifest {
     // every row must carry, and the reader keeps the rest as it found them.
     rows.push({ ...candidate, name, hash, note });
   }
+  const assetCode = readString(parsed, 'assetCode');
+  const base: Manifest = assetCode === null
+    ? { network, contractId, producedAt, rows }
+    : { network, contractId, assetCode, producedAt, rows };
   const summary = parsed['summary'];
-  const manifest: Manifest = isRecord(summary)
-    ? { network, contractId, producedAt, summary: readSummary(summary), rows }
-    : { network, contractId, producedAt, rows };
+  const manifest: Manifest = isRecord(summary) ? { ...base, summary: readSummary(summary) } : base;
   return manifest;
 }
 
@@ -236,7 +241,8 @@ export function readArchivedRow(dir: string, name: string): ArchivedRow {
   };
 }
 
-function hasCompleteEvidence(row: ArchivedRow): boolean {
+/** Whether an archived row holds the envelope, the result, the meta and the Horizon summary. */
+export function hasCompleteEvidence(row: ArchivedRow): boolean {
   return row.horizon !== null && [row.rpc.envelopeXdr, row.rpc.resultXdr, row.rpc.resultMetaXdr]
     .every((value) => value !== null && value.length > 0);
 }

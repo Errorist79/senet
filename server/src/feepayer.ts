@@ -8,8 +8,16 @@ import {
   rpc,
   xdr,
 } from '@stellar/stellar-sdk';
-import { TX_TIMEOUT_SECONDS, readVoucher, redeemArgs } from '@senet/core';
-import type { DecodedVoucher } from '@senet/core';
+import {
+  TX_TIMEOUT_SECONDS,
+  assertRecipient,
+  configForContract,
+  entryContractId,
+  networkOf,
+  readVoucher,
+  redeemArgs,
+} from 'senet-voucher';
+import type { DecodedVoucher, VoucherConfig } from 'senet-voucher';
 import { Channel, ChannelPool } from './channels.js';
 import type { ServerConfig } from './config.js';
 import {
@@ -21,10 +29,13 @@ import {
   POLL_ATTEMPTS,
   POLL_INTERVAL_MS,
 } from './constants.js';
-import { assertContractLimits, readContractLimits } from './limits.js';
-import type { ContractLimits } from './limits.js';
+import { accountTrustline } from './horizon.js';
+import type { TrustlineReader } from './horizon.js';
+import { readDeployedLimits } from './limits.js';
+import type { DeployedLimits } from './limits.js';
 import { classify, errorText } from './outcomes.js';
-import type { Classification, Outcome, Stage } from './outcomes.js';
+import type { Outcome, Stage, TransferContext } from './outcomes.js';
+import { assertTrustline } from './trustline.js';
 
 /** The contract function that a voucher authorizes. */
 const REDEEM_FUNCTION = 'redeem';
@@ -82,9 +93,10 @@ export interface SubmitResult {
   readonly detail: string;
 }
 
-/** One redeem, with the terms that the signed entry carried. */
+/** One redeem, with the terms that the signed entry carried and the contract that it named. */
 export interface RedeemRecord extends SubmitResult {
   readonly voucher: DecodedVoucher;
+  readonly contract: VoucherConfig;
 }
 
 /** The fields that every stage carries, so no result grows key by key. */
@@ -154,10 +166,26 @@ export class FeePayer {
 
   private readonly server: rpc.Server;
 
-  private limits: ContractLimits | null = null;
+  /** The one network of every accepted contract. */
+  private readonly network: string;
 
-  constructor(private readonly config: ServerConfig) {
+  /** The token contracts that the accepted voucher contracts move. */
+  private readonly tokenIds: readonly string[];
+
+  private deployed: readonly DeployedLimits[] | null = null;
+
+  /**
+   * @param readTrustline reads the trustline of a recipient. A test supplies
+   *   its own, so that the refusals run with no network.
+   */
+  constructor(
+    private readonly config: ServerConfig,
+    private readonly readTrustline: TrustlineReader = (address, assetCode, assetIssuer) =>
+      accountTrustline(config.horizonUrl, address, assetCode, assetIssuer),
+  ) {
     this.server = new rpc.Server(config.rpcUrl);
+    this.network = networkOf(config.vouchers);
+    this.tokenIds = config.vouchers.map((voucher) => voucher.tokenId);
     this.pool = new ChannelPool(
       config.channelSecrets.map(
         (secret) => new Channel(Keypair.fromSecret(secret), this.server, config.horizonUrl),
@@ -169,20 +197,19 @@ export class FeePayer {
    * Prepare the service, and refuse to start when something does not agree.
    *
    * The service reads each channel's sequence number once. It also reads the
-   * contract's stored limits and compares the lifetime ceiling with its own. A
-   * payer must never sign a voucher that the contract then refuses.
+   * stored limits of every accepted contract, and compares each one with its
+   * configuration. A payer must never sign a voucher that the contract then
+   * refuses.
    */
   async start(): Promise<this> {
-    const limits = await readContractLimits(this.server, this.config);
-    assertContractLimits(this.config.voucher.contractId, limits);
-    this.limits = limits;
+    this.deployed = await readDeployedLimits(this.server, this.config.vouchers);
     await Promise.all(this.pool.all.map((channel) => channel.load()));
     return this;
   }
 
-  /** The limits that the deployed contract enforces, read once at start. */
-  get contractLimits(): ContractLimits | null {
-    return this.limits;
+  /** The limits that each accepted contract enforces, read once at start. */
+  get contractLimits(): readonly DeployedLimits[] | null {
+    return this.deployed;
   }
 
   get addresses(): string[] {
@@ -230,23 +257,32 @@ export class FeePayer {
    *
    * The terms come out of the signed entry and never out of the request. The
    * caller supplies only the recipient, which the entry deliberately omits.
-   * `readVoucher` runs the credential and deadline invariants, and it throws
-   * when the entry fails one of them.
+   * The contract inside the entry selects the configuration, and an entry for
+   * any other contract fails with `UnknownContractError`. `readVoucher` runs
+   * the credential and deadline invariants, and it throws when the entry
+   * fails one of them.
    */
   async redeem(
     entry: xdr.SorobanAuthorizationEntry,
     recipient: string,
   ): Promise<RedeemRecord> {
-    const voucher = readVoucher(this.config.voucher, entry);
+    // The contract that the entry names selects the configuration, and the
+    // terms are then read against that one configuration.
+    const contract = configForContract(this.config.vouchers, entryContractId(entry));
+    const voucher = readVoucher(contract, entry);
+    // The trustline, the ceiling and the channel check read the network, so
+    // the recipient check comes first. A refusal then costs no request.
+    assertRecipient(recipient);
+    await this.assertTrustline(contract, recipient);
     const ceiling = await this.payerCeiling(voucher.payer);
     const result = await this.withChannel((channel) =>
       new TransactionBuilder(channel.next(), {
         fee: INCLUSION_FEE_STROOPS.toString(),
-        networkPassphrase: this.config.voucher.network,
+        networkPassphrase: this.network,
       })
         .addOperation(
           Operation.invokeContractFunction({
-            contract: this.config.voucher.contractId,
+            contract: contract.contractId,
             function: REDEEM_FUNCTION,
             args: redeemArgs(voucher, recipient),
             auth: [entry],
@@ -255,8 +291,20 @@ export class FeePayer {
         .setTimeout(TX_TIMEOUT_SECONDS)
         .build(),
       ceiling,
+      { tokenIds: this.tokenIds, recipient },
     );
-    return { ...result, voucher };
+    return { ...result, voucher, contract };
+  }
+
+  /**
+   * Refuse a recipient that cannot receive the asset of one contract.
+   *
+   * It raises `TrustlineError` before any fee. The token contract would refuse
+   * the transfer on chain, and the simulation would name the token as the
+   * contract that refused.
+   */
+  async assertTrustline(contract: VoucherConfig, recipient: string): Promise<void> {
+    await assertTrustline(contract, recipient, this.readTrustline);
   }
 
   /**
@@ -285,21 +333,26 @@ export class FeePayer {
    * that authorized the call holds no account of its own, so this service
    * supplies the source account and the fee. The caller names the ceiling of
    * its route, because a deployment and a payment cost different amounts.
+   *
+   * @param recipient the address that receives the funds, or `null` for a call
+   *   that moves none
    */
   async invoke(
     hostFunction: xdr.HostFunction,
     auth: readonly xdr.SorobanAuthorizationEntry[],
     maxFeeStroops: bigint,
+    recipient: string | null,
   ): Promise<SubmitResult> {
     return this.withChannel((channel) =>
       new TransactionBuilder(channel.next(), {
         fee: INCLUSION_FEE_STROOPS.toString(),
-        networkPassphrase: this.config.voucher.network,
+        networkPassphrase: this.network,
       })
         .addOperation(Operation.invokeHostFunction({ func: hostFunction, auth: [...auth] }))
         .setTimeout(TX_TIMEOUT_SECONDS)
         .build(),
       maxFeeStroops,
+      { tokenIds: this.tokenIds, recipient },
     );
   }
 
@@ -307,6 +360,7 @@ export class FeePayer {
   private async withChannel(
     build: (channel: Channel) => Transaction,
     maxFeeStroops: bigint,
+    transfer: TransferContext,
   ): Promise<SubmitResult> {
     if (!(await this.hasFundedChannel())) {
       return {
@@ -339,7 +393,7 @@ export class FeePayer {
         detail: 'no attempt ran',
       };
       for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt += 1) {
-        const result = await this.attempt(channel, build, maxFeeStroops);
+        const result = await this.attempt(channel, build, maxFeeStroops, transfer);
         last = {
           ...result,
           attempt,
@@ -362,6 +416,7 @@ export class FeePayer {
     channel: Channel,
     build: (channel: Channel) => Transaction,
     maxFeeStroops: bigint,
+    transfer: TransferContext,
   ): Promise<SubmitResult> {
     const raw = build(channel);
 
@@ -372,10 +427,10 @@ export class FeePayer {
     try {
       simulation = await this.server.simulateTransaction(raw);
     } catch (caught) {
-      return this.failed('simulate', errorText(caught), null);
+      return this.failed('simulate', errorText(caught), null, transfer);
     }
     if (rpc.Api.isSimulationError(simulation)) {
-      return this.failed('simulate', simulation.error, simulation.events);
+      return this.failed('simulate', simulation.error, simulation.events, transfer);
     }
 
     const prepared = rpc.assembleTransaction(raw, simulation).build();
@@ -393,25 +448,26 @@ export class FeePayer {
       };
     }
     prepared.sign(channel.keypair);
-    return this.submit(prepared, declaredFeeStroops.toString());
+    return this.submit(prepared, declaredFeeStroops.toString(), transfer);
   }
 
   /** Send one prepared transaction, and wait for the ledger to judge it. */
   private async submit(
     prepared: Transaction,
     declaredFeeStroops: string,
+    transfer: TransferContext,
   ): Promise<SubmitResult> {
     let sent: rpc.Api.SendTransactionResponse;
     try {
       sent = await this.server.sendTransaction(prepared);
     } catch (caught) {
-      return { ...this.failed('send', errorText(caught), null), declaredFeeStroops };
+      return { ...this.failed('send', errorText(caught), null, transfer), declaredFeeStroops };
     }
     if (sent.status === 'ERROR') {
       const resultCode = resultCodeOf(sent.errorResult);
       const detail = resultCode ?? sent.status;
       return {
-        ...this.failed('send', detail, null),
+        ...this.failed('send', detail, null, transfer),
         hash: sent.hash,
         resultCode,
         declaredFeeStroops,
@@ -461,7 +517,7 @@ export class FeePayer {
     const detail = base.resultCode ?? applied.status;
     return {
       ...base,
-      ...this.classified(detail, applied.diagnosticEventsXdr ?? null),
+      ...classify(detail, applied.diagnosticEventsXdr ?? null, transfer),
       detail,
     };
   }
@@ -471,14 +527,8 @@ export class FeePayer {
     stage: Stage,
     detail: string,
     events: readonly xdr.DiagnosticEvent[] | null,
+    transfer: TransferContext,
   ): SubmitResult {
-    return { ...EMPTY, ...this.classified(detail, events), stage, detail };
-  }
-
-  private classified(
-    detail: string,
-    events: readonly xdr.DiagnosticEvent[] | null,
-  ): Classification {
-    return classify(detail, events, this.config.voucher.tokenId);
+    return { ...EMPTY, ...classify(detail, events, transfer), stage, detail };
   }
 }

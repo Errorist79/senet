@@ -1,0 +1,18 @@
+{
+  "ranAt": "2026-12-01T22:07:47.423Z",
+  "origin": "http://localhost:44045",
+  "originDomain": "senet.hoodrun.io",
+  "network": "Test SDF Network ; September 2015",
+  "assetCode": "USDC",
+  "assetIssuer": "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5",
+  "tokenId": "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA",
+  "requestUri": "web+stellar:pay?destination=GA5TP2EJO2KNX4IU3ETPZP7QCAGRFS62DNDYKV7IUNWJNCKQ5G4HHZVI&amount=0.5000000&asset_code=USDC&asset_issuer=GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5&network_passphrase=Test+SDF+Network+%3B+September+2015&origin_domain=senet.hoodrun.io&signature=HOnhkuuoUFKjYwNB8ALlA669bLmSCOKwFHNrL%2BRUVuPfvXyzqZ89lJMd10FwsJhndFhmmLK0DEkgA0vCgEV1Cg%3D%3D",
+  "payer": "CDKF2H4LAO6QPJTR27EYKMF2UD3ST7ZPJJAA6WS7SLTGNRKPVLCK63PV",
+  "fundingHash": "4f96cc40ed22e24c9c9f89f7a377e5489f708fddd31ffa07328208c7ae833257",
+  "recipient": "GA5TP2EJO2KNX4IU3ETPZP7QCAGRFS62DNDYKV7IUNWJNCKQ5G4HHZVI",
+  "amount": "0.5",
+  "transactionHash": "f8c27095d3c3cf8a2cd022818a6262875082c038fc3c10a7fb1b4c524ecd8764",
+  "declaredFeeStroops": "27978",
+  "feeChargedStroops": "12986",
+  "signedBy": "a virtual authenticator, which signs a smaller assertion than a phone"
+}

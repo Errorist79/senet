@@ -18,6 +18,7 @@
     "account-check": "npm run build && node dist/tools/account-check.js",
     "scan-check": "npm run build && node dist/tools/scan-check.js",
     "payer-check": "npm run build && node dist/tools/payer-check.js",
+    "offline-check": "npm run build && node dist/tools/offline-check.js",
     "size-check": "npm run build && node dist/tools/size-check.js",
     "origin-check": "npm run build && node dist/tools/origin-check.js",
     "report-check": "npm run build && node dist/tools/report-check.js",
@@ -30,8 +31,9 @@
     "pay-check": "npm run build && node dist/tools/pay-check.js"
   },
   "dependencies": {
-    "@senet/core": "0.1.0",
-    "@stellar/stellar-sdk": "16.3.0"
+    "@senet/storage": "0.1.0",
+    "senet-voucher": "0.1.0",
+    "@stellar/stellar-sdk": "16.4.1"
   },
   "devDependencies": {
     "@types/node": "22.20.1",

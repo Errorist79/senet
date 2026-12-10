@@ -61,12 +61,33 @@
         <h2 class="screen-title">Pay</h2>
         <p class="screen-note">
           Make a voucher and show it. This works with no network, because your
-          device signs it and counts the ledger itself.
+          device signs it and counts the ledger itself. The count needs a
+          ledger reading that is recent enough.
         </p>
+
+        <div class="notice notice-top" id="payer-offline" hidden>
+          <p class="notice-line">
+            The application cannot reach the service. This screen shows the
+            last known values, and the time that the device read each one.
+          </p>
+        </div>
+
+        <div id="payer-balances"></div>
+        <p class="screen-note">
+          A passkey account keeps each asset inside the contract of that asset,
+          so it needs no trustline.
+        </p>
+
+        <p class="notice notice-top" id="payer-stale" hidden></p>
 
         <form class="form" id="payer-form">
           <label class="field">
-            <span class="field-label">Amount in XLM</span>
+            <span class="field-label">Asset</span>
+            <select class="field-input" id="payer-asset"></select>
+          </label>
+
+          <label class="field">
+            <span class="field-label" id="payer-amount-label">Amount</span>
             <input
               class="field-input"
               id="payer-amount"
@@ -159,7 +180,11 @@
             <span class="destination-value" id="payee-destination"></span>
           </div>
           <label class="field">
-            <span class="field-label">Amount in XLM</span>
+            <span class="field-label">Asset</span>
+            <select class="field-input" id="payee-asset"></select>
+          </label>
+          <label class="field">
+            <span class="field-label" id="payee-amount-label">Amount</span>
             <input class="field-input" id="payee-amount" type="text" inputmode="decimal"
               autocomplete="off" placeholder="1.5" />
           </label>

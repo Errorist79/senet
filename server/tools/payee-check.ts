@@ -18,8 +18,10 @@
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { rpc } from '@stellar/stellar-sdk';
+import { XLM_CODE } from 'senet-voucher';
 import { launch } from 'puppeteer-core';
 import { FeePayer, createApiHandler, loadEnvFile, payeeRoute, readConfig } from '../src/index.js';
+import { required } from './check-run.js';
 import { serveApplication } from './serve-build.js';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -29,18 +31,12 @@ const STEP_TIMEOUT_MS = 60_000;
 /** A funded testnet address, which is only ever the destination here. */
 const DESTINATION = 'GC45NTB4OWWPE5FTJ5DI3IHLLGVNB3VCGFANCFAHKFVIVRK6C2PHLSSZ';
 
-function required(name: string): string {
-  const value = process.env[name];
-  if (value === undefined || value === '') throw new Error(`${name} is not set`);
-  return value;
-}
-
 async function main(): Promise<void> {
   loadEnvFile();
   const chromePath = required('CHROME_PATH');
   const config = readConfig();
 
-  const signed = payeeRoute(config, { destination: DESTINATION, amount: '1.5' });
+  const signed = payeeRoute(config, { destination: DESTINATION, assetCode: XLM_CODE, amount: '1.5' });
   // The same request with one character of the amount changed. The signature
   // still covers the original, so the domain's key refuses this one.
   const tampered = signed.uri.replace('amount=1.5', 'amount=9.5');

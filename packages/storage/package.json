@@ -1,0 +1,16 @@
+{
+  "name": "@senet/storage",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "The keys under which the application keeps its records in local storage",
+  "license": "Apache-2.0",
+  "exports": {
+    ".": {
+      "types": "./index.d.ts",
+      "default": "./index.js"
+    }
+  },
+  "types": "./index.d.ts",
+  "sideEffects": false
+}

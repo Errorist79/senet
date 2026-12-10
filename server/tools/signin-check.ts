@@ -22,22 +22,12 @@ import { fileURLToPath } from 'node:url';
 import { rpc } from '@stellar/stellar-sdk';
 import { launch } from 'puppeteer-core';
 import { FeePayer, createApiHandler, loadEnvFile, readConfig } from '../src/index.js';
+import { addPasskeyAuthenticator } from './browser.js';
+import { STEP_TIMEOUT_MS, required } from './check-run.js';
 import { serveApplication } from './serve-build.js';
-
-/** How long the check waits for a step that reaches the network. */
-const STEP_TIMEOUT_MS = 150_000;
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const DIST = resolve(HERE, '..', '..', '..', 'app', 'dist');
-
-/** Read a variable that the check cannot run without. */
-function required(name: string): string {
-  const value = process.env[name];
-  if (value === undefined || value === '') {
-    throw new Error(`${name} is not set, and the check needs it`);
-  }
-  return value;
-}
 
 async function main(): Promise<void> {
   loadEnvFile();
@@ -54,18 +44,7 @@ async function main(): Promise<void> {
   });
   try {
     const page = await browser.newPage();
-    const session = await page.createCDPSession();
-    await session.send('WebAuthn.enable');
-    await session.send('WebAuthn.addVirtualAuthenticator', {
-      options: {
-        protocol: 'ctap2',
-        transport: 'internal',
-        hasResidentKey: true,
-        hasUserVerification: true,
-        isUserVerified: true,
-        automaticPresenceSimulation: true,
-      },
-    });
+    await addPasskeyAuthenticator(page);
     page.on('console', (message) => console.log(`  page: ${message.text()}`));
     page.on('pageerror', (failure: unknown) =>
       console.log(`  page error: ${failure instanceof Error ? failure.message : String(failure)}`),

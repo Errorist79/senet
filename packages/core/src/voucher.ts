@@ -4,18 +4,19 @@ import {
   Keypair,
   nativeToScVal,
   scValToNative,
+  StrKey,
   xdr,
 } from '@stellar/stellar-sdk';
+import { configForContract } from './config.js';
 import type { VoucherConfig } from './config.js';
-import { CONTRACT_MAX_AMOUNT_STROOPS } from './constants.js';
-import { AmountWindowError, VoucherFormatError } from './errors.js';
+import { AmountWindowError, RecipientAddressError, VoucherFormatError } from './errors.js';
 import { assertAddressV2, assertDeadlinesAligned } from './invariants.js';
 
 /** The contract function that a voucher authorizes. */
 const REDEEM_FUNCTION = 'redeem';
 
-/** The token function that moves the funds inside a redeem. */
-const TRANSFER_FUNCTION = 'transfer';
+/** The function of an asset contract that moves a balance between two addresses. */
+export const TRANSFER_FUNCTION = 'transfer';
 
 /** The signed arguments of `redeem`, which exclude the recipient. */
 const SIGNED_REDEEM_ARG_COUNT = 3;
@@ -30,7 +31,7 @@ const SIGNED_REDEEM_ARG_COUNT = 3;
 export interface Voucher {
   /** The account that holds the funds and signs the entry. */
   readonly payer: string;
-  /** Stroops of the configured token. */
+  /** The amount in the smallest unit of the asset that the contract moves. */
   readonly amount: bigint;
   /** The identifier that a merchant reads back from the redeem event. */
   readonly voucherId: bigint;
@@ -69,11 +70,31 @@ export type SignEntry = (
  * a larger one. It also refuses zero and a negative amount. Both refusals
  * arrive after the payer signed, so the library refuses first.
  */
-export function assertAmount(amount: bigint): bigint {
-  if (amount < 1n || amount > CONTRACT_MAX_AMOUNT_STROOPS) {
-    throw new AmountWindowError(amount, CONTRACT_MAX_AMOUNT_STROOPS);
+export function assertAmount(config: VoucherConfig, amount: bigint): bigint {
+  if (amount < 1n || amount > config.maxAmount) {
+    throw new AmountWindowError(amount, config.maxAmount);
   }
   return amount;
+}
+
+/** The muxed address kinds, by the first character of the address. */
+const MUXED_KINDS: Readonly<Record<string, string>> = {
+  M: 'a muxed account address',
+  W: 'a muxed contract address',
+};
+
+/**
+ * Refuse an address that cannot receive the funds.
+ *
+ * SDK 16 has no validator for a `W` address, so the first character names the
+ * kind of a refused address. The check that accepts an address is the full
+ * strkey check, so a wrong name can only reach a refusal.
+ */
+export function assertRecipient(address: string): string {
+  if (StrKey.isValidEd25519PublicKey(address) || StrKey.isValidContract(address)) {
+    return address;
+  }
+  throw new RecipientAddressError(address, MUXED_KINDS[address.charAt(0)] ?? 'a malformed address');
 }
 
 /** The arguments of a `redeem` call, in declaration order. */
@@ -83,7 +104,7 @@ export function redeemArgs(voucher: Voucher, recipient: string): xdr.ScVal[] {
     nativeToScVal(voucher.amount, { type: 'i128' }),
     nativeToScVal(voucher.voucherId, { type: 'u64' }),
     nativeToScVal(voucher.expireAt, { type: 'u32' }),
-    new Address(recipient).toScVal(),
+    new Address(assertRecipient(recipient)).toScVal(),
   ];
 }
 
@@ -147,7 +168,7 @@ export function buildVoucherEntry(
   voucher: Voucher,
   nonce: bigint,
 ): xdr.SorobanAuthorizationEntry {
-  assertAmount(voucher.amount);
+  assertAmount(config, voucher.amount);
   return new xdr.SorobanAuthorizationEntry({
     credentials: xdr.SorobanCredentials.sorobanCredentialsAddressV2(
       new xdr.SorobanAddressCredentials({
@@ -210,6 +231,20 @@ function toLedger(value: unknown, field: string): number {
 }
 
 /**
+ * The contract that an entry authorizes a call on.
+ *
+ * A reader with a list of accepted contracts uses this to choose one. It reads
+ * one field and judges nothing else, so `readVoucher` still runs every check.
+ */
+export function entryContractId(entry: xdr.SorobanAuthorizationEntry): string {
+  const invoked = entry.rootInvocation().function();
+  if (invoked.switch().name !== 'sorobanAuthorizedFunctionTypeContractFn') {
+    throw new VoucherFormatError('the entry does not authorize a contract call');
+  }
+  return Address.fromScAddress(invoked.contractFn().contractAddress()).toString();
+}
+
+/**
  * Read the voucher terms back out of an authorization entry.
  *
  * The payload carries the entry and nothing else. The entry already holds
@@ -228,18 +263,14 @@ export function readVoucher(
   assertAddressV2(config, entry);
   const credentials = entry.credentials().addressV2();
 
-  const invoked = entry.rootInvocation().function();
-  if (invoked.switch().name !== 'sorobanAuthorizedFunctionTypeContractFn') {
-    throw new VoucherFormatError('the entry does not authorize a contract call');
-  }
-  const call = invoked.contractFn();
+  const contractId = entryContractId(entry);
+  const call = entry.rootInvocation().function().contractFn();
   const name = call.functionName().toString();
   if (name !== REDEEM_FUNCTION) {
     throw new VoucherFormatError(
       `the entry authorizes ${name}, and a voucher authorizes ${REDEEM_FUNCTION}`,
     );
   }
-  const contractId = Address.fromScAddress(call.contractAddress()).toString();
   if (contractId !== config.contractId) {
     throw new VoucherFormatError(
       `the entry authorizes contract ${contractId}, and this reader is ` +
@@ -272,6 +303,20 @@ export function readVoucher(
     signatureExpirationLedger,
     entry,
   };
+}
+
+/**
+ * Read a voucher for any of the accepted contracts.
+ *
+ * The contract inside the entry selects the configuration. A contract that is
+ * not on the list raises `UnknownContractError` before any other check, and
+ * before any network request.
+ */
+export function readAcceptedVoucher(
+  configs: readonly VoucherConfig[],
+  entry: xdr.SorobanAuthorizationEntry,
+): DecodedVoucher {
+  return readVoucher(configForContract(configs, entryContractId(entry)), entry);
 }
 
 /**

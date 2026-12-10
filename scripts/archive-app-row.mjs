@@ -13,13 +13,18 @@
 //
 // The command writes nothing until a caller asks for it. It first prints the
 // row that it would write, and it compares every figure that a person read
-// against the chain. Add `--write` to archive the row.
+// against the chain. Add `--write` to archive the row. Add `--dir DIR` to
+// write the row into another tree than `scripts/out/app-check/`.
 //
 // The command that archives a row from a phone is its twin, and the body that
 // both of them run lives in `evidence-set.mjs`. The two differ in the tree they
 // write to and in who made the row.
 
+import path from 'node:path';
 import { APP_CHECK_DIR, archiveScreenRow, loadEnv } from './evidence-set.mjs';
+
+/** The flag that names the tree, for a run that keeps its rows in its own folder. */
+const DIR_FLAG = '--dir';
 
 /** The screens that an application row can come from. */
 const SCREENS = ['account', 'payer', 'merchant'];
@@ -33,13 +38,20 @@ if (process.argv.includes('--list')) process.exit(0);
 
 loadEnv();
 
+const argv = process.argv.slice(2);
+const dirAt = argv.indexOf(DIR_FLAG);
+const dirValue = dirAt === -1 ? undefined : argv[dirAt + 1];
+if (dirAt !== -1 && (dirValue === undefined || dirValue.startsWith('--'))) {
+  throw new Error(`${DIR_FLAG} needs a directory`);
+}
+
 await archiveScreenRow({
-  dir: APP_CHECK_DIR,
+  dir: dirValue === undefined ? APP_CHECK_DIR : path.resolve(dirValue),
   producer: 'browser',
   namePrefix: 'app',
   producedBy: 'scripts/archive-app-row.mjs',
   screens: SCREENS,
-  argv: process.argv.slice(2),
+  argv: dirAt === -1 ? argv : [...argv.slice(0, dirAt), ...argv.slice(dirAt + 2)],
   notes: {
     account:
       'A person created a passkey account in a browser on the public name. The '

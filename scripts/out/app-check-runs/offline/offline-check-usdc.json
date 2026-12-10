@@ -1,0 +1,152 @@
+{
+  "ranAt": "2026-12-02T00:47:49.944Z",
+  "origin": "http://localhost:37965",
+  "network": "Test SDF Network ; September 2015",
+  "asset": "USDC",
+  "contractId": "CA4DG62YVXYBUMBVGX4D3VTDHLEIPXWA4TLWYKLOVWGTBGO53NPEMLXE",
+  "account": "CA7JFUXYROMKTSC7TFTCMP6TJZA6O2YHWBL5VHAMAJ7V6YCNFU6NHTHL",
+  "funding": {
+    "hash": "4814ce047a0da5731dc107b2528e75192099de790a168a4cbb86d344f33f74bf",
+    "amount": "10000000"
+  },
+  "limitSeconds": 7200,
+  "online": {
+    "view": {
+      "noticeShown": false,
+      "ledger": "6029762, read 11 seconds ago",
+      "balances": {
+        "XLM": "0.0000000 XLM",
+        "USDC": "1.0000000 USDC"
+      },
+      "staleShown": false,
+      "stale": "",
+      "navigatorOnLine": true,
+      "controlledByWorker": true
+    },
+    "ledger": {
+      "sequence": 6029762,
+      "seenAtMs": 1796172458265
+    },
+    "balances": [
+      {
+        "assetCode": "XLM",
+        "amount": "0",
+        "readAtMs": 1796172469169
+      },
+      {
+        "assetCode": "USDC",
+        "amount": "10000000",
+        "readAtMs": 1796172469163
+      }
+    ]
+  },
+  "offline": {
+    "reload": {
+      "servedByWorker": true,
+      "onLineAfterReload": false,
+      "onLine": false
+    },
+    "view": {
+      "noticeShown": true,
+      "ledger": "6029762, read 11 seconds ago",
+      "balances": {
+        "XLM": "0.0000000 XLM, last known, read on Dec 2, 2026, 1:47 AM",
+        "USDC": "1.0000000 USDC, last known, read on Dec 2, 2026, 1:47 AM"
+      },
+      "staleShown": false,
+      "stale": "",
+      "navigatorOnLine": false,
+      "controlledByWorker": true
+    }
+  },
+  "mint": {
+    "clickedAtMs": 1796172469760,
+    "panel": {
+      "title": "0.1000000 USDC",
+      "advice": "Show this to the merchant. It works with no network.",
+      "values": {
+        "Voucher": "14906604779459381642"
+      }
+    },
+    "codeDrawn": true,
+    "prompts": 1,
+    "vouchersAdded": 1,
+    "requests": [],
+    "mintRequests": 0,
+    "elapsedAtClickSeconds": 11.495
+  },
+  "ledgerWrites": "The check wrote the stored ledger three times, which no person does: back past the limit, back to just below the limit, and then back to the reading that the device stored online. The voucher of the margin case therefore lists about two hours more life in the last picture.",
+  "stale": {
+    "ageSeconds": 7260,
+    "seenAtMs": 1796165209373,
+    "elapsedAtClickSeconds": 7260.13,
+    "reload": {
+      "servedByWorker": true,
+      "onLineAfterReload": false,
+      "onLine": false
+    },
+    "view": {
+      "noticeShown": true,
+      "ledger": "6029762, read 2 hours 1 minute ago",
+      "balances": {
+        "XLM": "0.0000000 XLM, last known, read on Dec 2, 2026, 1:47 AM",
+        "USDC": "1.0000000 USDC, last known, read on Dec 2, 2026, 1:47 AM"
+      },
+      "staleShown": true,
+      "stale": "This device read the ledger 2 hours 1 minute ago. A voucher needs a reading that is at most 2 hours old. Open the application once with a network. The device then reads the ledger again.",
+      "navigatorOnLine": false,
+      "controlledByWorker": true
+    },
+    "attempt": {
+      "clickedAtMs": 1796172469503,
+      "panel": {
+        "title": "That did not work",
+        "advice": "This device read the ledger 2 hours 1 minute ago. A voucher needs a reading that is at most 2 hours old. Open the application once with a network. The device then reads the ledger again.",
+        "values": {
+          "Reason": "StaleLedgerError"
+        }
+      },
+      "codeDrawn": false,
+      "prompts": 0,
+      "vouchersAdded": 0,
+      "requests": [],
+      "mintRequests": 0
+    }
+  },
+  "margin": {
+    "ageSeconds": 7195,
+    "seenAtMs": 1796165274595,
+    "elapsedAtClickSeconds": 7195.003,
+    "attempt": {
+      "clickedAtMs": 1796172469598,
+      "panel": {
+        "title": "0.1000000 USDC",
+        "advice": "Show this to the merchant. It works with no network.",
+        "values": {
+          "Voucher": "12760459742289238116"
+        }
+      },
+      "codeDrawn": true,
+      "prompts": 1,
+      "vouchersAdded": 1,
+      "requests": [],
+      "mintRequests": 0
+    }
+  },
+  "requests": {
+    "total": 18,
+    "byServiceWorker": 14,
+    "failed": 4,
+    "answeredByNetwork": 0,
+    "unanswered": 0
+  },
+  "passkeyPrompts": "counted at navigator.credentials.get, in a virtual authenticator",
+  "failures": [],
+  "passed": true,
+  "screenshots": [
+    "offline-1-last-known-usdc.png",
+    "offline-2-stale-usdc.png",
+    "offline-3-margin-usdc.png",
+    "offline-4-code-usdc.png"
+  ]
+}

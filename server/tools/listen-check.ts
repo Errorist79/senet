@@ -25,6 +25,8 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { nativeToScVal } from '@stellar/stellar-sdk';
+import { TESTNET_USDC_CONFIG, TESTNET_XLM_CONFIG } from 'senet-voucher';
+import type { VoucherConfig } from 'senet-voucher';
 import { REDEEMED_TOPIC, readPosition } from '../src/index.js';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -40,6 +42,16 @@ const ACCEPT_BEFORE_KILL = 3;
 const PAYER = 'GAF5LEIT3GWHRMYX2UEOVOGCQMDSJVM3A7WSXO3TCC2GRND6EHCLGFXJ';
 const MERCHANT = 'GC45NTB4OWWPE5FTJ5DI3IHLLGVNB3VCGFANCFAHKFVIVRK6C2PHLSSZ';
 
+/**
+ * The contract that publishes one event.
+ *
+ * The events alternate between the two contracts, because one listener reads
+ * both through one cursor. The listener's defaults name these two contracts.
+ */
+function contractOf(index: number): VoucherConfig {
+  return index % 2 === 0 ? TESTNET_XLM_CONFIG : TESTNET_USDC_CONFIG;
+}
+
 /** One event, in the base64 shape that the network sends over JSON-RPC. */
 function rawEvent(index: number): Record<string, unknown> {
   const id = `001930351576354816${index}-000000000${index}`;
@@ -53,7 +65,7 @@ function rawEvent(index: number): Record<string, unknown> {
     type: 'contract',
     ledger: 4494450 + index,
     ledgerClosedAt: '2026-09-04T04:23:57Z',
-    contractId: 'CADGZVNCAFRHJ44P33RODTVXGXCX5EMVCYFHYFMGWNFYVILC556XGWBY',
+    contractId: contractOf(index).contractId,
     id,
     transactionIndex: 1,
     operationIndex: 0,
@@ -130,12 +142,15 @@ async function main(): Promise<void> {
   })();
 
   // The receiver. It writes what it accepted before it answers, because the
-  // answer is what moves the listener's position.
+  // answer is what moves the listener's position. It also keeps each message
+  // whose asset differs from the asset of the contract that published it.
   const accepted: string[] = [];
+  const wrongAsset: string[] = [];
   let refuseAfter = ACCEPT_BEFORE_KILL;
   const receiver = createServer((request, response) => {
     void (async () => {
-      const id = eventId(await body(request));
+      const message = await body(request);
+      const id = eventId(message);
       if (id === null) {
         response.writeHead(400).end();
         return;
@@ -144,6 +159,14 @@ async function main(): Promise<void> {
         // The listener must hold its position here rather than move past it.
         response.writeHead(500).end();
         return;
+      }
+      const index = events.findIndex((one) => one['id'] === id);
+      const expected = contractOf(index);
+      if (
+        field(message, 'asset_code') !== expected.assetCode ||
+        field(message, 'contract_id') !== expected.contractId
+      ) {
+        wrongAsset.push(id);
       }
       accepted.push(id);
       response.writeHead(204).end();
@@ -165,6 +188,10 @@ async function main(): Promise<void> {
     WEBHOOK_URL: `http://127.0.0.1:${receiverPort}`,
     LISTENER_STATE_FILE: statePath,
     LISTENER_START_LEDGER: '4494450',
+    // The feed publishes events under these two contracts, so the listener
+    // must accept exactly these two, whatever the host's file names.
+    XLM_CONTRACT_ID: TESTNET_XLM_CONFIG.contractId,
+    USDC_CONTRACT_ID: TESTNET_USDC_CONFIG.contractId,
   };
 
   /** Run the listener as a real process, and give back how it ended. */
@@ -232,7 +259,11 @@ async function main(): Promise<void> {
         throw new Error(`${id} arrived again after the restart`);
       }
     }
+    if (wrongAsset.length > 0) {
+      throw new Error(`the listener named the wrong contract or asset for ${wrongAsset.join(', ')}`);
+    }
     console.log('a killed listener repeats nothing and loses nothing');
+    console.log('each message names the contract that published it, and its asset');
   } finally {
     feed.close();
     receiver.close();

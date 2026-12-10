@@ -1,32 +1,30 @@
 import {
-  CONTRACT_MAX_AMOUNT_STROOPS,
   LEDGER_MEAN_CLOSE_SECONDS,
   LIFETIMES,
+  StaleLedgerError,
+  TESTNET_CONFIGS,
   VoucherError,
+  configForAsset,
+  configForContract,
   decodeVoucher,
   encodeVoucher,
   estimateLedger,
+  formatAmount,
   offlineExpireAt,
+  parseAmount,
   randomNonce,
   randomVoucherId,
   remainingLedgers,
   signVoucher,
-} from '@senet/core';
-import type { LifetimeName, Voucher } from '@senet/core';
+} from 'senet-voucher';
+import type { DecodedVoucher, LifetimeName, Voucher } from 'senet-voucher';
+import { balanceRows, readBalances, writeRow } from './account.js';
+import { ageText, durationText, exactDurationText, staleReading } from './banner.js';
 import { ServiceError, submitRedeem } from './api.js';
-import {
-  STROOPS_PER_XLM,
-  detail,
-  element,
-  fill,
-  lifeLeft,
-  make,
-  short,
-  toStroops,
-  xlm,
-} from './dom.js';
+import { assetAmount, detail, element, fill, fillAssetChoice, lifeLeft, make, short } from './dom.js';
+import type { ScreenHooks } from './dom.js';
 import { encodeBytes, drawToCanvas } from './qr.js';
-import { CODE_SIZE } from './config.js';
+import { CODE_SIZE, CONTRACTS_DISAGREE } from './config.js';
 import { passkeySigner } from './passkey.js';
 import { redeemDetails } from './receipt.js';
 import {
@@ -34,17 +32,17 @@ import {
   getChain,
   getLedger,
   getVouchers,
+  ledgerAgeSeconds,
   setVouchers,
-  voucherConfig,
 } from './store.js';
 import type { StoredVoucher } from './store.js';
 
 /**
  * The payer screen.
  *
- * A payer names an amount, picks how long the voucher lives, and shows the
- * code. The mint makes no network call: the device counts forward from the
- * last ledger it saw, and the passkey signs.
+ * A payer chooses an asset, names an amount, picks how long the voucher lives,
+ * and shows the code. The mint makes no network call: the device counts
+ * forward from the last ledger it saw, and the passkey signs.
  *
  * That is the whole point of this screen. A payer with no network can still
  * pay, so nothing on this path may reach for one.
@@ -69,8 +67,40 @@ function isLifetimeName(value: string): value is LifetimeName {
   return LIFETIME_ORDER.some((name) => name === value);
 }
 
+/** How often the screen writes the age of the ledger reading again, in milliseconds. */
+const AGE_TICK_MS = 1_000;
+
+/** The browser events that report a change of the network link. */
+const LINK_EVENTS = ['online', 'offline'] as const;
+
+/**
+ * Why a mint cannot use the ledger reading, and what the person does about it.
+ *
+ * The text names the age and the limit in units that a person reads, and the
+ * one action that clears the refusal. A clock that moved back leaves no age to
+ * name, so the text names the cause instead.
+ *
+ * The short form of an age names whole units only. An age just past the limit
+ * then reads the same as the limit, so such an age names every unit instead.
+ */
+function staleAdvice(refusal: StaleLedgerError): string {
+  const limit = durationText(refusal.limitSeconds);
+  const age = ageText(refusal.elapsedSeconds);
+  const shownAge = age === limit ? exactDurationText(refusal.elapsedSeconds) : age;
+  return (
+    (shownAge === null
+      ? 'The device clock moved back after the last ledger reading, so the age of that reading is not known. '
+      : `This device read the ledger ${shownAge} ago. `) +
+    `A voucher needs a reading that is at most ${limit} old. ` +
+    'Open the application once with a network. The device then reads the ledger again.'
+  );
+}
+
 /** Read a code and a message out of a caught value of unknown type. */
 function reason(caught: unknown): { code: string; message: string } {
+  if (caught instanceof StaleLedgerError) {
+    return { code: caught.name, message: staleAdvice(caught) };
+  }
   if (caught instanceof VoucherError) return { code: caught.name, message: caught.message };
   if (caught instanceof ServiceError) return { code: caught.code, message: caught.message };
   if (caught instanceof Error && caught.name === 'NotAllowedError') {
@@ -79,14 +109,45 @@ function reason(caught: unknown): { code: string; message: string } {
   return { code: 'APPLICATION_FAILED', message: 'The application could not finish that step.' };
 }
 
+/**
+ * Read a stored voucher back out of its payload.
+ *
+ * The service takes the entry, and the payload carries the prefix in front of
+ * it. The library wrote both, and it reads both back. The read accepts only
+ * the contract that the device stored, so a payload for another contract stops
+ * here and reaches no network.
+ */
+function decodeStored(voucher: StoredVoucher): DecodedVoucher {
+  const bytes = Uint8Array.from(window.atob(voucher.payloadBase64), (c) => c.charCodeAt(0));
+  return decodeVoucher([configForContract(TESTNET_CONFIGS, voucher.contractId)], bytes);
+}
+
+/** Whether one account signed a stored voucher. A payload that no longer reads is nobody's. */
+function signedBy(voucher: StoredVoucher, contractId: string): boolean {
+  try {
+    return decodeStored(voucher).payer === contractId;
+  } catch {
+    return false;
+  }
+}
+
 /** Wire the payer screen to the document. */
-export function startPayerScreen(): void {
+export function startPayerScreen(): ScreenHooks {
   const form = element('payer-form', HTMLFormElement);
+  const asset = element('payer-asset', HTMLSelectElement);
+  const amountLabel = element('payer-amount-label', HTMLSpanElement);
   const amount = element('payer-amount', HTMLInputElement);
   const lifetime = element('payer-lifetime', HTMLSelectElement);
   const mint = element('payer-mint', HTMLButtonElement);
   const panel = element('payer-panel', HTMLDivElement);
   const list = element('payer-list', HTMLDivElement);
+  const balanceBox = element('payer-balances', HTMLDivElement);
+  const offline = element('payer-offline', HTMLDivElement);
+  const stale = element('payer-stale', HTMLParagraphElement);
+  const ledgerRow = detail('Last ledger', 'no ledger seen');
+  offline.append(ledgerRow);
+
+  fillAssetChoice(asset);
 
   for (const name of LIFETIME_ORDER) {
     const option = make('option', '', LIFETIME_LABELS[name]);
@@ -95,6 +156,57 @@ export function startPayerScreen(): void {
       option.selected = name === DEFAULT_LIFETIME;
       lifetime.append(option);
     }
+  }
+
+  /** Name the chosen asset and its largest amount on the form. */
+  function showAsset(): void {
+    const config = configForAsset(TESTNET_CONFIGS, asset.value);
+    amountLabel.textContent = `Amount in ${config.assetCode}`;
+    amount.max = formatAmount(config.maxAmount);
+  }
+
+  /**
+   * Read what the account holds of each asset.
+   *
+   * This read needs a network, and a mint does not. A row without an answer
+   * shows the last known value, so a payer with no network still sees one.
+   * The notice above the rows then says that the screen shows last known
+   * values, with the last ledger and its age.
+   *
+   * Each read draws new rows. A read that started for an earlier account then
+   * writes into rows that the screen no longer shows.
+   */
+  async function showBalances(): Promise<void> {
+    const balances = balanceRows('payer');
+    fill(balanceBox, ...balances.map(({ row }) => row));
+    const account = getAccount();
+    if (account === null) {
+      for (const { row } of balances) writeRow(row, 'no account on this device');
+      offline.hidden = navigator.onLine;
+      return;
+    }
+    const answered = await readBalances(account.contractId, balances);
+    if (balances.some(({ row }) => row.isConnected)) offline.hidden = answered;
+  }
+
+  /**
+   * Say which ledger the device knows and how old that record is. Say also
+   * why a mint refuses a ledger record that is too old.
+   *
+   * The age grows while the screen shows, so a timer calls this again.
+   */
+  function showLedger(): void {
+    const seen = getLedger();
+    const refusal = seen === null ? null : staleReading(seen);
+    const age = seen === null ? null : ageText(ledgerAgeSeconds(seen));
+    writeRow(
+      ledgerRow,
+      seen === null
+        ? 'no ledger seen'
+        : `${seen.sequence}, ${age === null ? 'age unknown' : `read ${age} ago`}`,
+    );
+    stale.textContent = refusal === null ? '' : staleAdvice(refusal);
+    stale.hidden = refusal === null;
   }
 
   /** Show one failure, in the shape that every screen uses. */
@@ -117,7 +229,7 @@ export function startPayerScreen(): void {
     const symbol = encodeBytes(bytes);
     const box = make('div', 'result result-good');
     box.append(
-      make('h2', 'result-title', xlm(voucher.amountStroops)),
+      make('h2', 'result-title', assetAmount(voucher.amount, voucher.assetCode)),
       make('p', 'result-advice', 'Show this to the merchant. It works with no network.'),
     );
     const canvas = document.createElement('canvas');
@@ -127,21 +239,31 @@ export function startPayerScreen(): void {
     drawToCanvas(canvas, symbol, CODE_SIZE);
   }
 
-  /** Draw every voucher that this device minted. */
+  /**
+   * Draw every voucher that the current account signed.
+   *
+   * The filter sits on the screen and not in the store. The store keeps every
+   * voucher that this device minted, because a later sign in can bring another
+   * account back. A void pays a voucher to the current account. For a voucher
+   * of another account, that is a payment between two accounts and not a void.
+   * The payer comes from the signed entry, because the contract checks that
+   * entry and not the stored copy.
+   */
   function showList(): void {
-    const vouchers = getVouchers();
+    const account = getAccount();
+    const vouchers =
+      account === null ? [] : getVouchers().filter((one) => signedBy(one, account.contractId));
     if (vouchers.length === 0) {
       fill(list, make('p', 'screen-note', 'No voucher yet. Mint one above.'));
       return;
     }
     const seen = getLedger();
-    const now =
-      seen === null ? null : estimateLedger(seen.sequence, (Date.now() - seen.seenAtMs) / 1000);
+    const now = seen === null ? null : estimateLedger(seen.sequence, ledgerAgeSeconds(seen));
     const rows = vouchers.map((voucher) => {
       const row = make('div', `voucher voucher-${voucher.state}`);
       const left = now === null ? null : remainingLedgers(voucher.expireAt, now);
       row.append(
-        make('span', 'voucher-amount', xlm(voucher.amountStroops)),
+        make('span', 'voucher-amount', assetAmount(voucher.amount, voucher.assetCode)),
         make(
           'span',
           'voucher-life',
@@ -188,6 +310,10 @@ export function startPayerScreen(): void {
       showProblem('NO_SETTINGS', 'This device has no settings yet. Open it once with a network.');
       return;
     }
+    if (!chain.agrees) {
+      showProblem(CONTRACTS_DISAGREE.code, CONTRACTS_DISAGREE.message);
+      return;
+    }
     if (account === null) {
       showProblem('NO_ACCOUNT', 'Create an account first, on the account screen.');
       return;
@@ -203,25 +329,36 @@ export function startPayerScreen(): void {
     }
 
     mint.disabled = true;
-    fill(panel, make('p', 'waiting', 'Your device is asking you to confirm the passkey.'));
     try {
-      const config = voucherConfig(chain);
-      const elapsedSeconds = (Date.now() - seen.seenAtMs) / 1000;
+      const config = configForAsset(TESTNET_CONFIGS, asset.value);
+      const units = parseAmount(amount.value.trim());
       const name = isLifetimeName(lifetime.value) ? lifetime.value : DEFAULT_LIFETIME;
-      const lifetimeLedgers = LIFETIMES[name];
+      // The library refuses a ledger reading that is too old here. The refusal
+      // comes before the screen asks for the passkey, and before the device does.
       const voucher: Voucher = {
         payer: account.contractId,
-        amount: toStroops(amount.value),
+        amount: units,
         voucherId: randomVoucherId(),
-        expireAt: offlineExpireAt(seen.sequence, elapsedSeconds, lifetimeLedgers),
+        expireAt: offlineExpireAt(config, seen.sequence, ledgerAgeSeconds(seen), LIFETIMES[name]),
       };
+      fill(
+        panel,
+        make(
+          'p',
+          'waiting',
+          `Your device is asking you to confirm a voucher for ` +
+            `${assetAmount(units.toString(), config.assetCode)}.`,
+        ),
+      );
       const entry = await signVoucher(config, voucher, randomNonce(), passkeySigner(chain));
       const payload = encodeVoucher(config, entry);
       let binary = '';
       for (const byte of payload) binary += String.fromCharCode(byte);
       const stored: StoredVoucher = {
         voucherId: voucher.voucherId.toString(),
-        amountStroops: voucher.amount.toString(),
+        amount: voucher.amount.toString(),
+        contractId: config.contractId,
+        assetCode: config.assetCode,
         expireAt: voucher.expireAt,
         mintedAtMs: Date.now(),
         payloadBase64: window.btoa(binary),
@@ -253,12 +390,16 @@ export function startPayerScreen(): void {
       showProblem('NO_ACCOUNT', 'This device has no account, so it cannot void a voucher.');
       return;
     }
-    fill(panel, make('p', 'waiting', 'Paying the voucher back to your own account.'));
+    fill(
+      panel,
+      make(
+        'p',
+        'waiting',
+        `Paying ${assetAmount(voucher.amount, voucher.assetCode)} back to your own account.`,
+      ),
+    );
     try {
-      // The service takes the entry, and the payload carries the prefix in
-      // front of it. The library wrote both, and it reads both back.
-      const bytes = Uint8Array.from(window.atob(voucher.payloadBase64), (c) => c.charCodeAt(0));
-      const decoded = decodeVoucher(voucherConfig(chain), bytes);
+      const decoded = decodeStored(voucher);
       const reply = await submitRedeem(decoded.entry.toXDR('base64'), account.contractId);
       const box = make('div', `result result-${reply.outcome === 'SUCCESS' ? 'good' : 'bad'}`);
       box.append(
@@ -294,7 +435,32 @@ export function startPayerScreen(): void {
     event.preventDefault();
     void mintVoucher();
   });
+  asset.addEventListener('change', showAsset);
 
-  amount.max = (CONTRACT_MAX_AMOUNT_STROOPS / STROOPS_PER_XLM).toString();
+  showAsset();
   showList();
+  void showBalances();
+
+  /** The timer that writes the age of the ledger reading while the screen shows. */
+  let ticker: number | null = null;
+  /**
+   * Read the balances again when the network link changes. The rows and the
+   * notice then follow at once, and not at the next visit. The screen listens
+   * only while it shows, because a hidden screen needs no read.
+   */
+  const reread = (): void => void showBalances();
+  return {
+    refresh: () => {
+      showList();
+      void showBalances();
+      showLedger();
+      ticker ??= window.setInterval(showLedger, AGE_TICK_MS);
+      for (const change of LINK_EVENTS) window.addEventListener(change, reread);
+    },
+    leave: () => {
+      if (ticker !== null) window.clearInterval(ticker);
+      ticker = null;
+      for (const change of LINK_EVENTS) window.removeEventListener(change, reread);
+    },
+  };
 }

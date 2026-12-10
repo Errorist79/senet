@@ -1,8 +1,8 @@
 /**
  * The redemption listener.
  *
- * It reads the contract's events and posts one message per redemption. Two
- * modes, one body of code:
+ * It reads the events of every accepted voucher contract, and it posts one
+ * message per redemption. Two modes, one body of code:
  *
  *   npm run listen --workspace @senet/server            reads to the end and exits
  *   npm run listen --workspace @senet/server -- forever runs until it stops
@@ -29,9 +29,11 @@
  * of status 78 stops the merchant feed until a person acts.
  */
 import { rpc } from '@stellar/stellar-sdk';
+import { assertSdkVersion } from 'senet-voucher';
 import {
   EXIT_CURSOR_AGED_OUT,
   findAgedOut,
+  installedSdkVersion,
   isLoopbackUrl,
   loadEnvFile,
   postToWebhook,
@@ -43,6 +45,9 @@ import {
 import type { RunOutcome, RunUntil } from '../src/index.js';
 
 async function main(): Promise<void> {
+  // A release that cannot read the network stops here, before it reads a
+  // ledger. A restart loop then names the version, and not a decoder fault.
+  assertSdkVersion(installedSdkVersion());
   loadEnvFile();
   const config = readConfig();
   const listener = readListenerConfig();
@@ -55,7 +60,9 @@ async function main(): Promise<void> {
   const held = readPosition(config.listenerStatePath);
   const firstLedger = listener.startLedger ?? (await server.getLatestLedger()).sequence;
 
-  console.log(`contract   ${config.voucher.contractId}`);
+  for (const voucher of config.vouchers) {
+    console.log(`contract   ${voucher.contractId} ${voucher.assetCode}`);
+  }
   console.log(`webhook    ${listener.webhookUrl}`);
   console.log(`state      ${config.listenerStatePath}`);
   console.log(`from       ${held === null ? `ledger ${firstLedger}` : `cursor ${held.cursor}`}`);
@@ -66,7 +73,7 @@ async function main(): Promise<void> {
     outcome = await runListener(
       {
         server,
-        contractId: config.voucher.contractId,
+        contracts: config.vouchers,
         statePath: config.listenerStatePath,
         deliver: postToWebhook(listener.webhookUrl),
       },

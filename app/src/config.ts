@@ -1,9 +1,10 @@
 /**
  * What the application knows before it asks the service.
  *
- * The chain identities are not here. The service names the contract, the
- * network and the token, and the application reads them once at start. One
- * place holds them, and the application keeps no copy that can disagree.
+ * The voucher contracts are not here. The library carries the list of accepted
+ * contracts, and the build reads and signs every voucher with that list. The
+ * service names the network, the RPC address and the account code, and the
+ * application reads them once at start.
  */
 
 /** Where the service answers. The same origin serves it, behind any host. */
@@ -12,13 +13,17 @@ export const API_BASE = '/api';
 /** The name that the application shows, and that a device installs it under. */
 export const APP_NAME = 'Senet';
 
-/** Keys in the browser's local storage. One place, so a rename orphans nothing. */
-export const STORAGE = {
-  account: 'senet.account',
-  chain: 'senet.chain',
-  ledger: 'senet.ledger',
-  merchant: 'senet.merchant',
-  vouchers: 'senet.vouchers',
+/**
+ * The refusal when the service names other voucher contracts than this build.
+ *
+ * The build reads a code with its own list, and the service redeems with its
+ * list. Two lists can give one code two meanings, so neither screen acts.
+ */
+export const CONTRACTS_DISAGREE = {
+  code: 'CONTRACTS_DISAGREE',
+  message:
+    'The service names other voucher contracts than this application. ' +
+    'Do not mint or take a voucher. Tell the operator.',
 } as const;
 
 /**

@@ -1,13 +1,94 @@
 {
   "network": "Test SDF Network ; September 2015",
   "contractId": "CADGZVNCAFRHJ44P33RODTVXGXCX5EMVCYFHYFMGWNFYVILC556XGWBY",
-  "producedAt": "2026-09-04T04:50:17.441Z",
-  "producedBy": "scripts/archive-app-row.mjs",
-  "summary": {
-    "origin": "http://127.0.0.1:33277",
-    "serviceWorkerActive": true
-  },
+  "producedAt": "2026-12-01T22:22:03.196Z",
   "rows": [
+    {
+      "name": "app-account-36e30977d043",
+      "hash": "36e30977d04362f0d11772851880ef25f3e1d87bed7187861adb099386e77739",
+      "note": "A person created a passkey account in a browser on the public name. The registration signed the deployment, the fee-payer service paid for it, and the account screen showed the account and its balance.",
+      "producer": "browser",
+      "screen": "account",
+      "shown": {
+        "title": "Your account",
+        "advice": "The passkey stays in this device. There is no seed phrase.",
+        "values": {
+          "Address": "CCRHXBOUUPKHBBEHABZN4EQ43MPWS3QSAGTJX76SCUAQXU6LT7GWIBIG",
+          "Created by": "36e30977d04362f0d11772851880ef25f3e1d87bed7187861adb099386e77739",
+          "Balance": "10000.0000000 XLM"
+        }
+      }
+    },
+    {
+      "name": "app-merchant-15942688188649364855",
+      "hash": "c5523da970225debd8563ceafcd4c201ba5c9e171f1071afe0de5908fda8dbcf",
+      "note": "The app-check tool built the transaction in a browser and submitted it through the fee-payer service on the host channel accounts. A virtual authenticator signed it, for a local origin. The merchant screen then confirmed the payment from the event, and the listener delivered the webhook.",
+      "producer": "browser",
+      "screen": "merchant",
+      "contractId": "CA4DG62YVXYBUMBVGX4D3VTDHLEIPXWA4TLWYKLOVWGTBGO53NPEMLXE",
+      "shown": {
+        "title": "Paid",
+        "advice": "The ledger holds the payment. Give the goods to the payer.",
+        "values": {
+          "Amount": "0.1000000 USDC",
+          "Fee charged": "0.0016240 XLM",
+          "Recipient": "GA5TP2EJO2KNX4IU3ETPZP7QCAGRFS62DNDYKV7IUNWJNCKQ5G4HHZVI"
+        }
+      }
+    },
+    {
+      "name": "app-merchant-16000081122803736335",
+      "hash": "998f3aa11f902a505ffa2441eaa2bb58a87c2c2dab14f09887c682b21f37857b",
+      "note": "The app-check tool built the transaction in a browser and submitted it through the fee-payer service on the host channel accounts. A virtual authenticator signed it, for a local origin.",
+      "producer": "browser",
+      "screen": "merchant",
+      "contractId": "CADGZVNCAFRHJ44P33RODTVXGXCX5EMVCYFHYFMGWNFYVILC556XGWBY",
+      "shown": {
+        "title": "Paid",
+        "advice": "The ledger holds the payment. Give the goods to the payer.",
+        "values": {
+          "Amount": "0.1000000 XLM",
+          "Ledger": "6027165",
+          "Fee charged": "0.0015875 XLM",
+          "Recipient": "GCAJ2M3TN466PRW4ES2OBPYT75YIVJF635KE62DPFN7JEVJWBSI7D5A4"
+        }
+      }
+    },
+    {
+      "name": "app-merchant-1631997244586551156",
+      "hash": "a78d10653cf8619a07a7ec032d1b1712f805286287c26c258cbc23720ffbcec2",
+      "note": "The app-check tool built the transaction in a browser and submitted it through the fee-payer service on the host channel accounts. A virtual authenticator signed it, for a local origin. The wallet held USDC and no XLM.",
+      "producer": "browser",
+      "screen": "merchant",
+      "contractId": "CA4DG62YVXYBUMBVGX4D3VTDHLEIPXWA4TLWYKLOVWGTBGO53NPEMLXE",
+      "shown": {
+        "title": "Paid",
+        "advice": "The ledger holds the payment. Give the goods to the payer.",
+        "values": {
+          "Amount": "0.1000000 USDC",
+          "Ledger": "6027170",
+          "Fee charged": "0.0016234 XLM",
+          "Recipient": "GA5TP2EJO2KNX4IU3ETPZP7QCAGRFS62DNDYKV7IUNWJNCKQ5G4HHZVI"
+        }
+      }
+    },
+    {
+      "name": "app-merchant-6024133532394813052",
+      "hash": "2075e632e98ef734fee1a471eaadce67d6912166b09f1de3a41724275c8ce4b7",
+      "note": "The app-check tool built the transaction in a browser and submitted it through the fee-payer service on the host channel accounts. A virtual authenticator signed it, for a local origin. The merchant screen then confirmed the payment from the event, and the listener delivered the webhook.",
+      "producer": "browser",
+      "screen": "merchant",
+      "contractId": "CA4DG62YVXYBUMBVGX4D3VTDHLEIPXWA4TLWYKLOVWGTBGO53NPEMLXE",
+      "shown": {
+        "title": "Paid",
+        "advice": "The ledger holds the payment. Give the goods to the payer.",
+        "values": {
+          "Amount": "0.1000000 USDC",
+          "Fee charged": "0.0016234 XLM",
+          "Recipient": "GA5TP2EJO2KNX4IU3ETPZP7QCAGRFS62DNDYKV7IUNWJNCKQ5G4HHZVI"
+        }
+      }
+    },
     {
       "name": "app-merchant-905134460058084626",
       "hash": "d205263f859e7e4433573f9dd4e3b6c267facc2932727ee9d297d35f6c5a5ecf",
@@ -30,20 +111,25 @@
       }
     },
     {
-      "name": "app-account-36e30977d043",
-      "hash": "36e30977d04362f0d11772851880ef25f3e1d87bed7187861adb099386e77739",
-      "note": "A person created a passkey account in a browser on the public name. The registration signed the deployment, the fee-payer service paid for it, and the account screen showed the account and its balance.",
+      "name": "app-payer-2898190381653375681",
+      "hash": "2758d560f952ff1319469f2ebebf3a8598934f04dbe93b782a6058553148b926",
+      "note": "The payer-check tool built the transaction in a browser and submitted it through the fee-payer service on the host channel accounts. A virtual authenticator signed it, for a local origin. The payer voided a USDC voucher to their own address.",
       "producer": "browser",
-      "screen": "account",
+      "screen": "payer",
+      "contractId": "CA4DG62YVXYBUMBVGX4D3VTDHLEIPXWA4TLWYKLOVWGTBGO53NPEMLXE",
       "shown": {
-        "title": "Your account",
-        "advice": "The passkey stays in this device. There is no seed phrase.",
+        "title": "Voided",
+        "advice": "Nobody else can use this voucher now. The funds stayed with you.",
         "values": {
-          "Address": "CCRHXBOUUPKHBBEHABZN4EQ43MPWS3QSAGTJX76SCUAQXU6LT7GWIBIG",
-          "Created by": "36e30977d04362f0d11772851880ef25f3e1d87bed7187861adb099386e77739",
-          "Balance": "10000.0000000 XLM"
+          "Amount": "0.1000000 USDC",
+          "Fee charged": "0.0013924 XLM"
         }
       }
     }
-  ]
+  ],
+  "summary": {
+    "origin": "http://127.0.0.1:33277",
+    "serviceWorkerActive": true
+  },
+  "producedBy": "scripts/archive-app-row.mjs"
 }

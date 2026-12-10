@@ -18,6 +18,7 @@
  *     npm run origin-check --workspace @senet/server
  */
 import { launch } from 'puppeteer-core';
+import { required } from './check-run.js';
 
 /** How long the check waits for the page to settle. */
 const STEP_TIMEOUT_MS = 60_000;
@@ -82,15 +83,6 @@ async function readRelease(origin: string): Promise<Release> {
     throw new Error('this deployment came from a working tree rather than from an export');
   }
   return release;
-}
-
-/** Read a variable that the check cannot run without. */
-function required(name: string): string {
-  const value = process.env[name];
-  if (value === undefined || value === '') {
-    throw new Error(`${name} is not set, and the check needs it`);
-  }
-  return value;
 }
 
 async function main(): Promise<void> {

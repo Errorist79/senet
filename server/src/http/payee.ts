@@ -1,6 +1,6 @@
-import { buildPayUri, signUri } from '@senet/core';
+import { VoucherError, buildPayRequest, parseAmount, signUri } from 'senet-voucher';
 import type { ServerConfig } from '../config.js';
-import { badRequest, requireString } from './transport.js';
+import { badRequest, requireAsset, requireString } from './transport.js';
 
 /**
  * The payee-presented payment request.
@@ -27,20 +27,17 @@ export interface PayeeReply {
  * whole context. A function that states what it needs is a function that a
  * test calls directly. It needs no fee-payer and no network client.
  *
- * The request names the network that this service pays on. A wallet reads a
- * request without that field as a request for the public network.
+ * The caller names the asset by its code. The request then names the network
+ * and the issuer of that asset. So a wallet pays the asset that this service
+ * accepts, and not another one under the same code.
  */
 export function payeeRoute(
-  config: Pick<ServerConfig, 'rpId' | 'sep7SigningSecret'> & {
-    readonly voucher: Pick<ServerConfig['voucher'], 'network'>;
-  },
+  config: Pick<ServerConfig, 'rpId' | 'sep7SigningSecret' | 'vouchers'>,
   body: Record<string, unknown>,
 ): PayeeReply {
   const destination = requireString(body, 'destination');
-  const amount = requireString(body, 'amount');
-  if (!/^[0-9]+(\.[0-9]{1,7})?$/.test(amount)) {
-    throw badRequest('BAD_AMOUNT', 'amount is an XLM figure with up to seven decimal places');
-  }
+  const asset = requireAsset(config.vouchers, requireString(body, 'assetCode'));
+  const amountText = requireString(body, 'amount');
   const message = typeof body['msg'] === 'string' ? body['msg'] : undefined;
 
   // The origin domain is the relying party, and one constant names both. One
@@ -50,11 +47,18 @@ export function payeeRoute(
   // and it would be free to drift from the first.
   const originDomain = config.rpId;
 
-  const networkPassphrase = config.voucher.network;
-  const uri = buildPayUri(
-    message === undefined
-      ? { destination, networkPassphrase, amount, originDomain }
-      : { destination, networkPassphrase, amount, originDomain, msg: message },
-  );
+  let uri: string;
+  try {
+    uri = buildPayRequest({
+      destination,
+      asset,
+      amount: parseAmount(amountText),
+      msg: message,
+      originDomain,
+    });
+  } catch (caught) {
+    if (caught instanceof VoucherError) throw badRequest(caught.name, caught.message);
+    throw caught;
+  }
   return { uri: signUri(uri, config.sep7SigningSecret), originDomain };
 }

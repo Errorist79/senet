@@ -2,6 +2,8 @@ import { readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import type { Stats } from 'node:fs';
 import { Address, scValToNative } from '@stellar/stellar-sdk';
 import type { rpc, xdr } from '@stellar/stellar-sdk';
+import { configForContract } from 'senet-voucher';
+import type { VoucherConfig } from 'senet-voucher';
 import {
   DELIVERY_ATTEMPTS_WHEN_QUIET,
   DELIVERY_BACKOFF_CEILING_MS,
@@ -47,10 +49,19 @@ export interface RedemptionMessage {
    * consumer that treats a void differently compares these two fields.
    */
   readonly recipient: string;
-  /** The amount in stroops, as decimal text. */
-  readonly amount: string;
   /** The ledger after which the contract refuses the voucher. */
   readonly expire_at: number;
+  /** The amount in the smallest unit of the asset, as decimal text. */
+  readonly amount: string;
+  /** The voucher contract that published the event. */
+  readonly contract_id: string;
+  /**
+   * The asset that the contract moves.
+   *
+   * Both contracts publish the same event with the same fields. Only the
+   * contract tells an amount of XLM from an amount of USDC.
+   */
+  readonly asset_code: string;
   /** The transaction that carried the redemption. */
   readonly tx_hash: string;
   /** The ledger that closed with the transaction in it. */
@@ -126,13 +137,23 @@ function address(value: unknown): string | null {
  * The reader inspects what the network sent rather than what the contract
  * promises. A change to the event that this reader does not know produces
  * nothing. A caller reports that, and no message goes out that lacks a field.
+ *
+ * An event from a contract outside `contracts` raises `UnknownContractError`.
+ * A caller asks the network for the events of those contracts only, so such
+ * an event is a fault of the caller. A message under a guessed asset would
+ * report a payment in the wrong currency.
  */
-export function readRedemption(event: rpc.Api.EventResponse): RedemptionMessage | null {
+export function readRedemption(
+  contracts: readonly VoucherConfig[],
+  event: rpc.Api.EventResponse,
+): RedemptionMessage | null {
   const topics: readonly xdr.ScVal[] = event.topic;
   const first = topics[0];
   const second = topics[1];
   if (first === undefined || second === undefined) return null;
   if (scValToNative(first) !== REDEEMED_TOPIC) return null;
+  if (event.contractId === undefined) return null;
+  const contract = configForContract(contracts, event.contractId.contractId());
 
   const voucherId = decimal(scValToNative(second));
   const body: unknown = scValToNative(event.value);
@@ -152,6 +173,8 @@ export function readRedemption(event: rpc.Api.EventResponse): RedemptionMessage 
     payer,
     recipient,
     amount,
+    contract_id: contract.contractId,
+    asset_code: contract.assetCode,
     expire_at: expireAt,
     tx_hash: event.txHash,
     ledger: event.ledger,
@@ -300,7 +323,8 @@ export function writeStall(path: string, cursor: string | null, stuckOn: string)
 /** What one listener needs to run. */
 export interface ListenerParts {
   readonly server: Pick<rpc.Server, 'getEvents'>;
-  readonly contractId: string;
+  /** The voucher contracts whose events the listener reads, in one filter. */
+  readonly contracts: readonly VoucherConfig[];
   readonly statePath: string;
   readonly deliver: Deliver;
 }
@@ -331,7 +355,12 @@ export async function pollOnce(
   parts: ListenerParts,
   from: Position | { startLedger: number },
 ): Promise<PollResult> {
-  const filters = [{ type: 'contract' as const, contractIds: [parts.contractId] }];
+  // One filter names every contract, so one cursor orders the redemptions of
+  // both assets. Two filters would need two positions, and a restart between
+  // them could repeat or skip a redemption.
+  const filters = [
+    { type: 'contract' as const, contractIds: parts.contracts.map((one) => one.contractId) },
+  ];
   const page =
     'cursor' in from
       ? await parts.server.getEvents({ cursor: from.cursor, filters, limit: EVENT_PAGE_LIMIT })
@@ -344,7 +373,7 @@ export async function pollOnce(
   let delivered = 0;
   let position = 'cursor' in from ? from.cursor : null;
   for (const event of page.events) {
-    const message = readRedemption(event);
+    const message = readRedemption(parts.contracts, event);
     if (message !== null && !(await parts.deliver(message))) {
       // The position does not move. The file is rewritten anyway, so that a
       // reader can tell a listener that is stuck from one that has stopped.

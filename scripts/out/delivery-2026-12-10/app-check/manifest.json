@@ -1,0 +1,141 @@
+{
+  "network": "Test SDF Network ; September 2015",
+  "contractId": "CADGZVNCAFRHJ44P33RODTVXGXCX5EMVCYFHYFMGWNFYVILC556XGWBY",
+  "producedAt": "2026-12-10T16:34:14.733Z",
+  "rows": [
+    {
+      "name": "app-account-060a4b0883af",
+      "hash": "060a4b0883af7809700a3822b4fb003fdaec150457d7a0cefc8b815df487db2e",
+      "note": "A person created a passkey account in a browser on the public name. The registration signed the deployment, the fee-payer service paid for it, and the account screen showed the account and its balance.",
+      "producer": "browser",
+      "screen": "account",
+      "shown": {
+        "title": "Your account",
+        "advice": "The passkey stays in this device. There is no seed phrase.",
+        "values": {
+          "Address": "CCIBBOT24FCCJ5SI5XE6NJQGKYJCIUREHUOGIPITRLOMRNS3PHQWHDR5",
+          "Created by": "060a4b0883af7809700a3822b4fb003fdaec150457d7a0cefc8b815df487db2e",
+          "XLM balance": "reading",
+          "USDC balance": "reading"
+        }
+      }
+    },
+    {
+      "name": "app-account-0f0ff09a39db",
+      "hash": "0f0ff09a39db57372c23dc445fa417f07b598b586001eeb5c0eb603ec51cf787",
+      "note": "A person created a passkey account in a browser on the public name. The registration signed the deployment, the fee-payer service paid for it, and the account screen showed the account and its balance.",
+      "producer": "browser",
+      "screen": "account",
+      "shown": {
+        "title": "Your account",
+        "advice": "The passkey stays in this device. There is no seed phrase.",
+        "values": {
+          "Address": "CDBY75NLELUO5CFCUV3QK7ESVF37XCXG57BR2KADRXXZ3IRCIB7BA4FF",
+          "Created by": "0f0ff09a39db57372c23dc445fa417f07b598b586001eeb5c0eb603ec51cf787",
+          "XLM balance": "reading",
+          "USDC balance": "reading"
+        }
+      }
+    },
+    {
+      "name": "app-account-1eb1171a63bf",
+      "hash": "1eb1171a63bfdecb0962c1cbe714a57499ad641404257903a81c490599461ae7",
+      "note": "A person created a passkey account in a browser on the public name. The registration signed the deployment, the fee-payer service paid for it, and the account screen showed the account and its balance.",
+      "producer": "browser",
+      "screen": "account",
+      "shown": {
+        "title": "Your account",
+        "advice": "The passkey stays in this device. There is no seed phrase.",
+        "values": {
+          "Address": "CCJOSQDQU4WQYGXPEMIU6NAJSZXRJF77JX5E52J4V3SBBFXHAH22CN6X",
+          "Created by": "1eb1171a63bfdecb0962c1cbe714a57499ad641404257903a81c490599461ae7",
+          "XLM balance": "reading",
+          "USDC balance": "reading"
+        }
+      }
+    },
+    {
+      "name": "app-account-846db9c0c19d",
+      "hash": "846db9c0c19d4f83f329aea94783f844703c793a91ce86cd71dfc20659d176e3",
+      "note": "A person created a passkey account in a browser on the public name. The registration signed the deployment, the fee-payer service paid for it, and the account screen showed the account and its balance.",
+      "producer": "browser",
+      "screen": "account",
+      "shown": {
+        "title": "Your account",
+        "advice": "The passkey stays in this device. There is no seed phrase.",
+        "values": {
+          "Address": "CCYKGGTGYMF4EJSNDBX6PGPN6PUGNJGWWQGWONDE73PJ2IUR5FCMTKAO",
+          "Created by": "846db9c0c19d4f83f329aea94783f844703c793a91ce86cd71dfc20659d176e3",
+          "XLM balance": "reading",
+          "USDC balance": "reading"
+        }
+      }
+    },
+    {
+      "name": "app-account-990aa1f4b935",
+      "hash": "990aa1f4b935b77418740d7f955e84d4ea757c9788685c8426cb4498ba5757fb",
+      "note": "A person created a passkey account in a browser on the public name. The registration signed the deployment, the fee-payer service paid for it, and the account screen showed the account and its balance.",
+      "producer": "browser",
+      "screen": "account",
+      "shown": {
+        "title": "Your account",
+        "advice": "The passkey stays in this device. There is no seed phrase.",
+        "values": {
+          "Address": "CBFPEJ6XBPXRTLTENUN72ANHFOYPKGTDFDGWRHYEWR34CP5BURUM4MGA",
+          "Created by": "990aa1f4b935b77418740d7f955e84d4ea757c9788685c8426cb4498ba5757fb",
+          "XLM balance": "reading",
+          "USDC balance": "reading"
+        }
+      }
+    },
+    {
+      "name": "app-merchant-662044273728407507",
+      "hash": "7e5816d8de342f9d42a608a520cb0e53dfda921a665a3c014fa2907d2fee45d5",
+      "note": "The application built the transaction in a browser and submitted it through the fee-payer service. The merchant screen showed the result.",
+      "producer": "browser",
+      "screen": "merchant",
+      "contractId": "CA4DG62YVXYBUMBVGX4D3VTDHLEIPXWA4TLWYKLOVWGTBGO53NPEMLXE",
+      "shown": {
+        "title": "Paid",
+        "advice": "The ledger holds the payment. Give the goods to the payer.",
+        "values": {
+          "Outcome": "SUCCESS",
+          "Amount": "0.1000000 USDC",
+          "Contract": "CA4DG62YVXYBUMBVGX4D3VTDHLEIPXWA4TLWYKLOVWGTBGO53NPEMLXE",
+          "Voucher": "662044273728407507",
+          "Payer": "CCYKGGTGYMF4EJSNDBX6PGPN6PUGNJGWWQGWONDE73PJ2IUR5FCMTKAO",
+          "Recipient": "GA5TP2EJO2KNX4IU3ETPZP7QCAGRFS62DNDYKV7IUNWJNCKQ5G4HHZVI",
+          "Transaction": "7e5816d8de342f9d42a608a520cb0e53dfda921a665a3c014fa2907d2fee45d5",
+          "Ledger": "6179345",
+          "Fee charged": "0.0016545 XLM",
+          "Confirmed in ledger": "6179345",
+          "Confirmed hash": "7e5816d8de342f9d42a608a520cb0e53dfda921a665a3c014fa2907d2fee45d5"
+        }
+      }
+    },
+    {
+      "name": "app-payer-6975080237141509584",
+      "hash": "a54f83abe74587c416e9232f82639a4c1b2d806026bcdab7304a342e6d574116",
+      "note": "The application built the transaction in a browser and submitted it through the fee-payer service. The payer voided the voucher to their own address.",
+      "producer": "browser",
+      "screen": "payer",
+      "contractId": "CA4DG62YVXYBUMBVGX4D3VTDHLEIPXWA4TLWYKLOVWGTBGO53NPEMLXE",
+      "shown": {
+        "title": "Voided",
+        "advice": "Nobody else can use this voucher now. The funds stayed with you.",
+        "values": {
+          "Outcome": "SUCCESS",
+          "Amount": "0.1000000 USDC",
+          "Contract": "CA4DG62YVXYBUMBVGX4D3VTDHLEIPXWA4TLWYKLOVWGTBGO53NPEMLXE",
+          "Voucher": "6975080237141509584",
+          "Payer": "CCJOSQDQU4WQYGXPEMIU6NAJSZXRJF77JX5E52J4V3SBBFXHAH22CN6X",
+          "Recipient": "CCJOSQDQU4WQYGXPEMIU6NAJSZXRJF77JX5E52J4V3SBBFXHAH22CN6X",
+          "Transaction": "a54f83abe74587c416e9232f82639a4c1b2d806026bcdab7304a342e6d574116",
+          "Ledger": "6179349",
+          "Fee charged": "0.0013931 XLM"
+        }
+      }
+    }
+  ],
+  "producedBy": "scripts/archive-app-row.mjs"
+}

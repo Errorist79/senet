@@ -59,6 +59,26 @@ export class NetworkMismatchError extends VoucherError {
 }
 
 /**
+ * The entry authorizes a voucher contract that the reader does not accept.
+ *
+ * The contract address inside the signed entry selects the asset. A reader
+ * that accepted any contract would take a code for a contract that moves
+ * another asset, or nothing. The refusal comes before any network request.
+ */
+export class UnknownContractError extends VoucherError {
+  constructor(
+    readonly contractId: string,
+    readonly accepted: readonly string[],
+  ) {
+    super(
+      'UnknownContractError',
+      `the voucher is for contract ${contractId}, and this reader accepts only ` +
+        `${accepted.join(', ')}. Do not accept this code.`,
+    );
+  }
+}
+
+/**
  * The entry does not carry CAP-71 address-bound credentials.
  *
  * A legacy `ADDRESS` credential signs a preimage that does not name the
@@ -105,7 +125,10 @@ export class DeadlineMismatchError extends VoucherError {
   }
 }
 
-/** The requested lifetime falls outside the window the contract accepts. */
+/**
+ * The requested lifetime falls outside the window the contract accepts, or
+ * outside the narrower window of an offline mint.
+ */
 export class ExpiryWindowError extends VoucherError {
   constructor(
     readonly lifetimeLedgers: number,
@@ -114,8 +137,8 @@ export class ExpiryWindowError extends VoucherError {
     super(
       'ExpiryWindowError',
       `the voucher asks for ${lifetimeLedgers} ledgers of lifetime and the ` +
-        `contract accepts 1 to ${maxLifetimeLedgers}. The contract would refuse ` +
-        `the redeem after the payer signed it.`,
+        `window is 1 to ${maxLifetimeLedgers}. Outside that window, the contract ` +
+        `can refuse the redeem after the payer signed it.`,
     );
   }
 }
@@ -128,9 +151,23 @@ export class AmountWindowError extends VoucherError {
   ) {
     super(
       'AmountWindowError',
-      `the voucher carries ${amount} stroops and the contract accepts 1 to ` +
-        `${maxAmount}. The contract would refuse the redeem after the payer ` +
-        `signed it.`,
+      `the voucher carries ${amount} of the token's smallest unit and the ` +
+        `contract accepts 1 to ${maxAmount}. The contract would refuse the ` +
+        `redeem after the payer signed it.`,
+    );
+  }
+}
+
+/** A text is not a decimal amount that the ledger can count. */
+export class AmountFormatError extends VoucherError {
+  constructor(
+    readonly text: string,
+    readonly decimals: number,
+  ) {
+    super(
+      'AmountFormatError',
+      `${text} is not an amount. Write digits, with at most ${decimals} ` +
+        `decimal places and no sign.`,
     );
   }
 }
@@ -156,10 +193,90 @@ export class RemainingLifeError extends VoucherError {
   }
 }
 
+/**
+ * The ledger reading is too old for an offline mint, or the device clock moved
+ * back after the device read the ledger.
+ *
+ * The device counts the current ledger forward from its last reading. Past the
+ * limit, that count can run further ahead of the network than the contract
+ * accepts. A negative age means that the real age is not known.
+ */
+export class StaleLedgerError extends VoucherError {
+  constructor(
+    readonly elapsedSeconds: number,
+    readonly limitSeconds: number,
+  ) {
+    super(
+      'StaleLedgerError',
+      `the device clock says that the ledger reading is ${elapsedSeconds} ` +
+        `seconds old, and an offline voucher needs an age from 0 to ` +
+        `${limitSeconds} seconds. Read the ledger again with a network.`,
+    );
+  }
+}
+
+/**
+ * The address that receives the funds is not an account or a contract.
+ *
+ * The contract declares the recipient as a plain `Address`, and the token
+ * contract stores a balance under a plain address. The host refuses a muxed
+ * address in both places. Protocol 30 (CAP-84) added the muxed contract
+ * address, which starts with `W`. A refusal after the simulation reads like a
+ * bad voucher, so the library refuses first.
+ */
+export class RecipientAddressError extends VoucherError {
+  constructor(
+    readonly address: string,
+    readonly kind: string,
+  ) {
+    super(
+      'RecipientAddressError',
+      `the funds would go to ${kind}. A payment goes only to an account ` +
+        `address (G) or a contract address (C). The address is ${address}.`,
+    );
+  }
+}
+
 /** A SEP-7 request does not hold the shape that the standard names. */
 export class UriFormatError extends VoucherError {
   constructor(message: string) {
     super('UriFormatError', message);
+  }
+}
+
+/** An asset as a code and an issuer. The native asset has no issuer. */
+export interface AssetName {
+  readonly assetCode: string;
+  readonly assetIssuer: string | null;
+}
+
+/** How a sentence names one asset. */
+export function assetLabel(asset: AssetName): string {
+  return asset.assetIssuer === null
+    ? asset.assetCode
+    : `${asset.assetCode} issued by ${asset.assetIssuer}`;
+}
+
+/**
+ * A SEP-7 request asks for an asset that the reader does not accept.
+ *
+ * An asset is a code and an issuer together, on one network. Any account can
+ * issue an asset under a known code. A request with the known code and another
+ * issuer therefore asks for another asset, and the reader refuses it before
+ * anybody signs.
+ */
+export class UnknownAssetError extends VoucherError {
+  constructor(
+    readonly asked: AssetName,
+    readonly network: string,
+    readonly accepted: readonly AssetName[],
+  ) {
+    super(
+      'UnknownAssetError',
+      `the request asks for ${assetLabel(asked)} on the network "${network}". ` +
+        `This reader accepts only ${accepted.map(assetLabel).join(', ')}. ` +
+        `Do not pay this request.`,
+    );
   }
 }
 
@@ -175,8 +292,8 @@ export class SdkVersionError extends VoucherError {
       `@stellar/stellar-sdk ${found} is installed and this code needs ` +
         `${expectedMajor}.${expectedMinorMin} or a later ${expectedMajor}.x. ` +
         `Major ${expectedMajor + 1} changes XDR attribute access from a method ` +
-        `to a property, and a minor below ${expectedMinorMin} lacks part of the ` +
-        `CAP-71 surface.`,
+        `to a property, and a minor below ${expectedMinorMin} cannot decode a ` +
+        `protocol 30 ledger header.`,
     );
   }
 }
@@ -193,11 +310,16 @@ export const VOUCHER_ERROR_NAMES = [
   'VoucherFormatError',
   'PayloadVersionError',
   'NetworkMismatchError',
+  'UnknownContractError',
   'CredentialTypeError',
   'DeadlineMismatchError',
   'ExpiryWindowError',
   'AmountWindowError',
+  'AmountFormatError',
   'RemainingLifeError',
+  'StaleLedgerError',
+  'RecipientAddressError',
   'UriFormatError',
+  'UnknownAssetError',
   'SdkVersionError',
 ] as const;
