@@ -1,0 +1,18 @@
+{
+  "receivedAt": "2026-12-10T16:32:38.109Z",
+  "method": "POST",
+  "path": "/redemption",
+  "headers": {
+    "host": "127.0.0.1:8894",
+    "connection": "keep-alive",
+    "content-type": "application/json",
+    "accept": "*/*",
+    "accept-language": "*",
+    "sec-fetch-mode": "cors",
+    "user-agent": "node",
+    "accept-encoding": "gzip, deflate",
+    "content-length": "485"
+  },
+  "bodySha256": "0f412ff6d753f3d4b1c9fdf13658e3e0253069e701eff7366b61a730d4f9d85f",
+  "body": "{\"voucher_id\":\"9529565875046619876\",\"payer\":\"GC63MDVCZIYZJ4XG4X7LI7O5H6EZ3KD2LX2NK2DL4D4AKCWLTUNEJCHP\",\"recipient\":\"GA5TP2EJO2KNX4IU3ETPZP7QCAGRFS62DNDYKV7IUNWJNCKQ5G4HHZVI\",\"amount\":\"5000000\",\"contract_id\":\"CADGZVNCAFRHJ44P33RODTVXGXCX5EMVCYFHYFMGWNFYVILC556XGWBY\",\"asset_code\":\"XLM\",\"expire_at\":6179511,\"tx_hash\":\"238329f10331033c25b6a7c64358af121ad56dfae0f011da1f39926d6241f78b\",\"ledger\":6179332,\"ledger_closed_at\":\"2026-12-10T16:31:51Z\",\"event_id\":\"0026540028851171328-0000000002\"}"
+}

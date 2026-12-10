@@ -2,7 +2,7 @@
   "network": "Test SDF Network ; September 2015",
   "contractId": "CA4DG62YVXYBUMBVGX4D3VTDHLEIPXWA4TLWYKLOVWGTBGO53NPEMLXE",
   "assetCode": "USDC",
-  "producedAt": "2026-12-02T02:56:08.876Z",
+  "producedAt": "2026-12-10T16:34:17.529Z",
   "producedBy": "scripts/archive-cited.mjs",
   "producedArgs": [],
   "complete": true,

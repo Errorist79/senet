@@ -1,0 +1,18 @@
+{
+  "receivedAt": "2026-12-10T16:32:57.490Z",
+  "method": "POST",
+  "path": "/redemption",
+  "headers": {
+    "host": "127.0.0.1:8793",
+    "connection": "keep-alive",
+    "content-type": "application/json",
+    "accept": "*/*",
+    "accept-language": "*",
+    "sec-fetch-mode": "cors",
+    "user-agent": "node",
+    "accept-encoding": "gzip, deflate",
+    "content-length": "485"
+  },
+  "bodySha256": "b7de55334b66f203abb40fa99147527e33822009453ed99df157b8ae76a8a4f3",
+  "body": "{\"voucher_id\":\"662044273728407507\",\"payer\":\"CCYKGGTGYMF4EJSNDBX6PGPN6PUGNJGWWQGWONDE73PJ2IUR5FCMTKAO\",\"recipient\":\"GA5TP2EJO2KNX4IU3ETPZP7QCAGRFS62DNDYKV7IUNWJNCKQ5G4HHZVI\",\"amount\":\"1000000\",\"contract_id\":\"CA4DG62YVXYBUMBVGX4D3VTDHLEIPXWA4TLWYKLOVWGTBGO53NPEMLXE\",\"asset_code\":\"USDC\",\"expire_at\":6179524,\"tx_hash\":\"7e5816d8de342f9d42a608a520cb0e53dfda921a665a3c014fa2907d2fee45d5\",\"ledger\":6179345,\"ledger_closed_at\":\"2026-12-10T16:32:56Z\",\"event_id\":\"0026540084685754368-0000000002\"}"
+}

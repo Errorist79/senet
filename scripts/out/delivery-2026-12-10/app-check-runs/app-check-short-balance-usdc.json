@@ -1,0 +1,159 @@
+{
+  "ranAt": "2026-12-10T16:33:57.820Z",
+  "mode": "short-balance",
+  "origin": "http://localhost:41829",
+  "network": "Test SDF Network ; September 2015",
+  "asset": "USDC",
+  "contractId": "CA4DG62YVXYBUMBVGX4D3VTDHLEIPXWA4TLWYKLOVWGTBGO53NPEMLXE",
+  "serviceWorkerActive": true,
+  "account": "CCIBBOT24FCCJ5SI5XE6NJQGKYJCIUREHUOGIPITRLOMRNS3PHQWHDR5",
+  "recipient": "GA5TP2EJO2KNX4IU3ETPZP7QCAGRFS62DNDYKV7IUNWJNCKQ5G4HHZVI",
+  "deployment": {
+    "outcome": "SUCCESS",
+    "stage": "apply",
+    "hash": "060a4b0883af7809700a3822b4fb003fdaec150457d7a0cefc8b815df487db2e",
+    "declaredFeeStroops": "8457565",
+    "feeChargedStroops": "7343447",
+    "refusal": null,
+    "reply": {
+      "hash": "060a4b0883af7809700a3822b4fb003fdaec150457d7a0cefc8b815df487db2e",
+      "ledger": 6179355,
+      "declaredFeeStroops": "8457565",
+      "feeChargedStroops": "7343447",
+      "contractErrorCode": null,
+      "errorOrigin": null,
+      "resultCode": "txSuccess",
+      "operationResultCode": "invokeHostFunctionSuccess",
+      "attempt": 1,
+      "elapsedMs": 6065,
+      "channel": "GDLAM6SH6XMOX3X5Z7H3Z2T4IQYEOVGYZM4K3ICBLLZSQPRYJSJCPQZ7",
+      "stage": "apply",
+      "outcome": "SUCCESS",
+      "detail": "",
+      "contractId": "CCIBBOT24FCCJ5SI5XE6NJQGKYJCIUREHUOGIPITRLOMRNS3PHQWHDR5"
+    }
+  },
+  "funding": {
+    "hash": "a4deb1ad0d013a6132edc94b51a8aac01b8be3b52ab4daa38c325b7b92fc1652",
+    "amount": "10000000"
+  },
+  "accountScreen": {
+    "title": "Your account",
+    "advice": "The passkey stays in this device. There is no seed phrase.",
+    "values": {
+      "Address": "CCIBBOT24FCCJ5SI5XE6NJQGKYJCIUREHUOGIPITRLOMRNS3PHQWHDR5",
+      "Created by": "060a4b0883af7809700a3822b4fb003fdaec150457d7a0cefc8b815df487db2e",
+      "XLM balance": "reading",
+      "USDC balance": "reading"
+    }
+  },
+  "voucherAmount": "6000000",
+  "paid": {
+    "outcome": "SUCCESS",
+    "stage": "apply",
+    "hash": "9f8e1257cadbf526b9344de3cd2daa457499132f35ac47682c2316e379a75f6e",
+    "declaredFeeStroops": "31429",
+    "feeChargedStroops": "16247",
+    "refusal": null,
+    "reply": {
+      "hash": "9f8e1257cadbf526b9344de3cd2daa457499132f35ac47682c2316e379a75f6e",
+      "ledger": 6179357,
+      "declaredFeeStroops": "31429",
+      "feeChargedStroops": "16247",
+      "contractErrorCode": null,
+      "errorOrigin": null,
+      "resultCode": "txSuccess",
+      "operationResultCode": "invokeHostFunctionSuccess",
+      "attempt": 1,
+      "elapsedMs": 2670,
+      "channel": "GDLAM6SH6XMOX3X5Z7H3Z2T4IQYEOVGYZM4K3ICBLLZSQPRYJSJCPQZ7",
+      "stage": "apply",
+      "outcome": "SUCCESS",
+      "detail": "",
+      "voucherId": "2679175966050604570",
+      "contractId": "CA4DG62YVXYBUMBVGX4D3VTDHLEIPXWA4TLWYKLOVWGTBGO53NPEMLXE",
+      "assetCode": "USDC",
+      "amount": "6000000",
+      "payer": "CCIBBOT24FCCJ5SI5XE6NJQGKYJCIUREHUOGIPITRLOMRNS3PHQWHDR5",
+      "recipient": "GA5TP2EJO2KNX4IU3ETPZP7QCAGRFS62DNDYKV7IUNWJNCKQ5G4HHZVI"
+    },
+    "voucherId": "2679175966050604570"
+  },
+  "refusal": {
+    "outcome": "PAYER_INSUFFICIENT_BALANCE",
+    "stage": "simulate",
+    "hash": null,
+    "declaredFeeStroops": null,
+    "feeChargedStroops": null,
+    "refusal": null,
+    "reply": {
+      "hash": null,
+      "ledger": null,
+      "declaredFeeStroops": null,
+      "feeChargedStroops": null,
+      "contractErrorCode": 10,
+      "errorOrigin": "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA",
+      "resultCode": null,
+      "operationResultCode": null,
+      "attempt": 1,
+      "elapsedMs": 151,
+      "channel": "GDLAM6SH6XMOX3X5Z7H3Z2T4IQYEOVGYZM4K3ICBLLZSQPRYJSJCPQZ7",
+      "outcome": "PAYER_INSUFFICIENT_BALANCE",
+      "stage": "simulate",
+      "detail": "HostError: Error(Contract, #10)",
+      "voucherId": "18306172408778997687",
+      "contractId": "CA4DG62YVXYBUMBVGX4D3VTDHLEIPXWA4TLWYKLOVWGTBGO53NPEMLXE",
+      "assetCode": "USDC",
+      "amount": "6000000",
+      "payer": "CCIBBOT24FCCJ5SI5XE6NJQGKYJCIUREHUOGIPITRLOMRNS3PHQWHDR5",
+      "recipient": "GA5TP2EJO2KNX4IU3ETPZP7QCAGRFS62DNDYKV7IUNWJNCKQ5G4HHZVI"
+    },
+    "voucherId": "18306172408778997687"
+  },
+  "sentNothing": true,
+  "screens": {
+    "minted": [
+      {
+        "title": "0.6000000 USDC",
+        "advice": "Show this to the merchant. It works with no network.",
+        "values": {
+          "Voucher": "2679175966050604570"
+        }
+      },
+      {
+        "title": "0.6000000 USDC",
+        "advice": "Show this to the merchant. It works with no network.",
+        "values": {
+          "Voucher": "18306172408778997687"
+        }
+      }
+    ],
+    "offered": {
+      "title": "0.6000000 USDC",
+      "advice": "about 15 minutes left",
+      "values": {
+        "Payer": "CCIBBOT24FCCJ5SI5XE6NJQGKYJCIUREHUOGIPITRLOMRNS3PHQWHDR5",
+        "Voucher": "18306172408778997687"
+      }
+    },
+    "takeLabel": "Take 0.6000000 USDC",
+    "merchant": {
+      "title": "Payer is short",
+      "advice": "The account of the payer holds less USDC than this voucher moves. The voucher stays unspent. Ask the payer to add USDC and show the code again, or to pay another way.",
+      "values": {
+        "Outcome": "PAYER_INSUFFICIENT_BALANCE",
+        "Amount": "0.6000000 USDC",
+        "Contract": "CA4DG62YVXYBUMBVGX4D3VTDHLEIPXWA4TLWYKLOVWGTBGO53NPEMLXE",
+        "Voucher": "18306172408778997687",
+        "Payer": "CCIBBOT24FCCJ5SI5XE6NJQGKYJCIUREHUOGIPITRLOMRNS3PHQWHDR5",
+        "Recipient": "GA5TP2EJO2KNX4IU3ETPZP7QCAGRFS62DNDYKV7IUNWJNCKQ5G4HHZVI"
+      }
+    }
+  },
+  "pictures": [
+    "/root/senet-product/scripts/out/delivery-2026-12-10/app-check-runs/app-short-balance-1-offer-usdc.png",
+    "/root/senet-product/scripts/out/delivery-2026-12-10/app-check-runs/app-short-balance-2-refusal-usdc.png"
+  ],
+  "passed": true,
+  "signedBy": "a virtual authenticator, which signs a smaller assertion than a phone"
+}

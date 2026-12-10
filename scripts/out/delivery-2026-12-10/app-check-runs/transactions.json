@@ -1,0 +1,55 @@
+{
+  "network": "Test SDF Network ; September 2015",
+  "contractId": "CA4DG62YVXYBUMBVGX4D3VTDHLEIPXWA4TLWYKLOVWGTBGO53NPEMLXE",
+  "assetCode": "USDC",
+  "rows": [
+    {
+      "name": "app-check-usdc-funding",
+      "hash": "05256d035ab0633c735088a4523607b53539b751f2e63df267fbffd570927029",
+      "producer": "script",
+      "note": "The distributor sent USDC through the USDC asset contract to the passkey account of the check.",
+      "contractId": "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA"
+    },
+    {
+      "name": "payer-check-usdc-funding",
+      "hash": "6f35ba4253425610253e701dcc6d4b46f1da4e083258e2d6bf5807565c0f1546",
+      "producer": "script",
+      "note": "The distributor sent USDC through the USDC asset contract to the passkey account of the check.",
+      "contractId": "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA"
+    },
+    {
+      "name": "pay-check-usdc-funding",
+      "hash": "036c2809b5a332fa34994bc16d022e885d7c5bde44e2dbc669890a4e56e7d6cb",
+      "producer": "script",
+      "note": "The distributor sent USDC through the USDC asset contract to the passkey account of the check.",
+      "contractId": "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA"
+    },
+    {
+      "name": "pay-check-usdc-payment",
+      "hash": "e30fe8ddc5e0574c55be3242909c7546e0cda0f5bcd2d671c975682d7de5a6e9",
+      "producer": "browser",
+      "note": "A passkey account paid a signed SEP-7 request in a browser, through the USDC asset contract.",
+      "contractId": "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA"
+    },
+    {
+      "name": "short-balance-usdc-funding",
+      "hash": "a4deb1ad0d013a6132edc94b51a8aac01b8be3b52ab4daa38c325b7b92fc1652",
+      "producer": "script",
+      "note": "The distributor sent USDC through the USDC asset contract to the passkey account of the check.",
+      "contractId": "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA"
+    },
+    {
+      "name": "short-balance-usdc-first-payment",
+      "hash": "9f8e1257cadbf526b9344de3cd2daa457499132f35ac47682c2316e379a75f6e",
+      "producer": "browser",
+      "note": "The merchant screen took the first voucher. The service then refused the second voucher in simulation, so that voucher has no hash."
+    },
+    {
+      "name": "offline-check-usdc-funding",
+      "hash": "824c32bd06b05a9e4331d9a80787c2349f149ee129fb47fb9aad21f0b3daee2e",
+      "producer": "script",
+      "note": "The distributor sent USDC through the USDC asset contract to the passkey account of the check.",
+      "contractId": "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA"
+    }
+  ]
+}

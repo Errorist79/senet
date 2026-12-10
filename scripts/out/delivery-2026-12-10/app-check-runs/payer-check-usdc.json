@@ -1,0 +1,119 @@
+{
+  "ranAt": "2026-12-10T16:33:16.721Z",
+  "origin": "http://localhost:37471",
+  "network": "Test SDF Network ; September 2015",
+  "asset": "USDC",
+  "contractId": "CA4DG62YVXYBUMBVGX4D3VTDHLEIPXWA4TLWYKLOVWGTBGO53NPEMLXE",
+  "amount": "1000000",
+  "account": "CCJOSQDQU4WQYGXPEMIU6NAJSZXRJF77JX5E52J4V3SBBFXHAH22CN6X",
+  "deployment": {
+    "outcome": "SUCCESS",
+    "stage": "apply",
+    "hash": "1eb1171a63bfdecb0962c1cbe714a57499ad641404257903a81c490599461ae7",
+    "declaredFeeStroops": "8457565",
+    "feeChargedStroops": "7343447",
+    "refusal": null,
+    "reply": {
+      "hash": "1eb1171a63bfdecb0962c1cbe714a57499ad641404257903a81c490599461ae7",
+      "ledger": 6179347,
+      "declaredFeeStroops": "8457565",
+      "feeChargedStroops": "7343447",
+      "contractErrorCode": null,
+      "errorOrigin": null,
+      "resultCode": "txSuccess",
+      "operationResultCode": "invokeHostFunctionSuccess",
+      "attempt": 1,
+      "elapsedMs": 2683,
+      "channel": "GDLAM6SH6XMOX3X5Z7H3Z2T4IQYEOVGYZM4K3ICBLLZSQPRYJSJCPQZ7",
+      "stage": "apply",
+      "outcome": "SUCCESS",
+      "detail": "",
+      "contractId": "CCJOSQDQU4WQYGXPEMIU6NAJSZXRJF77JX5E52J4V3SBBFXHAH22CN6X"
+    }
+  },
+  "accountScreen": {
+    "title": "Your account",
+    "advice": "The passkey stays in this device. There is no seed phrase.",
+    "values": {
+      "Address": "CCJOSQDQU4WQYGXPEMIU6NAJSZXRJF77JX5E52J4V3SBBFXHAH22CN6X",
+      "Created by": "1eb1171a63bfdecb0962c1cbe714a57499ad641404257903a81c490599461ae7",
+      "XLM balance": "reading",
+      "USDC balance": "reading"
+    }
+  },
+  "funding": {
+    "hash": "6f35ba4253425610253e701dcc6d4b46f1da4e083258e2d6bf5807565c0f1546",
+    "amount": "10000000"
+  },
+  "minted": {
+    "title": "0.1000000 USDC",
+    "advice": "Show this to the merchant. It works with no network.",
+    "values": {
+      "Voucher": "6975080237141509584"
+    }
+  },
+  "layout": {
+    "heightPx": 293,
+    "widestPx": 331,
+    "viewportHeightPx": 844,
+    "viewportWidthPx": 390,
+    "scrollsSideways": false
+  },
+  "voided": {
+    "title": "Voided",
+    "advice": "Nobody else can use this voucher now. The funds stayed with you.",
+    "values": {
+      "Outcome": "SUCCESS",
+      "Amount": "0.1000000 USDC",
+      "Contract": "CA4DG62YVXYBUMBVGX4D3VTDHLEIPXWA4TLWYKLOVWGTBGO53NPEMLXE",
+      "Voucher": "6975080237141509584",
+      "Payer": "CCJOSQDQU4WQYGXPEMIU6NAJSZXRJF77JX5E52J4V3SBBFXHAH22CN6X",
+      "Recipient": "CCJOSQDQU4WQYGXPEMIU6NAJSZXRJF77JX5E52J4V3SBBFXHAH22CN6X",
+      "Transaction": "a54f83abe74587c416e9232f82639a4c1b2d806026bcdab7304a342e6d574116",
+      "Ledger": "6179349",
+      "Fee charged": "0.0013931 XLM"
+    }
+  },
+  "voidSubmission": {
+    "outcome": "SUCCESS",
+    "stage": "apply",
+    "hash": "a54f83abe74587c416e9232f82639a4c1b2d806026bcdab7304a342e6d574116",
+    "declaredFeeStroops": "29110",
+    "feeChargedStroops": "13931",
+    "refusal": null,
+    "reply": {
+      "hash": "a54f83abe74587c416e9232f82639a4c1b2d806026bcdab7304a342e6d574116",
+      "ledger": 6179349,
+      "declaredFeeStroops": "29110",
+      "feeChargedStroops": "13931",
+      "contractErrorCode": null,
+      "errorOrigin": null,
+      "resultCode": "txSuccess",
+      "operationResultCode": "invokeHostFunctionSuccess",
+      "attempt": 1,
+      "elapsedMs": 2685,
+      "channel": "GDLAM6SH6XMOX3X5Z7H3Z2T4IQYEOVGYZM4K3ICBLLZSQPRYJSJCPQZ7",
+      "stage": "apply",
+      "outcome": "SUCCESS",
+      "detail": "",
+      "voucherId": "6975080237141509584",
+      "contractId": "CA4DG62YVXYBUMBVGX4D3VTDHLEIPXWA4TLWYKLOVWGTBGO53NPEMLXE",
+      "assetCode": "USDC",
+      "amount": "1000000",
+      "payer": "CCJOSQDQU4WQYGXPEMIU6NAJSZXRJF77JX5E52J4V3SBBFXHAH22CN6X",
+      "recipient": "CCJOSQDQU4WQYGXPEMIU6NAJSZXRJF77JX5E52J4V3SBBFXHAH22CN6X"
+    }
+  },
+  "merchantDestination": {
+    "showsDestination": true,
+    "asksForOne": false,
+    "address": "CCJOSQDQU4WQYGXPEMIU6NAJSZXRJF77JX5E52J4V3SBBFXHAH22CN6X"
+  },
+  "transactionHash": "a54f83abe74587c416e9232f82639a4c1b2d806026bcdab7304a342e6d574116",
+  "screenshots": [
+    "payer-1-balances-usdc.png",
+    "payer-2-account-usdc.png",
+    "payer-3-code-usdc.png",
+    "payer-4-void-usdc.png"
+  ]
+}

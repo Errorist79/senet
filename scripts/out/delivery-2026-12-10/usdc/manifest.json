@@ -1,0 +1,45 @@
+{
+  "network": "Test SDF Network ; September 2015",
+  "contractId": "CA4DG62YVXYBUMBVGX4D3VTDHLEIPXWA4TLWYKLOVWGTBGO53NPEMLXE",
+  "assetCode": "USDC",
+  "producedAt": "2026-12-10T16:31:24.424Z",
+  "producedBy": "scripts/run-evidence.mjs",
+  "producedArgs": [
+    "--asset",
+    "USDC"
+  ],
+  "scope": "core-transactions",
+  "complete": true,
+  "rows": [
+    {
+      "name": "usdc-1a-success",
+      "hash": "46dd0491636e2b621d45e94651797845103bbd037ce51a142a74676752c2d0db",
+      "note": "One account signs the entry and a second account submits it. The party that submits selects the recipient after the signature exists.",
+      "producer": "script"
+    },
+    {
+      "name": "usdc-1b-double-spend-failed",
+      "hash": "fe69ff774f1f0bed220d5a56d93c5b6aac53a7f6727808977952cf83f9ae1986",
+      "note": "The network refuses a second submission of the same signed entry, because it consumed the nonce.",
+      "producer": "script"
+    },
+    {
+      "name": "usdc-1c-expired-host-signature-failed",
+      "hash": "7ef88a726164c2257009e039be57726bd06cb1238e97f7f826ba133c2af80022",
+      "note": "The network refuses an entry whose signature expiration ledger is in the past.",
+      "producer": "script"
+    },
+    {
+      "name": "usdc-8-void-success",
+      "hash": "ca4b4e8fbcc8f7f0f66c4a0c3942866de69a2202865315c543995e56d5dbb127",
+      "note": "The payer voids the voucher and redeems it to their own address. The redemption spends the nonce, and the balance does not change.",
+      "producer": "script"
+    },
+    {
+      "name": "usdc-8-after-void-failed",
+      "hash": "3d24c486ab71257ecd9f796b5ed229e75f1be956accd9a640c3f966bed477fc0",
+      "note": "The network refuses a redemption of a voucher that the payer voided.",
+      "producer": "script"
+    }
+  ]
+}

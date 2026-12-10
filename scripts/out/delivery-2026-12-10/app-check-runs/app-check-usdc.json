@@ -1,0 +1,130 @@
+{
+  "ranAt": "2026-12-10T16:32:58.713Z",
+  "mode": "payment",
+  "origin": "http://localhost:36197",
+  "network": "Test SDF Network ; September 2015",
+  "asset": "USDC",
+  "contractId": "CA4DG62YVXYBUMBVGX4D3VTDHLEIPXWA4TLWYKLOVWGTBGO53NPEMLXE",
+  "serviceWorkerActive": true,
+  "account": "CCYKGGTGYMF4EJSNDBX6PGPN6PUGNJGWWQGWONDE73PJ2IUR5FCMTKAO",
+  "recipient": "GA5TP2EJO2KNX4IU3ETPZP7QCAGRFS62DNDYKV7IUNWJNCKQ5G4HHZVI",
+  "deployment": {
+    "outcome": "SUCCESS",
+    "stage": "apply",
+    "hash": "846db9c0c19d4f83f329aea94783f844703c793a91ce86cd71dfc20659d176e3",
+    "declaredFeeStroops": "9213594",
+    "feeChargedStroops": "8000939",
+    "refusal": null,
+    "reply": {
+      "hash": "846db9c0c19d4f83f329aea94783f844703c793a91ce86cd71dfc20659d176e3",
+      "ledger": 6179343,
+      "declaredFeeStroops": "9213594",
+      "feeChargedStroops": "8000939",
+      "contractErrorCode": null,
+      "errorOrigin": null,
+      "resultCode": "txSuccess",
+      "operationResultCode": "invokeHostFunctionSuccess",
+      "attempt": 1,
+      "elapsedMs": 3797,
+      "channel": "GDLAM6SH6XMOX3X5Z7H3Z2T4IQYEOVGYZM4K3ICBLLZSQPRYJSJCPQZ7",
+      "stage": "apply",
+      "outcome": "SUCCESS",
+      "detail": "",
+      "contractId": "CCYKGGTGYMF4EJSNDBX6PGPN6PUGNJGWWQGWONDE73PJ2IUR5FCMTKAO"
+    }
+  },
+  "funding": {
+    "hash": "05256d035ab0633c735088a4523607b53539b751f2e63df267fbffd570927029",
+    "amount": "10000000"
+  },
+  "accountScreen": {
+    "title": "Your account",
+    "advice": "The passkey stays in this device. There is no seed phrase.",
+    "values": {
+      "Address": "CCYKGGTGYMF4EJSNDBX6PGPN6PUGNJGWWQGWONDE73PJ2IUR5FCMTKAO",
+      "Created by": "846db9c0c19d4f83f329aea94783f844703c793a91ce86cd71dfc20659d176e3",
+      "XLM balance": "reading",
+      "USDC balance": "reading"
+    }
+  },
+  "voucherId": "662044273728407507",
+  "amount": "1000000",
+  "redemption": {
+    "outcome": "SUCCESS",
+    "stage": "apply",
+    "hash": "7e5816d8de342f9d42a608a520cb0e53dfda921a665a3c014fa2907d2fee45d5",
+    "declaredFeeStroops": "31727",
+    "feeChargedStroops": "16545",
+    "refusal": null,
+    "reply": {
+      "hash": "7e5816d8de342f9d42a608a520cb0e53dfda921a665a3c014fa2907d2fee45d5",
+      "ledger": 6179345,
+      "declaredFeeStroops": "31727",
+      "feeChargedStroops": "16545",
+      "contractErrorCode": null,
+      "errorOrigin": null,
+      "resultCode": "txSuccess",
+      "operationResultCode": "invokeHostFunctionSuccess",
+      "attempt": 1,
+      "elapsedMs": 2673,
+      "channel": "GDLAM6SH6XMOX3X5Z7H3Z2T4IQYEOVGYZM4K3ICBLLZSQPRYJSJCPQZ7",
+      "stage": "apply",
+      "outcome": "SUCCESS",
+      "detail": "",
+      "voucherId": "662044273728407507",
+      "contractId": "CA4DG62YVXYBUMBVGX4D3VTDHLEIPXWA4TLWYKLOVWGTBGO53NPEMLXE",
+      "assetCode": "USDC",
+      "amount": "1000000",
+      "payer": "CCYKGGTGYMF4EJSNDBX6PGPN6PUGNJGWWQGWONDE73PJ2IUR5FCMTKAO",
+      "recipient": "GA5TP2EJO2KNX4IU3ETPZP7QCAGRFS62DNDYKV7IUNWJNCKQ5G4HHZVI"
+    },
+    "asset": "USDC"
+  },
+  "takeLabel": "Take 0.1000000 USDC",
+  "confirmation": "The chain confirms this payment of 0.1000000 USDC.",
+  "delivery": {
+    "webhookUrl": "http://127.0.0.1:8793/redemption",
+    "delivered": 1,
+    "stuckOn": null
+  },
+  "screens": {
+    "minted": {
+      "title": "0.1000000 USDC",
+      "advice": "Show this to the merchant. It works with no network.",
+      "values": {
+        "Voucher": "662044273728407507"
+      }
+    },
+    "offered": {
+      "title": "0.1000000 USDC",
+      "advice": "about 15 minutes left",
+      "values": {
+        "Payer": "CCYKGGTGYMF4EJSNDBX6PGPN6PUGNJGWWQGWONDE73PJ2IUR5FCMTKAO",
+        "Voucher": "662044273728407507"
+      }
+    },
+    "merchant": {
+      "title": "Paid",
+      "advice": "The ledger holds the payment. Give the goods to the payer.",
+      "values": {
+        "Outcome": "SUCCESS",
+        "Amount": "0.1000000 USDC",
+        "Contract": "CA4DG62YVXYBUMBVGX4D3VTDHLEIPXWA4TLWYKLOVWGTBGO53NPEMLXE",
+        "Voucher": "662044273728407507",
+        "Payer": "CCYKGGTGYMF4EJSNDBX6PGPN6PUGNJGWWQGWONDE73PJ2IUR5FCMTKAO",
+        "Recipient": "GA5TP2EJO2KNX4IU3ETPZP7QCAGRFS62DNDYKV7IUNWJNCKQ5G4HHZVI",
+        "Transaction": "7e5816d8de342f9d42a608a520cb0e53dfda921a665a3c014fa2907d2fee45d5",
+        "Ledger": "6179345",
+        "Fee charged": "0.0016545 XLM",
+        "Confirmed in ledger": "6179345",
+        "Confirmed hash": "7e5816d8de342f9d42a608a520cb0e53dfda921a665a3c014fa2907d2fee45d5"
+      }
+    }
+  },
+  "pictures": [
+    "/root/senet-product/scripts/out/delivery-2026-12-10/app-check-runs/app-1-offer-usdc.png",
+    "/root/senet-product/scripts/out/delivery-2026-12-10/app-check-runs/app-2-confirmed-usdc.png"
+  ],
+  "passed": true,
+  "signedBy": "a virtual authenticator, which signs a smaller assertion than a phone"
+}

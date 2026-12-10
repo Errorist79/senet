@@ -1,0 +1,74 @@
+{
+  "network": "Test SDF Network ; September 2015",
+  "contractId": "CADGZVNCAFRHJ44P33RODTVXGXCX5EMVCYFHYFMGWNFYVILC556XGWBY",
+  "assetCode": "XLM",
+  "producedAt": "2026-12-10T16:31:48.853Z",
+  "producedBy": "scripts/run-evidence.mjs",
+  "producedArgs": [
+    "--vouchers-only"
+  ],
+  "scope": "vouchers-only",
+  "complete": true,
+  "rows": [
+    {
+      "name": "1a-success",
+      "hash": "238329f10331033c25b6a7c64358af121ad56dfae0f011da1f39926d6241f78b",
+      "note": "One account signs the entry and a second account submits it. The party that submits selects the recipient after the signature exists.",
+      "producer": "script"
+    },
+    {
+      "name": "1b-double-spend-failed",
+      "hash": "5795d8e7ffa7b1070601a0f3a88106db90573ebc38f1641bf9a50f0f3289a29b",
+      "note": "The network refuses a second submission of the same signed entry, because it consumed the nonce.",
+      "producer": "script"
+    },
+    {
+      "name": "1c-expired-host-signature-failed",
+      "hash": "8d8feadd56307f3d3e3d3cd0debf238e4bf8114a6834808d8bb1bd2d1ecaf363",
+      "note": "The network refuses an entry whose signature expiration ledger is in the past.",
+      "producer": "script"
+    },
+    {
+      "name": "8-void-success",
+      "hash": "a3c756843ffbbe862a54730a75b0d9e6a41cd7f2cb9ed73dc26053f00f91fa0f",
+      "note": "The payer voids the voucher and redeems it to their own address. The redemption spends the nonce, and the balance does not change.",
+      "producer": "script"
+    },
+    {
+      "name": "8-after-void-failed",
+      "hash": "7a7b5e765187480c33bfd381eed96b59dabcf9039ebd98ee2f65a9a08e9e193e",
+      "note": "The network refuses a redemption of a voucher that the payer voided.",
+      "producer": "script"
+    },
+    {
+      "name": "task3-handbuilt",
+      "hash": "df632ae0230fdb5343541688d46ff4db933459f7cc835a24a14de1cb5f9cc4c9",
+      "note": "A client that never called simulation built this voucher. The redemption succeeds.",
+      "producer": "script"
+    },
+    {
+      "name": "lifetime-5m",
+      "hash": "a2f7f9388b69760eb2a03d3ec5e367e749b68128875cfd1bf9d30697b07b983d",
+      "note": "A voucher with a lifetime of 60 ledgers, about 5 minutes.",
+      "producer": "script"
+    },
+    {
+      "name": "lifetime-15m",
+      "hash": "3579cba8882837199f15c8dad28f6a345c840d98cf80ca9980548d5716f46152",
+      "note": "A voucher with a lifetime of 180 ledgers, about 15 minutes. This lifetime is the default.",
+      "producer": "script"
+    },
+    {
+      "name": "lifetime-1h",
+      "hash": "b38af287cbfdd553183ffb0c73ae82e0d72fe3a473e3ebd5d4757690e516bb07",
+      "note": "A voucher with a lifetime of 720 ledgers, about 1 hour.",
+      "producer": "script"
+    },
+    {
+      "name": "lifetime-12h",
+      "hash": "1292f1f0ab3aaef1e33456981e278a9121878b9752cf7c6b62bc9d2391bc4017",
+      "note": "A voucher with a lifetime of 8,640 ledgers, about 12 hours. This lifetime equals the cap of the contract.",
+      "producer": "script"
+    }
+  ]
+}
