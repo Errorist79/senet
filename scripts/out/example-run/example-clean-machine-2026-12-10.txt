@@ -1,0 +1,41 @@
+machine: Linux 5.15.146.1-microsoft-standard-WSL2, Ubuntu 24.04.1 LTS, node v22.22.2, npm 10.9.7
+date: 2026-12-10T16:53:41Z
+commit: b93568b0f11664d752850b14e6d9b2be09cb2400
+$ npm install && npm start
+
+added 44 packages in 4s
+npm notice
+npm notice New major version of npm available! 10.9.7 -> 12.2.3
+npm notice Changelog: https://github.com/npm/cli/releases/tag/v12.2.3
+npm notice To update run: npm install -g npm@12.2.3
+npm notice
+
+> senet-example-usdc-voucher@0.1.0 start
+> node index.mjs
+
+
+1. Create three testnet accounts with friendbot
+   payer      GB7RV4ECQSQ63NECOGCUDOOPBL5XIZTRD44ZZBJLOPROFGLYG7KTOERT  funded in 08488ea7b44c6d3a0935e577f91642e513be5a41b080a87c43e2f23ccd3ced82
+   submitter  GAIFPMBWOPUHIXUXDQORNT7JLBZ7UXFSWYWFSA3EGYT4LPZTFCSQY3XT  funded in da0632dc5fd818cda6bedd7186bbf97cdc87814d1c292b9ddd215ce215d8c175
+   merchant   GAEYZINWNZTGAFCK6QSRFYTX22FSW6ZT2MTHU5LPMXRUE5I27FWKHKLE  funded in 66e0e98e4c11bad5940321f09552b687dabee927e275ef71513225d2ac1a481a
+
+2. Add a USDC trustline to the payer and to the merchant
+   payer      trustline in 6e4bfc1673fb684909976c3f3b522baf0572fb78621b69c4dc52fd41ce888126
+   merchant   trustline in a366703dc118a927f19f98d8f8cad521e41c70e14c365af75bfe6af0328b5d6b
+
+3. Buy 1.0000000 USDC for the payer on the testnet order book
+   the book quotes 0.4173218 XLM, and the payer pays at most 0.4381878 XLM
+   purchase in 0987cf82d86a82c65ab6219a3fdb039a2f07cd55438a4194fb760e0edf506005
+   the payer holds 1.0000000 USDC
+
+4. The payer signs a voucher with its ed25519 key
+   the QR code carries 501 bytes
+
+5. The merchant decodes the bytes and checks the voucher
+   voucher 16193057948656020329 for 1.0000000 USDC from GB7RV4ECQSQ63NECOGCUDOOPBL5XIZTRD44ZZBJLOPROFGLYG7KTOERT
+   it expires at ledger 6179781, 180 ledgers after ledger 6179601
+
+6. The submitter redeems the voucher to the merchant
+   redemption in 058ce3a69ac9eec5d367ddec9c4ad4171204960366ba56a61746fac28988f575
+   https://stellar.expert/explorer/testnet/tx/058ce3a69ac9eec5d367ddec9c4ad4171204960366ba56a61746fac28988f575
+   the merchant holds 1.0000000 USDC
