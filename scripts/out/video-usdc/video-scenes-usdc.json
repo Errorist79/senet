@@ -1,0 +1,45 @@
+{
+  "checkedAt": "2026-12-14T19:37:08.450Z",
+  "rows": [
+    {
+      "scene": "phone-redemption",
+      "hash": "1a0b52fe5f9931891ab93836171b7c3ceebd7ed970dac9f5342cb31e04c5cb24",
+      "successful": true,
+      "ledger": 6234323,
+      "explorer": "https://stellar.expert/explorer/testnet/tx/1a0b52fe5f9931891ab93836171b7c3ceebd7ed970dac9f5342cb31e04c5cb24"
+    },
+    {
+      "scene": "same-voucher-on-chain-replay",
+      "hash": "767c2ee16d538a6de91f77a16478a340e3c151bb0781a92f6108b256891d502a",
+      "successful": false,
+      "ledger": 6234347,
+      "explorer": "https://stellar.expert/explorer/testnet/tx/767c2ee16d538a6de91f77a16478a340e3c151bb0781a92f6108b256891d502a"
+    },
+    {
+      "scene": "phone-void",
+      "hash": "e9980f5df6760d3cb97204d162bb3a339389a877569fc065317c88c8c76a0dfa",
+      "successful": true,
+      "ledger": 6234360,
+      "explorer": "https://stellar.expert/explorer/testnet/tx/e9980f5df6760d3cb97204d162bb3a339389a877569fc065317c88c8c76a0dfa"
+    },
+    {
+      "scene": "sep7-payment",
+      "hash": "9bcb2d4ad80ce2fa652153e2ac3853a06017f9a2790309099da18f56ad799714",
+      "successful": true,
+      "ledger": 6234412,
+      "explorer": "https://stellar.expert/explorer/testnet/tx/9bcb2d4ad80ce2fa652153e2ac3853a06017f9a2790309099da18f56ad799714"
+    },
+    {
+      "scene": "merchant-feed",
+      "hash": "1a0b52fe5f9931891ab93836171b7c3ceebd7ed970dac9f5342cb31e04c5cb24",
+      "successful": true,
+      "ledger": 6234323,
+      "explorer": "https://stellar.expert/explorer/testnet/tx/1a0b52fe5f9931891ab93836171b7c3ceebd7ed970dac9f5342cb31e04c5cb24"
+    }
+  ],
+  "limits": [
+    "The filmed app replay stops in simulation and has no transaction hash.",
+    "The failed replay hash proves a separate transaction with the same signed phone voucher. The filmed app attempt has no hash.",
+    "The video must show the phones, the SEP-7 request and the merchant feed. Hashes alone do not prove those scenes."
+  ]
+}

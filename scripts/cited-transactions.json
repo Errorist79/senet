@@ -119,6 +119,30 @@
       "hash": "058ce3a69ac9eec5d367ddec9c4ad4171204960366ba56a61746fac28988f575",
       "producer": "script",
       "note": "On a second machine with no earlier copy of the project, a fresh clone of the repository ran the library example. It installed senet-voucher 0.1.0 from the npm registry and redeemed a voucher of 1 USDC on the USDC voucher contract."
+    },
+    {
+      "name": "video-usdc-redemption",
+      "hash": "1a0b52fe5f9931891ab93836171b7c3ceebd7ed970dac9f5342cb31e04c5cb24",
+      "producer": "device",
+      "note": "A passkey payer made voucher 15326138277820193673 for 1 USDC with no network, and a second device redeemed it to its own passkey account. The merchant screen then confirmed it from the event feed."
+    },
+    {
+      "name": "video-usdc-replay",
+      "hash": "767c2ee16d538a6de91f77a16478a340e3c151bb0781a92f6108b256891d502a",
+      "producer": "script",
+      "note": "replay-voucher.mjs submitted the exact signed entry of video-usdc-redemption again. The network refused it, because the nonce already exists."
+    },
+    {
+      "name": "video-usdc-void",
+      "hash": "e9980f5df6760d3cb97204d162bb3a339389a877569fc065317c88c8c76a0dfa",
+      "producer": "device",
+      "note": "The payer voided voucher 5697908893252500477 for 0.5 USDC from the voucher list, so it paid the payer account."
+    },
+    {
+      "name": "video-sep7-usdc",
+      "hash": "9bcb2d4ad80ce2fa652153e2ac3853a06017f9a2790309099da18f56ad799714",
+      "producer": "device",
+      "note": "A passkey account paid a signed SEP-7 request in USDC from the payee screen."
     }
   ]
 }
