@@ -4,7 +4,7 @@
   "producer": "script",
   "note": "On a second machine with no earlier copy of the project, a fresh clone of the repository ran the library example. It installed senet-voucher 0.1.0 from the npm registry and redeemed a voucher of 1 USDC on the USDC voucher contract.",
   "contractId": "CA4DG62YVXYBUMBVGX4D3VTDHLEIPXWA4TLWYKLOVWGTBGO53NPEMLXE",
-  "archivedAt": "2026-12-10T16:54:48.831Z",
+  "archivedAt": "2026-12-14T19:37:32.720Z",
   "rpc": {
     "status": "SUCCESS",
     "ledger": 6179602,
